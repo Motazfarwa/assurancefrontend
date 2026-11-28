@@ -60,7 +60,7 @@ test('comptant: the N° quittance and the Prime Total are corrected in the grid'
   expect(updateQuittanceLine).toHaveBeenCalledTimes(2);
 });
 
-test('terme: the Prime Total of a line of the file is corrected in the grid and the Solde follows', async () => {
+test('terme: the Prime Total of a line of the file is corrected in the grid and the Total follows (Solde 0)', async () => {
   const { readBordereauFile } = jest.requireMock('../../services/bordereauParser');
   readBordereauFile.mockResolvedValue({
     meta: {}, headers: ['police', 'nom', 'prime'], headerRow: 0, mapping: { num_police: 0, nom_client: 1, prime_total: 2 },
@@ -78,9 +78,9 @@ test('terme: the Prime Total of a line of the file is corrected in the grid and 
   expect(screen.getByLabelText('Solde')).toHaveValue('0,000');
   fireEvent.change(prime, { target: { value: '120' } });
   fireEvent.blur(prime);
-  // the lines now 320 for a Total of 300: Solde -20
-  await waitFor(() => expect(screen.getByLabelText('Solde')).toHaveValue((-20).toLocaleString('fr-TN', { minimumFractionDigits: 3 })));
-  expect(screen.getByLabelText('Total')).toHaveValue('300,000');
+  // the Total follows the lines (320): the Solde stays 0
+  await waitFor(() => expect(screen.getByLabelText('Total')).toHaveValue('320,000'));
+  expect(screen.getByLabelText('Solde')).toHaveValue('0,000');
 });
 
 test('terme entered by hand: the Total is typed at the top and each line takes its Prime Total off the Solde', async () => {

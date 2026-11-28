@@ -73,7 +73,6 @@ function EditableCell({ value, label, number, onSave }) {
 const EDITABLE = { num_quittance: false, prime_total: true }; // comptant (TQuittance): key -> numeric
 const EDITABLE_TERME = { prime_total: true }; // terme (the lines of the file): the Prime Total, the Solde follows
 
-const sumOf = (list) => list.reduce((sum, line) => sum + Number(line.prime_total || 0), 0);
 
 // Terme: the Total / Solde at the top, typed as an amount (applied on leaving the field or on Entrée).
 function AmountBox({ label, title, value, onChange }) {
@@ -134,7 +133,9 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
   const mappedAt = sourceAt >= 0 ? sourceAt : 0; // the file whose columns are shown
   const imported = sources[mappedAt]?.info || null;
   const [dirty, setDirty] = useState(false);
-  const [announced, setAnnounced] = useState(null); // terme: the Total typed at the top (null: the total of the lines)
+  // terme: a Total typed at the top by hand; null: the Total is the total of the lines, so the Solde is 0 (also after
+  // lines added by hand, or a bordereau deleted and imported again)
+  const [announced, setAnnounced] = useState(null);
   const [millimes, setMillimes] = useState(false);
   const skipLoad = useRef(false);
   const [selected, setSelected] = useState(-1);
@@ -261,7 +262,7 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
           : null;
         if (!active) return;
         setLines(result ? result.lignes.map(fromApi) : (quittances || []).map(fromApi));
-        setAnnounced(result?.bordereau.total_annonce != null ? Number(result.bordereau.total_annonce) : null);
+        setAnnounced(null);
         setFromQuittances(Boolean(quittances));
         setSavedId(result ? result.bordereau.id_bordereau : null);
         setFichier(result?.bordereau.fichier || '');
@@ -368,7 +369,7 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
       setSources(read);
       setSourceAt(read.length > 1 ? 0 : -1); // several files: the first one shown, « Suivant » goes to the next
       setLines(parsedLines);
-      setAnnounced(sumOf(parsedLines)); // the file's total: Solde 0
+      setAnnounced(null); // the Total follows the lines: Solde 0
       setFromQuittances(false);
       const names = files.map((file) => file.name);
       setFichier(names.join(', ').slice(0, 200));
@@ -388,7 +389,7 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
     setSources(next);
     const read = allLines(next, millimes, form.month);
     setLines(read);
-    setAnnounced(sumOf(read));
+    setAnnounced(null);
     setDirty(true);
   }
 
@@ -401,7 +402,7 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
     setMillimes(checked);
     const read = allLines(sources, checked, form.month);
     setLines(read);
-    setAnnounced(sumOf(read));
+    setAnnounced(null);
     setDirty(true);
   }
 

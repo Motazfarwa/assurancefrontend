@@ -38,8 +38,10 @@ function FraisSheet({ nature, natureLabel, debut, fin, options, onClose }) {
   const { data } = state;
   // The printed état: in the order of the dates (the oldest first), then of the N°.
   const byDate = (items) => [...items].sort((a, b) => String(a.date_dep || '').slice(0, 10).localeCompare(String(b.date_dep || '').slice(0, 10)) || Number(a.num_dep) - Number(b.num_dep));
-  const both = nature === 'T'; // Tous: a Nature column, and the total of the dépenses and of the recettes
+  // Tous: the amount in a « Dépense » or a « Recette » column (no Nature column), each column with its total
+  const both = nature === 'T';
   const columns = both ? 9 : 8;
+  const isRecette = (item) => item.nature === 'E';
   return <div className="jrn-page">
     <div className="jrn-sheet-frame">
       <div className="jrn-sheet-tools"><button type="button" className="expert-submit" onClick={(event) => event.currentTarget.ownerDocument.defaultView.print()} disabled={!data}>Imprimer</button><button type="button" className="expert-cancel" onClick={onClose}>Fermer</button></div>
@@ -50,18 +52,19 @@ function FraisSheet({ nature, natureLabel, debut, fin, options, onClose }) {
           <div className="jrn-agency jrn-printed"><span>Date : {formatDate(today())}</span></div>
         </header>
         {state.loading ? <p className="jrn-sheet-state">Chargement…</p> : state.error ? <p className="jrn-sheet-state" role="alert">{state.error}</p> : <table className="jrn-sheet-table frg-sheet-table">
-          <thead><tr><th>N°</th><th>Date</th>{both && <th>Nature</th>}<th>Type frais</th><th>Mode</th><th>N° pièce</th><th>Compte</th><th>Observation</th><th>Montant</th></tr></thead>
+          <thead><tr><th>N°</th><th>Date</th><th>Type frais</th><th>Mode</th><th>N° pièce</th><th>Compte</th><th>Observation</th>{both ? <><th>Dépense</th><th>Recette</th></> : <th>Montant</th>}</tr></thead>
           <tbody>
             {byDate(data.items).map((item) => <tr key={`${item.nature}-${item.num_dep}`}>
-              <td>{item.num_dep}</td><td>{formatDate(item.date_dep)}</td>{both && <td>{item.nature === 'E' ? 'Recette' : 'Dépense'}</td>}<td>{item.libelle || item.code_type}</td><td>{modeLabel(item.mode)}</td><td>{item.num_piece}</td><td>{item.code_banque}</td><td>{item.observation}</td><td className="num">{fmt(item.montant)}</td>
+              <td>{item.num_dep}</td><td>{formatDate(item.date_dep)}</td><td>{item.libelle || item.code_type}</td><td>{modeLabel(item.mode)}</td><td>{item.num_piece}</td><td>{item.code_banque}</td><td>{item.observation}</td>
+              {both ? <><td className="num">{isRecette(item) ? '' : fmt(item.montant)}</td><td className="num">{isRecette(item) ? fmt(item.montant) : ''}</td></> : <td className="num">{fmt(item.montant)}</td>}
             </tr>)}
             {!data.items.length && <tr><td colSpan={columns} className="jrn-sheet-state">Aucun frais sur la période.</td></tr>}
           </tbody>
           <tfoot>
-            {both ? <>
-              <tr><td colSpan={columns - 1}>Total dépenses ({data.items.filter((item) => item.nature !== 'E').length})</td><td className="num">{fmt(data.total_depenses)}</td></tr>
-              <tr><td colSpan={columns - 1}>Total recettes ({data.items.filter((item) => item.nature === 'E').length})</td><td className="num">{fmt(data.total_recettes)}</td></tr>
-            </> : <tr><td colSpan={columns - 1}>Total ({data.items.length} {nature === 'E' ? 'recette(s)' : 'frais'})</td><td className="num">{fmt(data.total)}</td></tr>}
+            {both ? <tr>
+              <td colSpan={columns - 2}>Total ({data.items.filter((item) => !isRecette(item)).length} dépense(s), {data.items.filter(isRecette).length} recette(s))</td>
+              <td className="num">{fmt(data.total_depenses)}</td><td className="num">{fmt(data.total_recettes)}</td>
+            </tr> : <tr><td colSpan={columns - 1}>Total ({data.items.length} {nature === 'E' ? 'recette(s)' : 'frais'})</td><td className="num">{fmt(data.total)}</td></tr>}
           </tfoot>
         </table>}
       </article>
@@ -74,7 +77,7 @@ function FraisSheet({ nature, natureLabel, debut, fin, options, onClose }) {
 export function AfficherFraisModal({ moduleId, onClose }) {
   const { accessToken } = useAuth();
   const [options, setOptions] = useState(null);
-  const [nature, setNature] = useState('D');
+  const [nature, setNature] = useState('T'); // Tous by default: the dépenses and the recettes
   const [period, setPeriod] = useState({ debut: monthStart(), fin: today() });
   const [report, setReport] = useState(null); // { popup, nature, debut, fin } of the open aperçu
   const [error, setError] = useState('');
