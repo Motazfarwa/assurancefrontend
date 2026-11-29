@@ -28,14 +28,11 @@ const termOf = (row) => (row.tc === 'T' && row.periode ? `T${row.periode}` : row
 const total = (rows) => rows.reduce((sum, row) => sum + amount(row.solde), 0);
 const sumOf = (rows, key) => rows.reduce((sum, row) => sum + amount(row[key]), 0);
 const percent = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-// Taux de recouvrement = (primes exigibles - reste impayé) / primes exigibles, of the quittances due this year; under it,
-// the rate of the whole previous year and, when the statement has an échéance interval, the rate of that interval.
+// Taux de recouvrement = (primes exigibles - reste impayé) / primes exigibles: only the rate of this year and of the
+// previous one, of the company chosen (all the companies when none is).
 export const RecoveryRate = ({ rate }) => <div className="eti-recovery" aria-label="Taux de recouvrement">
-  <span>Taux de recouvrement {rate.annee}</span>
+  <span>Taux de recouvrement {rate.annee}{rate.compagnie ? ` · ${rate.compagnie}` : ''}</span>
   <strong>{rate.taux == null ? '—' : `${percent.format(rate.taux)} %`}</strong>
-  <small>Primes exigibles au {formatDate(rate.au)} : {money.format(rate.primes_exigibles)} TND</small>
-  <small>Recouvré : {money.format(rate.encaissements)} TND · Reste impayé : {money.format(rate.reste ?? 0)} TND</small>
-  {rate.periode && <em className="eti-recovery-before">Taux {rate.periode.du ? `du ${formatDate(rate.periode.du)} ` : 'jusqu’'}au {formatDate(rate.periode.au)} : <b>{rate.periode.taux == null ? '—' : `${percent.format(rate.periode.taux)} %`}</b></em>}
   {rate.precedente && <em className="eti-recovery-before">Taux {rate.precedente.annee} : <b>{rate.precedente.taux == null ? '—' : `${percent.format(rate.precedente.taux)} %`}</b></em>}
 </div>;
 // summary: [label, amount] lines printed under the date (the mise en demeure totals, on its first page);
@@ -143,11 +140,14 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
     setError('');
     try {
       const params = query();
-      // The taux de recouvrement of the same client / company / type of client (the report is shown without it if it fails).
-      const [body, recovery] = await Promise.all([
+      // The company chosen, named on the état and on its taux de recouvrement.
+      const compagnie = params.code_compagnie ? (companies.find((item) => String(item.id) === String(params.code_compagnie))?.label || '') : '';
+      // The taux de recouvrement of the company chosen, else of every company (the report is shown without it if it fails).
+      const [body, rate] = await Promise.all([
         getUnpaidStatement(accessToken, params),
-        getRecoveryRate(accessToken, { code_client: params.code_client, type_client: params.type_client, code_compagnie: params.code_compagnie, tc: params.tc, piece: params.piece, date_debut: params.date_debut, date_fin: params.date_fin }).catch(() => null),
+        getRecoveryRate(accessToken, { code_compagnie: params.code_compagnie }).catch(() => null),
       ]);
+      const recovery = rate ? { ...rate, compagnie } : null;
       // Mise en demeure: automobile particuliers past "jours" days; every other quittance (particulier non automobile,
       // société) past "jours_autres" days. "Entre deux dates" only narrows the échéances: the delays still apply.
       const autoParticulier = (row) => row.type_client === 'P' && row.automobile;
@@ -163,7 +163,7 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
       // One client asked for by code: its mémoire de règlement, then those of its liens, each in its own dossier.
       const dossiers = !relance && filters.code_client.trim() ? await linkedDossiers(filters.code_client.trim(), items) : null;
       if (dossiers ? !dossiers.some((dossier) => dossier.items.length) : !items.length) setError('Aucune quittance impayée ne correspond aux critères.');
-      else setPreview({ items, limit: body.limit, detail: !relance && filters.view === 'detail', sans: filters.piece === 'sans', groups, dossiers, recovery,
+      else setPreview({ items, limit: body.limit, detail: !relance && filters.view === 'detail', sans: filters.piece === 'sans', groups, dossiers, recovery, compagnie,
         criteria: { piece: params.piece, date_debut: params.date_debut, date_fin: params.date_fin, code_compagnie: params.code_compagnie, tc: params.tc } });
     } catch (requestError) {
       setError(requestError.message);
@@ -430,7 +430,7 @@ function SendMemoireDialog({ channel, client, rows, criteria, onClose }) {
   </div>;
 }
 
-function EtatImpayePreview({ items: allItems, limit, detail, sans, groups, dossiers, recovery, criteria, onBack, onClose }) {
+function EtatImpayePreview({ items: allItems, limit, detail, sans, groups, dossiers, recovery, compagnie, criteria, onBack, onClose }) {
   // A client searched by code: one dossier at a time (the client, then its liens), "◀ / ▶" to move between them.
   const [current, setCurrent] = useState(0);
   const dossier = dossiers ? dossiers[current] : null;
@@ -493,10 +493,10 @@ function EtatImpayePreview({ items: allItems, limit, detail, sans, groups, dossi
     <div className="eti-report">
       {dossier ? (items.length ? clients.map((client) => <MemoirePage key={client.code_client} client={client} />)
         : <article className="eti-page">{letterhead('MÉMOIRE DE RÈGLEMENT')}<p className="eti-empty">Aucune quittance impayée pour le client {dossier.code_client} {dossier.nom_client} : voyez ses liens.</p></article>)
-        : groups ? groups.map((group, index) => <StatementPage key={group.title} title={group.title} rows={group.rows} sans={sans}
+        : groups ? groups.map((group, index) => <StatementPage key={group.title} title={compagnie ? `${group.title} — ${compagnie}` : group.title} rows={group.rows} sans={sans}
           summary={index === 0 ? [['Total automobile particuliers', total(groups[0].rows)], ['Total autres', total(groups[1].rows)], ['Total général', grandTotal]] : undefined}
           recovery={index === 0 ? recovery : undefined} />)
-          : !detail ? <StatementPage title="ETAT DES IMPAYÉES" rows={items} sans={sans} recovery={recovery} />
+          : !detail ? <StatementPage title={compagnie ? `ETAT DES IMPAYÉES — ${compagnie}` : 'ETAT DES IMPAYÉES'} rows={items} sans={sans} recovery={recovery} />
             : clients.map((client) => <MemoirePage key={client.code_client} client={client} />)}
     </div>
   </div>;

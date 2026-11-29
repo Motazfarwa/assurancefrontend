@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "../../auth/AuthContext";
+import { searchClients } from "../../services/clientApi";
 import "./ClientPolicesModal.css";
 
 import { API_BASE_URL as API_URL } from "../../services/apiBase";
@@ -49,6 +50,46 @@ export default function ClientPolicesModal({ codeClient, onClose, onSelect }) {
   const [error, setError] = useState("");
   const [searched, setSearched] = useState(false);
   const codeRef = useRef(null);
+  // The client found by its name (as by its code): the clients whose name holds the typed text, one picked fills the code.
+  const [matches, setMatches] = useState({ open: false, items: [], active: -1 });
+  const nameTimer = useRef(null);
+  useEffect(() => () => clearTimeout(nameTimer.current), []);
+
+  function typeName(value) {
+    setNomClient(value);
+    if (code) { setCode(""); setPage(1); }
+    clearTimeout(nameTimer.current);
+    const typed = value.trim();
+    if (typed.length < 3) { setMatches({ open: false, items: [], active: -1 }); return; }
+    nameTimer.current = setTimeout(async () => {
+      try {
+        const items = await searchClients(accessToken, typed, 12);
+        setMatches({ open: items.length > 0, items, active: -1 });
+      } catch {
+        setMatches({ open: false, items: [], active: -1 });
+      }
+    }, 300);
+  }
+  function chooseClient(client) {
+    setMatches({ open: false, items: [], active: -1 });
+    setNomClient(client.nom_client || [client.lastName, client.firstName].filter(Boolean).join(" "));
+    setCode(String(client.clientCode || "").trim());
+    setPage(1);
+  }
+  function nameKeys(event) {
+    if (!matches.open) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const last = matches.items.length - 1;
+      setMatches((current) => ({ ...current, active: event.key === "ArrowDown" ? Math.min(last, current.active + 1) : Math.max(0, current.active - 1) }));
+    } else if (event.key === "Enter" && matches.active >= 0) {
+      event.preventDefault();
+      chooseClient(matches.items[matches.active]);
+    } else if (event.key === "Escape") {
+      event.stopPropagation();
+      setMatches((current) => ({ ...current, open: false }));
+    }
+  }
 
   useEffect(() => {
     codeRef.current?.focus();
@@ -69,10 +110,7 @@ export default function ClientPolicesModal({ codeClient, onClose, onSelect }) {
   // Client name for the typed code
   useEffect(() => {
     const value = code.trim();
-    if (!value) {
-      setNomClient("");
-      return undefined;
-    }
+    if (!value) return undefined; // a name being typed stays
     let active = true;
     const timer = setTimeout(async () => {
       try {
@@ -171,14 +209,38 @@ export default function ClientPolicesModal({ codeClient, onClose, onSelect }) {
               <input
                 ref={codeRef}
                 value={code}
-                onChange={(event) => { setCode(event.target.value); setPage(1); }}
+                onChange={(event) => { setCode(event.target.value); setPage(1); if (!event.target.value.trim()) setNomClient(""); }}
                 maxLength={8}
                 placeholder="Ex : 4909"
               />
             </label>
             <label className="client-polices-client-name">
               <span>Nom client</span>
-              <input value={nomClient} readOnly placeholder="Détecté automatiquement" />
+              <input
+                value={nomClient}
+                onChange={(event) => typeName(event.target.value)}
+                onKeyDown={nameKeys}
+                onBlur={() => setTimeout(() => setMatches((current) => ({ ...current, open: false })), 150)}
+                placeholder="Nom ou prénom (3 lettres min.)"
+                autoComplete="off"
+                aria-label="Nom client"
+              />
+              {matches.open && (
+                <ul className="client-polices-matches" role="listbox">
+                  {matches.items.map((client, index) => (
+                    <li
+                      key={client.clientCode}
+                      role="option"
+                      aria-selected={index === matches.active}
+                      className={index === matches.active ? "is-active" : undefined}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => chooseClient(client)}
+                    >
+                      <b>{client.clientCode}</b> {client.nom_client || [client.lastName, client.firstName].filter(Boolean).join(" ")}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </label>
           </div>
 

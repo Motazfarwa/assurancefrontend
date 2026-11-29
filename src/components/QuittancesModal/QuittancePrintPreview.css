@@ -1,0 +1,20 @@
+.qprint-overlay { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; background: #8d979c; }
+.qprint-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; background: #fff; box-shadow: 0 2px 10px rgba(15, 35, 47, .15); color: #173247; }
+.qprint-toolbar strong { font-size: 15px; }
+.qprint-toolbar button { min-height: 40px; padding: 0 16px; border-radius: 9px; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
+.qprint-primary { border: 1px solid #1b7a6e; background: #1b7a6e; color: #fff; }
+.qprint-primary:disabled { opacity: .45; cursor: default; }
+.qprint-secondary { border: 1px solid #d3dfe5; background: #fff; color: #173247; }
+.qprint-sheet { flex: 1; overflow: auto; padding: 20px 16px; }
+.qprint-page { max-width: 1060px; margin: 0 auto; padding: 18px; background: #fff; box-shadow: 0 6px 24px rgba(0, 0, 0, .25); overflow-x: auto; }
+.qprint-message { max-width: 600px; margin: 40px auto; padding: 14px 18px; border-radius: 10px; background: #fff; color: #31505c; text-align: center; }
+.qprint-message.is-error { color: #a2461f; }
+
+@media print {
+  html { zoom: 1 !important; }
+  body.qprint-open > *:not(.qprint-overlay) { display: none !important; }
+  body.qprint-open .qprint-overlay { position: static; display: block; background: #fff; }
+  body.qprint-open .qprint-toolbar { display: none; }
+  body.qprint-open .qprint-sheet { overflow: visible; padding: 0; }
+  body.qprint-open .qprint-page { max-width: none; padding: 0; box-shadow: none; }
+}

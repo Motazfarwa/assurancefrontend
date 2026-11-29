@@ -29,8 +29,39 @@ export async function fetchQuittancePrint(accessToken, numero) {
   return body;
 }
 
+// The quittance's style, scoped under .qp so it can also be printed from the page itself.
+export const QUITTANCE_CSS = `
+  @page { size: A4 landscape; margin: 10mm; }
+  .qp * { box-sizing: border-box; }
+  .qp { margin: 0; background: #fff; color: #000; font: 12px/1.3 Arial, Helvetica, sans-serif; }
+  .qp .q { width: 100%; max-width: 1000px; margin: 0 auto; border: 1.5px solid #000; padding: 10px 0 18px; }
+  .qp .top { display: grid; grid-template-columns: 1.3fr 1fr; padding: 0 14px 8px; }
+  .qp .cie b { display: block; font-size: 15px; }
+  .qp .cie span { display: block; font-weight: 700; font-size: 11.5px; }
+  .qp .brand { align-self: center; font-size: 26px; font-weight: 800; letter-spacing: 1px; }
+  .qp .title { display: grid; grid-template-columns: 1fr auto; align-items: end; padding: 0 14px 2px; }
+  .qp .title h1 { margin: 0; justify-self: center; font-size: 17px; }
+  .qp .title .num { font-weight: 700; }
+  .qp table { width: 100%; border-collapse: collapse; }
+  .qp .grid th, .qp .grid td { border: 1px solid #000; padding: 3px 6px; text-align: center; }
+  .qp .grid th { font-size: 11.5px; }
+  .qp .grid td { font-weight: 700; height: 26px; }
+  .qp .valid td { border: 1px solid #000; padding: 2px 6px; width: 30%; }
+  .qp .valid td.lbl { width: auto; padding: 2px 4px; }
+  .qp .client { margin-top: 8px; border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 4px 14px; font-weight: 700; }
+  .qp .client div { display: grid; grid-template-columns: 110px 1fr; }
+  .qp .client div span:first-child { text-align: right; padding-right: 6px; }
+  .qp .money th, .qp .money td { border: 1px solid #000; padding: 2px 6px; text-align: center; }
+  .qp .money td.total { vertical-align: middle; font-weight: 700; }
+  .qp .money .cie-sign { border: 0; text-align: center; vertical-align: top; font-weight: 700; }
+  .qp .money .cie-sign .signature { display: block; max-width: 220px; max-height: 80px; margin: 6px auto 0; }
+  .qp .pay { display: grid; grid-template-columns: 240px 1fr; gap: 10px 0; padding: 14px 14px 0; font-weight: 700; }
+  .qp .box { display: inline-block; min-width: 22px; margin-right: 6px; padding: 0 5px; border: 1px solid #000; text-align: center; }
+`;
+
 // signature: the electronic signature of the user printing (« Ma signature »), under « Pour la Compagnie ».
-export function quittanceHtml(data, signature = null) {
+// The quittance's markup (in a .qp block).
+export function quittanceBody(data, signature = null) {
   const { compagnie, police, validite, client, montants } = data;
   const agence = compagnie.nom_agence || AGENCY_INFO.nom;
   const [duD, duM, duY] = dateParts(validite.du);
@@ -41,37 +72,7 @@ export function quittanceHtml(data, signature = null) {
   const cheque = Boolean(pay && pay.mode === 'C');
   const other = Boolean(pay && !especes && !cheque);
   const paidOn = montants.solde <= 0.0005 ? (data.date_reglement || pay?.date) : null;
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Quittance ${esc(data.num_quittance)}</title>
-<style>
-  @page { size: A4 landscape; margin: 10mm; }
-  * { box-sizing: border-box; }
-  body { margin: 0; padding: 16px; background: #fff; color: #000; font: 12px/1.3 Arial, Helvetica, sans-serif; }
-  .q { width: 100%; max-width: 1000px; margin: 0 auto; border: 1.5px solid #000; padding: 10px 0 18px; }
-  .top { display: grid; grid-template-columns: 1.3fr 1fr; padding: 0 14px 8px; }
-  .cie b { display: block; font-size: 15px; }
-  .cie span { display: block; font-weight: 700; font-size: 11.5px; }
-  .brand { align-self: center; font-size: 26px; font-weight: 800; letter-spacing: 1px; }
-  .title { display: grid; grid-template-columns: 1fr auto; align-items: end; padding: 0 14px 2px; }
-  .title h1 { margin: 0; justify-self: center; font-size: 17px; }
-  .title .num { font-weight: 700; }
-  table { width: 100%; border-collapse: collapse; }
-  .grid th, .grid td { border: 1px solid #000; padding: 3px 6px; text-align: center; }
-  .grid th { font-size: 11.5px; }
-  .grid td { font-weight: 700; height: 26px; }
-  .valid td { border: 1px solid #000; padding: 2px 6px; width: 30%; }
-  .valid td.lbl { width: auto; padding: 2px 4px; }
-  .client { margin-top: 8px; border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 4px 14px; font-weight: 700; }
-  .client div { display: grid; grid-template-columns: 110px 1fr; }
-  .client div span:first-child { text-align: right; padding-right: 6px; }
-  .money th, .money td { border: 1px solid #000; padding: 2px 6px; text-align: center; }
-  .money td.total { vertical-align: middle; font-weight: 700; }
-  .money .cie-sign { border: 0; text-align: center; vertical-align: top; font-weight: 700; }
-  .money .cie-sign .signature { display: block; max-width: 220px; max-height: 80px; margin: 6px auto 0; }
-  .pay { display: grid; grid-template-columns: 240px 1fr; gap: 10px 0; padding: 14px 14px 0; font-weight: 700; }
-  .box { display: inline-block; min-width: 22px; margin-right: 6px; padding: 0 5px; border: 1px solid #000; text-align: center; }
-  @media print { body { padding: 0; } }
-</style></head><body>
-<div class="q">
+  return `<div class="qp"><div class="q">
   <div class="top">
     <div class="cie"><b>${esc(compagnie.nom)}</b>${compagnie.adresse ? `<span>${esc(compagnie.adresse)}</span>` : ''}${compagnie.ville ? `<span>${esc(compagnie.ville)}</span>` : ''}</div>
     <div class="brand">${esc(compagnie.nom)}</div>
@@ -103,33 +104,22 @@ export function quittanceHtml(data, signature = null) {
     <div>${box(cheque)}par Chèque N° &nbsp;&nbsp;&nbsp; ${cheque ? `${esc(pay.piece)} &nbsp;&nbsp; SUR &nbsp;&nbsp; ${esc(pay.banque)}` : ''}</div>
     <span></span><div>${box(other)}${other ? `${esc(pay.mode === 'V' ? 'Virement' : pay.mode === 'T' ? 'Traite' : 'Autre')} ${esc(pay.piece)}${pay.banque ? ` SUR ${esc(pay.banque)}` : ''}` : ''}</div>
   </div>
-</div>
+</div></div>`;
+}
+
+export function quittanceHtml(data, signature = null) {
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Quittance ${esc(data.num_quittance)}</title>
+<style>${QUITTANCE_CSS} body { margin: 0; padding: 16px; background: #fff; } @media print { body { padding: 0; } }</style></head><body>
+${quittanceBody(data, signature)}
 </body></html>`;
 }
 
-// Prints the quittance from the page itself: written in a hidden frame, then only the browser's print window opens; the
-// user stays in Gestion des quittances.
-// signature: the image signed for this quittance (null: printed unsigned); undefined: the user's saved signature.
-export async function printQuittance(accessToken, record, signature) {
+// The quittance's data and the signature put on it. signature: the image signed for this quittance (null: unsigned);
+// undefined: the user's saved signature.
+export async function loadQuittancePrint(accessToken, record, signature) {
   const [data, signed] = await Promise.all([
     fetchQuittancePrint(accessToken, record.num_quittance),
     signature !== undefined ? { image: signature } : getMySignature(accessToken).catch(() => null), // no signature: printed without
   ]);
-  const doc = document;
-  doc.getElementById('quittance-print-frame')?.remove();
-  const frame = doc.createElement('iframe');
-  frame.id = 'quittance-print-frame';
-  frame.title = `Quittance ${data.num_quittance}`;
-  frame.setAttribute('aria-hidden', 'true');
-  Object.assign(frame.style, { position: 'fixed', right: '0', bottom: '0', width: '0', height: '0', border: '0', visibility: 'hidden' });
-  doc.body.appendChild(frame);
-  const win = frame.contentWindow;
-  win.document.open();
-  win.document.write(quittanceHtml(data, signed?.image || null));
-  win.document.close();
-  win.addEventListener('afterprint', () => setTimeout(() => frame.remove(), 500), { once: true });
-  setTimeout(() => {
-    try { win.focus(); win.print(); } catch { frame.remove(); }
-  }, 250);
-  return frame;
+  return { data, signature: signed?.image || null };
 }

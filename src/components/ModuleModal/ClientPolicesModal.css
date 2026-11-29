@@ -360,3 +360,11 @@
 .client-polices-footer .client-polices-pager strong { min-width: 84px; text-align: center; color: #173247; font-size: 12px; }
 .client-polices-footer .client-polices-pager button { min-width: 30px; padding: 6px 8px; font-size: 14px; line-height: 1; }
 .client-polices-footer .client-polices-pager button:disabled { opacity: .4; cursor: not-allowed; }
+
+/* Nom client: the clients whose name holds the typed text */
+.client-polices-client-name { position: relative; }
+.client-polices-client-name input { background: #fff; }
+.client-polices-matches { position: absolute; top: 100%; left: 0; right: 0; z-index: 5; max-height: 260px; overflow: auto; margin: 3px 0 0; padding: 4px; list-style: none; border: 1px solid #d8e3e8; border-radius: 8px; background: #fff; box-shadow: 0 10px 24px rgba(15, 35, 47, .16); }
+.client-polices-matches li { padding: 8px 10px; border-radius: 6px; color: #173247; font-size: 13px; font-weight: 500; cursor: pointer; }
+.client-polices-matches li b { margin-right: 8px; color: #187d78; }
+.client-polices-matches li:hover, .client-polices-matches li.is-active { background: #eaf6f2; }
