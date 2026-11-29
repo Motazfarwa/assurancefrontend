@@ -50,7 +50,6 @@ export default function QuittancesModal({ moduleId, onClose, onNavigate, availab
   const [state, setState] = useState({ loading: true, error: '', records: [] });
   const [editing, setEditing] = useState(null);
   const [creating, setCreating] = useState(false);
-  const [signing, setSigning] = useState(false); // « Ma signature »: put on the quittances printed
   const [printing, setPrinting] = useState(null); // the quittance being signed before it is printed
   const [printed, setPrinted] = useState(null); // { record, signature }: the signed quittance shown, ready to print
   const [notice, setNotice] = useState('');
@@ -118,7 +117,6 @@ export default function QuittancesModal({ moduleId, onClose, onNavigate, availab
       headerActions={<ModuleLinks current={moduleId} available={available} onNavigate={onNavigate}>
         <button type="button" className="module-links-action is-primary" onClick={() => { setNotice(''); setCreating(true); }}>＋ Nouvelle quittance</button>
         <button type="button" className="module-links-action" onClick={() => setNotice(user?.isAdmin ? 'Modifier : cliquez sur la quittance à modifier dans la liste.' : 'Modifier : seule la commission d’une quittance peut être corrigée, cliquez sur la quittance dans la liste.')}>Modifier</button>
-        <button type="button" className="module-links-action" onClick={() => setSigning(true)}>Ma signature</button>
       </ModuleLinks>}
       columns={COLUMNS}
       {...state}
@@ -145,7 +143,6 @@ export default function QuittancesModal({ moduleId, onClose, onNavigate, availab
         <button type="button" onClick={() => { setNotice(''); setPrinting(record); }} aria-label={`Imprimer la quittance ${record.num_quittance} en PDF`}>Imprimer PDF</button>
       </>}
     />
-    {signing && <SignatureDialog onClose={() => setSigning(false)} />}
     {/* « Imprimer PDF »: the quittance is signed first (drawn now, or the saved signature), then printed */}
     {printing && <SignatureDialog title={`Signer la quittance ${String(printing.num_quittance).trim()}`} onClose={() => setPrinting(null)}
       onSign={(image) => {
