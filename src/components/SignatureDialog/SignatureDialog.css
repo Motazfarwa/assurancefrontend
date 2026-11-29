@@ -10,6 +10,7 @@
 .sig-saved img { max-width: 220px; max-height: 70px; }
 .sig-error { margin: 0; padding: 8px 12px; border-radius: 8px; background: #fdf0ee; color: #a2461f; font-size: 13px; }
 .sig-notice { margin: 0; padding: 8px 12px; border-radius: 8px; background: #eaf6f2; color: #1b6f64; font-size: 13px; }
+.sig-keep { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #31505c; }
 .sig-dialog footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .sig-dialog footer button { min-height: 40px; padding: 0 16px; border-radius: 9px; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
 .sig-primary { border: 1px solid #1b7a6e; background: #1b7a6e; color: #fff; }

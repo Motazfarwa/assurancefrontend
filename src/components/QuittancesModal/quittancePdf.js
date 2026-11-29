@@ -109,10 +109,11 @@ export function quittanceHtml(data, signature = null) {
 
 // Prints the quittance from the page itself: written in a hidden frame, then only the browser's print window opens; the
 // user stays in Gestion des quittances.
-export async function printQuittance(accessToken, record) {
+// signature: the image signed for this quittance (null: printed unsigned); undefined: the user's saved signature.
+export async function printQuittance(accessToken, record, signature) {
   const [data, signed] = await Promise.all([
     fetchQuittancePrint(accessToken, record.num_quittance),
-    getMySignature(accessToken).catch(() => null), // no signature: printed without
+    signature !== undefined ? { image: signature } : getMySignature(accessToken).catch(() => null), // no signature: printed without
   ]);
   const doc = document;
   doc.getElementById('quittance-print-frame')?.remove();
