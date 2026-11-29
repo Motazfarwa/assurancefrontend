@@ -97,14 +97,28 @@ const READ_LABELS = {
 // "N° sinistre" with a dropdown of the claims, by number in ascending order: all of them when the field is opened,
 // those whose number starts with what is typed while typing (pages of PICKER_PAGE, more loaded on scroll).
 const PICKER_PAGE = 50;
-function SinistreNumberPicker({ accessToken, value, ignored, missing, onChange, onType, onLeave, onPick }) {
+function SinistreNumberPicker({ accessToken, value, opened, ignored, missing, onChange, onType, onLeave, onPick }) {
   const [menu, setMenu] = useState({ open: false, items: [], total: 0, loading: false, prefix: '', active: -1 });
   const [place, setPlace] = useState(null);
   const requestId = useRef(0);
   const timer = useRef(null);
   const listRef = useRef(null);
   const inputRef = useRef(null);
+  const leaving = useRef(false); // the field let go after a dossier opened: not a « leave » that searches again
   useEffect(() => () => clearTimeout(timer.current), []);
+
+  // A dossier opened (picked or typed): the list closes and the field lets go of the cursor, so the list does not
+  // come back over the dossier's information.
+  function release() {
+    clearTimeout(timer.current);
+    requestId.current += 1; // a search still running is dropped
+    setMenu((current) => ({ ...current, open: false, loading: false }));
+    if (document.activeElement === inputRef.current) { leaving.current = true; inputRef.current.blur(); }
+  }
+  useEffect(() => {
+    if (opened) release();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opened]);
 
   // The menu floats over the dialog (whose body scrolls and would cut it), right under the field.
   useEffect(() => {
@@ -144,7 +158,7 @@ function SinistreNumberPicker({ accessToken, value, ignored, missing, onChange, 
   }
 
   function pick(row) {
-    setMenu((current) => ({ ...current, open: false }));
+    release();
     onPick(String(row.Num_Sinistre_Agence).trim());
   }
 
@@ -178,7 +192,11 @@ function SinistreNumberPicker({ accessToken, value, ignored, missing, onChange, 
         onFocus={() => load(prefixOf(value))}
         onClick={() => { if (!menu.open) load(prefixOf(value)); }}
         onKeyDown={onKeyDown}
-        onBlur={() => { setMenu((current) => ({ ...current, open: false })); onLeave(); }}
+        onBlur={() => {
+          setMenu((current) => ({ ...current, open: false }));
+          if (leaving.current) { leaving.current = false; return; }
+          onLeave();
+        }}
         onChange={(event) => {
           const typed = event.target.value;
           onChange(typed);
@@ -825,7 +843,7 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
             <legend>Dossier</legend>
             {/* Both claim numbers first: typing either one opens that claim with all its information. */}
             <SinistreNumberPicker
-              accessToken={accessToken} value={form.Num_Sinistre_Agence} missing={missing('Num_Sinistre_Agence')}
+              accessToken={accessToken} value={form.Num_Sinistre_Agence} opened={current} missing={missing('Num_Sinistre_Agence')}
               ignored={[current, autoNumber.current].filter(Boolean).map(String)}
               onChange={(typed) => change({ Num_Sinistre_Agence: typed })}
               onType={() => openByNumber('Num_Sinistre_Agence', { quiet: true })}
