@@ -58,7 +58,8 @@ function FraisSheet({ nature, natureLabel, debut, fin, options, onClose }) {
             {byDate(data.items).map((item) => <tr key={`${item.nature}-${item.num_dep}`}>
               <td>{item.num_dep}</td><td>{formatDate(item.date_dep)}</td><td>{item.libelle || item.code_type}</td><td>{modeLabel(item.mode)}</td><td>{item.num_piece}</td><td>{item.code_banque}</td><td>{item.observation}</td>
               <td className="num">{fmt(item.montant)}</td>
-              {both && <><td className="num">{isRecette(item) ? '' : fmt(item.montant)}</td><td className="num">{isRecette(item) ? fmt(item.montant) : ''}</td></>}
+              {/* Tous: the line marked « Dépense » or « Recette » in its column (the amount stays in Montant) */}
+              {both && <><td>{isRecette(item) ? '' : 'Dépense'}</td><td>{isRecette(item) ? 'Recette' : ''}</td></>}
             </tr>)}
             {!data.items.length && <tr><td colSpan={columns} className="jrn-sheet-state">Aucun frais sur la période.</td></tr>}
           </tbody>
