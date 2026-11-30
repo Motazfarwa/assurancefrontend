@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { getDailyFinancial, getDailyProduction } from '../../services/journalApi';
+import { readOperationsFile } from '../../services/operationsImport';
 import NewWindow, { openReportWindow } from '../NewWindow/NewWindow';
 import '../ExpertManagementModal/ExpertManagementModal.css';
 import '../AgencyUnpaidModal/AgencyUnpaidModal.css';
@@ -67,6 +68,8 @@ export const FAMILIES = {
           ['N° Chèq', (row) => row.num_cheq], ['Date Chè', (row) => formatDate(row.date_cheq)], ['Compte', (row) => row.compte],
           ['N° Sin/Rist', (row) => row.sin_rist], ['Bénéficiaire', (row) => row.beneficiaire],
         ],
+        // « Importer un fichier »: the état filled from an Excel / CSV file with these columns (nothing is saved)
+        importable: true,
       },
       divers: {
         label: 'Divers',
@@ -87,6 +90,21 @@ export function OperationsSheet({ family, type, debut, fin, onClose }) {
   const kind = family.kinds[type];
   // Total recette / total dépense: shown to the administrator only.
   const showTotals = family.totals && Boolean(user?.isAdmin);
+  // « Importer un fichier »: { name, data } of the file shown instead of the database's operations
+  const [imported, setImported] = useState(null);
+  const [importError, setImportError] = useState('');
+  const fileRef = useRef(null);
+
+  async function importFile(file) {
+    if (!file) return;
+    setImportError('');
+    try {
+      const data = await readOperationsFile(file, { year: Number(String(fin).slice(0, 4)) || new Date().getFullYear() });
+      setImported({ name: file.name, data });
+    } catch (readError) {
+      setImportError(readError.message || 'Fichier illisible.');
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -96,18 +114,28 @@ export function OperationsSheet({ family, type, debut, fin, onClose }) {
     return () => { active = false; };
   }, [accessToken, family, type, debut, fin]);
 
-  const items = state.data?.items;
+  const data = imported ? imported.data : state.data;
+  const items = data?.items;
   const span = kind.columns.length;
   return <div className="jrn-page">
     <div className="jrn-sheet-frame">
-      <div className="jrn-sheet-tools"><button type="button" className="expert-submit" onClick={(event) => event.currentTarget.ownerDocument.defaultView.print()} disabled={!items}>Imprimer</button><button type="button" className="expert-cancel" onClick={onClose}>Fermer</button></div>
+      <div className="jrn-sheet-tools">
+        {kind.importable && <>
+          <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange={(event) => { importFile(event.target.files?.[0]); event.target.value = ''; }} />
+          <button type="button" className="expert-cancel" onClick={() => fileRef.current?.click()}>Importer un fichier</button>
+          {imported && <button type="button" className="expert-cancel" onClick={() => setImported(null)}>Données de la base</button>}
+        </>}
+        <button type="button" className="expert-submit" onClick={(event) => event.currentTarget.ownerDocument.defaultView.print()} disabled={!items}>Imprimer</button><button type="button" className="expert-cancel" onClick={onClose}>Fermer</button>
+      </div>
+      {importError && <p className="jrn-import-note is-error" role="alert">{importError}</p>}
+      {imported && <p className="jrn-import-note">Importé : {imported.name} · {imported.data.items.length} opération(s). Rien n’est enregistré dans la base.</p>}
       <article className="jrn-sheet">
         <header className="jrn-sheet-head">
           <div className="jrn-agency">{AGENCY_PYRAMID.map((line) => <span key={line}>{line}</span>)}</div>
           <div className="jrn-sheet-title"><h1>{family.reportTitle(kind)}</h1><p>Période du {formatDate(debut)} au {formatDate(fin)}</p></div>
           <div className="jrn-agency jrn-printed"><span>Date : {formatDate(today())}</span></div>
         </header>
-        {state.loading ? <p className="jrn-sheet-state">Chargement…</p> : state.error ? <p className="jrn-sheet-state" role="alert">{state.error}</p> : <table className="jrn-sheet-table jrn-percus-table">
+        {!imported && state.loading ? <p className="jrn-sheet-state">Chargement…</p> : !imported && state.error ? <p className="jrn-sheet-state" role="alert">{state.error}</p> : <table className="jrn-sheet-table jrn-percus-table">
           <thead><tr>{kind.columns.map(([label]) => <th key={label}>{label}</th>)}</tr></thead>
           <tbody>
             {items.map((row, index) => <tr key={index}>{kind.columns.map(([label, cell, align]) => <td key={label} className={align}>{cell(row)}</td>)}</tr>)}
@@ -115,8 +143,8 @@ export function OperationsSheet({ family, type, debut, fin, onClose }) {
           </tbody>
           <tfoot>
             {showTotals ? <>
-              <tr><td colSpan={span}>Total recette : {fmt(state.data.total_recette)}</td></tr>
-              <tr><td colSpan={span}>Total dépense : {fmt(state.data.total_depense)}</td></tr>
+              <tr><td colSpan={span}>Total recette : {fmt(data.total_recette)}</td></tr>
+              <tr><td colSpan={span}>Total dépense : {fmt(data.total_depense)}</td></tr>
             </> : <tr><td colSpan={span}>{items.length} opération(s)</td></tr>}
           </tfoot>
         </table>}

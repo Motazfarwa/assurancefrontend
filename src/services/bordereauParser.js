@@ -91,7 +91,7 @@ function parseCsv(text) {
   return rows;
 }
 
-async function readRows(file) {
+export async function readRows(file) {
   const name = file.name.toLowerCase();
   if (name.endsWith('.csv') || name.endsWith('.txt')) return parseCsv(await file.text()).map((row) => row.map(repairText));
   if (name.endsWith('.xls')) {

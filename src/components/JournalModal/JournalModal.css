@@ -340,3 +340,8 @@
 .jrn-bank-libelle input { min-width: 0; }
 .jrn-bank-global td small { color: #6b8290; }
 .jrn-bank-account { margin-top: 18px; }
+
+/* Opérations journalières: the file imported in the état */
+.jrn-import-note { margin: 0 0 8px; padding: 8px 12px; border-radius: 8px; background: #eaf6f2; color: #1b6f64; font-size: 12.5px; }
+.jrn-import-note.is-error { background: #fdf0ee; color: #a2461f; }
+@media print { .jrn-import-note { display: none; } }
