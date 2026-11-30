@@ -53,20 +53,23 @@ function FraisSheet({ nature, natureLabel, debut, fin, options, onClose }) {
           <div className="jrn-agency jrn-printed"><span>Date : {formatDate(today())}</span></div>
         </header>
         {state.loading ? <p className="jrn-sheet-state">Chargement…</p> : state.error ? <p className="jrn-sheet-state" role="alert">{state.error}</p> : <table className="jrn-sheet-table frg-sheet-table">
-          <thead><tr><th>N°</th><th>Date</th><th>Type frais</th><th>Mode</th><th>N° pièce</th><th>Compte</th><th>Observation</th><th>Montant</th>{both && <><th>Dépense</th><th>Recette</th></>}</tr></thead>
+          <thead><tr><th>N°</th><th>Date</th>{both && <><th>Dépense</th><th>Recette</th></>}<th>Type frais</th><th>Mode</th><th>N° pièce</th><th>Compte</th><th>Observation</th><th>Montant</th></tr></thead>
           <tbody>
             {byDate(data.items).map((item) => <tr key={`${item.nature}-${item.num_dep}`}>
-              <td>{item.num_dep}</td><td>{formatDate(item.date_dep)}</td><td>{item.libelle || item.code_type}</td><td>{modeLabel(item.mode)}</td><td>{item.num_piece}</td><td>{item.code_banque}</td><td>{item.observation}</td>
-              <td className="num">{fmt(item.montant)}</td>
-              {/* Tous: the line marked « Dépense » or « Recette » in its column (the amount stays in Montant) */}
+              <td>{item.num_dep}</td><td>{formatDate(item.date_dep)}</td>
+              {/* Tous: the line marked « Dépense » or « Recette » beside its date (the amount stays in Montant) */}
               {both && <><td>{isRecette(item) ? '' : 'Dépense'}</td><td>{isRecette(item) ? 'Recette' : ''}</td></>}
+              <td>{item.libelle || item.code_type}</td><td>{modeLabel(item.mode)}</td><td>{item.num_piece}</td><td>{item.code_banque}</td><td>{item.observation}</td>
+              <td className="num">{fmt(item.montant)}</td>
             </tr>)}
             {!data.items.length && <tr><td colSpan={columns} className="jrn-sheet-state">Aucun frais sur la période.</td></tr>}
           </tbody>
           <tfoot>
             {both ? <tr>
-              <td colSpan={columns - 3}>Total ({data.items.filter((item) => !isRecette(item)).length} dépense(s), {data.items.filter(isRecette).length} recette(s))</td>
-              <td className="num">{fmt(data.total)}</td><td className="num">{fmt(data.total_depenses)}</td><td className="num">{fmt(data.total_recettes)}</td>
+              <td colSpan={2}>Total</td>
+              <td className="num">{fmt(data.total_depenses)}</td><td className="num">{fmt(data.total_recettes)}</td>
+              <td colSpan={5}>{data.items.filter((item) => !isRecette(item)).length} dépense(s), {data.items.filter(isRecette).length} recette(s)</td>
+              <td className="num">{fmt(data.total)}</td>
             </tr> : <tr><td colSpan={columns - 1}>Total ({data.items.length} {nature === 'E' ? 'recette(s)' : 'frais'})</td><td className="num">{fmt(data.total)}</td></tr>}
           </tfoot>
         </table>}
