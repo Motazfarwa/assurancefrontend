@@ -42,6 +42,8 @@ export const postReceipts = (token, payload) => request('/api/journaux/encaissem
 export const validateReceipt = (token, numQuittance) => request('/api/journaux/encaissement/valider', token, { method: 'POST', body: JSON.stringify({ num_quittance: numQuittance }) });
 // Journal de dépense: claim (S) and rebate (R) payments of a company.
 export const getExpensesJournal = (token, params) => request(`/api/journaux/depense?${query(params)}`, token);
+// A tick comptabilises dépenses on the journal date, an untick takes them back out: items [{ num_dep, coche }].
+export const tickExpenses = (token, date, items) => request('/api/journaux/depense/coche', token, { method: 'PUT', body: JSON.stringify({ date, items }) });
 export const postExpenses = (token, payload) => request('/api/journaux/depense/comptabiliser', token, { method: 'POST', body: JSON.stringify(payload) });
 // Etat des moins perçus (type moins) or trop perçus (type trop) of the client settlements between two dates.
 export const getReceivedGaps = (token, params) => request(`/api/journaux/percus?${query(params)}`, token);
