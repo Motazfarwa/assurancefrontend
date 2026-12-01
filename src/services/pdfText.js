@@ -105,3 +105,25 @@ export async function pdfReadings(file, onProgress) {
   }
   return [pages.join('\n\n'), rows.join('\n\n')];
 }
+
+// The text layer of every page as lines of positioned pieces: [[{ y, items: [{ x, end, str }] }]] (top to bottom, left
+// to right), for tables read by column position. Scanned PDFs (no text layer) give empty pages.
+export async function pdfTextLines(file) {
+  const pdf = await openPdf(file);
+  const pages = [];
+  for (let number = 1; number <= pdf.numPages; number += 1) {
+    const page = await pdf.getPage(number);
+    const { items } = await page.getTextContent();
+    const lines = [];
+    items.filter((item) => item.str && item.str.trim()).forEach((item) => {
+      const [, , , , x, y] = item.transform;
+      const height = Math.abs(item.transform[3]) || 10;
+      let line = lines.find((candidate) => Math.abs(candidate.y - y) < height * 0.5);
+      if (!line) { line = { y, height, items: [] }; lines.push(line); }
+      line.items.push({ x, end: x + (item.width || 0), str: item.str.trim() });
+    });
+    lines.sort((a, b) => b.y - a.y).forEach((line) => line.items.sort((a, b) => a.x - b.x));
+    pages.push(lines);
+  }
+  return pages;
+}

@@ -1,6 +1,6 @@
 import { readRows, toIsoDate, toNumber } from './bordereauParser';
 
-// « Importer un fichier » of the Etat financier des opérations journalières (Technique): an Excel (.xlsx / .xls) or CSV
+// « Importer un fichier » of the Etat financier des opérations journalières (Technique): an Excel (.xlsx / .xls), CSV or PDF
 // file with the état's columns (Date, Opé, C_C, Nom Client, N° Police, Echéance, TC, Prime, Règlement, Total, N° Chèq,
 // Date Chè, Compte, N° Sin/Rist, Bénéficiaire), e.g. the old software's export, fills the état with its lines. Nothing is
 // written to the database; only what the file holds is shown.
@@ -76,6 +76,54 @@ export function operationsFromRows(rows, { year = new Date().getFullYear() } = {
   return { items, total_recette: sumOf('R'), total_depense: sumOf('D') };
 }
 
+// A line of a PDF -> its cells: pieces closer than about a letter height are one cell (« N° » + « Police »).
+function lineCells(line) {
+  const cells = [];
+  line.items.forEach((item) => {
+    const last = cells[cells.length - 1];
+    if (last && item.x - last.end < (line.height || 10)) { last.str += ` ${item.str}`; last.end = Math.max(last.end, item.end); }
+    else cells.push({ ...item });
+  });
+  return cells;
+}
+
+// The lines of a PDF (pdfTextLines) -> rows as operationsFromRows reads them. Each page's title line (Date, Opé, C_C…)
+// gives the columns; every piece of text below it goes to the column it stands under. Rows come in the order of
+// OPERATION_COLUMNS, under one header row, whatever the page.
+export function rowsFromPdfLines(pages) {
+  const rows = [OPERATION_COLUMNS.map(([, names]) => names[0])];
+  let columns = null; // [{ start, key }] of the last title line: a column runs from its start to the next one's
+  pages.forEach((lines) => {
+    lines.forEach((line) => {
+      const cells = lineCells(line);
+      const header = mapHeader(cells.map((cell) => cell.str));
+      if (Object.keys(header).length >= 4 && header.ope !== undefined) {
+        const keyOf = Object.fromEntries(Object.entries(header).map(([key, index]) => [index, key]));
+        // each column starts halfway between the previous title's end and its own title's start
+        columns = cells.map((cell, index) => ({ start: index ? (cells[index - 1].end + cell.x) / 2 : -Infinity, key: keyOf[index] || null }));
+        return;
+      }
+      if (!columns) return;
+      const values = {};
+      line.items.forEach((item) => {
+        const center = (item.x + item.end) / 2;
+        const column = columns.filter((candidate) => candidate.start <= center).pop();
+        if (column.key) values[column.key] = values[column.key] ? `${values[column.key]} ${item.str}` : item.str;
+      });
+      rows.push(OPERATION_COLUMNS.map(([key]) => values[key] ?? ''));
+    });
+  });
+  if (!columns) throw new Error(pages.some((lines) => lines.length)
+    ? 'Colonnes introuvables : le PDF doit avoir une ligne de titres (Date, Opé, C_C, Nom Client, N° Police, Règlement…).'
+    : 'Ce PDF ne contient pas de texte (document scanné) : importez le PDF exporté par le logiciel ou un fichier Excel.');
+  return rows;
+}
+
+// An Excel (.xlsx / .xls), CSV or PDF file -> the état's operations.
 export async function readOperationsFile(file, options) {
+  if (file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf') {
+    const { pdfTextLines } = await import('./pdfText');
+    return operationsFromRows(rowsFromPdfLines(await pdfTextLines(file)), options);
+  }
   return operationsFromRows(await readRows(file), options);
 }

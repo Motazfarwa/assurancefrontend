@@ -68,7 +68,7 @@ export const FAMILIES = {
           ['N° Chèq', (row) => row.num_cheq], ['Date Chè', (row) => formatDate(row.date_cheq)], ['Compte', (row) => row.compte],
           ['N° Sin/Rist', (row) => row.sin_rist], ['Bénéficiaire', (row) => row.beneficiaire],
         ],
-        // « Importer un fichier »: the état filled from an Excel / CSV file with these columns (nothing is saved)
+        // « Importer un fichier »: the état filled from an Excel / CSV / PDF file with these columns (nothing is saved)
         importable: true,
       },
       divers: {
@@ -121,7 +121,7 @@ export function OperationsSheet({ family, type, debut, fin, onClose }) {
     <div className="jrn-sheet-frame">
       <div className="jrn-sheet-tools">
         {kind.importable && <>
-          <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange={(event) => { importFile(event.target.files?.[0]); event.target.value = ''; }} />
+          <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv,.pdf,application/pdf" hidden onChange={(event) => { importFile(event.target.files?.[0]); event.target.value = ''; }} />
           <button type="button" className="expert-cancel" onClick={() => fileRef.current?.click()}>Importer un fichier</button>
           {imported && <button type="button" className="expert-cancel" onClick={() => setImported(null)}>Données de la base</button>}
         </>}
