@@ -12,7 +12,7 @@ import SignatureDialog from '../SignatureDialog/SignatureDialog';
 const COLUMNS = [
   ['num_quittance', 'N° quittance'], ['num_police', 'N° police'], ['code_client', 'Code client'], ['nom_client', 'Nom client'],
   ['nom_compagnie', 'Compagnie'], ['echeance', 'Échéance'], ['tc', 'TC'], ['Periode', 'Période'], ['prime_total', 'Prime totale'],
-  ['commission', 'Commission'], ['solde_quittance', 'Solde'], ['Date_Reglement', 'Date Reg'], ['feuille_caisse', 'Feuille de caisse'],
+  ['commission', 'Commission'], ['solde_quittance', 'Solde'], ['Date_Reglement', 'Date Reg'], ['feuille_caisse', 'Feuille de caisse'], ['observation', 'Observation'],
 ];
 const STATUSES = [['tous', 'Toutes'], ['impayees', 'Impayées'], ['reglees', 'Réglées']];
 const iso = (day) => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
