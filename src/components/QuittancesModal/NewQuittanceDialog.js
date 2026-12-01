@@ -13,12 +13,14 @@ export const inForce = (police) => ['AN', 'RV'].includes(String(police.etat || '
 
 // "Nouvelle quittance" (Gestion des quittances): the client, one of its polices, then the quittance. Its montant and its
 // solde are the prime totale (nothing paid yet); the number is given by the server when left empty.
-export default function NewQuittanceDialog({ moduleId, onSaved, onClose }) {
+// initialClient / initialPolice: opened right after « Créer la police » (Gestion des polices): that client, that police
+// chosen (even before its effet), its échéance the police's date d'effet.
+export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initialClient = null, initialPolice = null }) {
   const { accessToken } = useAuth();
-  const [client, setClient] = useState(null);
+  const [client, setClient] = useState(initialClient);
   const [polices, setPolices] = useState(null);
   const [allPolices, setAllPolices] = useState(false); // also the polices not in force
-  const [values, setValues] = useState({ num_int: '', num_quittance: '', date_emission: today(), echeance: today(), tc: 'C', prime_net: '', prime_total: '', commission: '' });
+  const [values, setValues] = useState({ num_int: '', num_quittance: '', date_emission: today(), echeance: initialPolice?.effet || today(), tc: 'C', prime_net: '', prime_total: '', commission: '' });
   const [state, setState] = useState({ busy: false, error: '' });
   const set = (key, value) => setValues((current) => ({ ...current, [key]: value }));
 
@@ -32,11 +34,12 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose }) {
       .then((rows) => {
         if (!active) return;
         setPolices(rows);
-        // the first police en vigueur is chosen
-        const first = rows.find(inForce);
+        // the police just created, otherwise the first police en vigueur
+        const first = (initialPolice && rows.find((police) => String(police.num_int).trim() === String(initialPolice.num_int).trim())) || rows.find(inForce);
         setValues((current) => ({ ...current, num_int: first ? String(first.num_int).trim() : '' }));
       });
     return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken, client]);
 
   // The quittance is for a police en vigueur; the others only when asked for.

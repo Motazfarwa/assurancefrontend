@@ -21,15 +21,22 @@ beforeEach(() => {
   };
 });
 
-test('client with several polices: a list in N° police, the branch read from the number', async () => {
-  const { container } = render(<div className="policy-modal-expanded"><PolicyForm clientCode="5059" clientName="JABNOUNI NADIA" /></div>);
-  const select = await screen.findByRole('combobox', { name: 'N° Police' });
-  await waitFor(() => expect(select.value).toBe('011202651268'));
-  await waitFor(() => expect(screen.getByDisplayValue('AUTO PARTICULIER')).toBeInTheDocument());
-  expect(screen.queryByText(/Code branche/)).not.toBeInTheDocument();
-  expect(screen.getByText(/2 polices pour ce client/)).toBeInTheDocument();
-  fireEvent.change(select, { target: { value: '__nouvelle__' } });
+test('nouvelle police: a new number to type (no existing police loaded), the client polices one click away', async () => {
+  render(<div className="policy-modal-expanded"><PolicyForm clientCode="5059" clientName="JABNOUNI NADIA" /></div>);
+  expect(await screen.findByText(/2 polices pour ce client/)).toBeInTheDocument();
   const input = await screen.findByRole('textbox', { name: 'N° Police' });
   expect(input.value).toBe('');
-  expect(screen.getByRole('button', { name: '← Polices du client' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Créer la police' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Suivant : quittance/ })).not.toBeInTheDocument();
+  // renouvelable for one year by default: no expiration
+  expect(screen.getByRole('checkbox', { name: 'Renouvelable' })).toBeChecked();
+  expect(screen.getByRole('combobox', { name: 'Durée' }).value).toBe('12');
+  // the client's polices: a list, the branch read from the number
+  fireEvent.click(screen.getByRole('button', { name: '← Polices du client' }));
+  const select = await screen.findByRole('combobox', { name: 'N° Police' });
+  await waitFor(() => expect(select.value).toBe('011202651268'));
+  expect(await screen.findByDisplayValue('AUTO PARTICULIER')).toBeInTheDocument();
+  expect(screen.queryByText(/Code branche/)).not.toBeInTheDocument();
+  fireEvent.change(select, { target: { value: '__nouvelle__' } });
+  expect((await screen.findByRole('textbox', { name: 'N° Police' })).value).toBe('');
 });

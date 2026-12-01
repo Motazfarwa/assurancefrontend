@@ -29,7 +29,8 @@ function checkRequired(values, names, errors) {
 // is not typed: values.code_branche is the branch of the company found in the number (empty when none matches).
 export function policeErrors(values, dcKeys = [], branchLength = 3) {
   const errors = {};
-  checkRequired(values, ['code_compagnie', 'num_police', 'date_creation', 'effet', 'heure_effet', 'echeance', 'expiration', 'etat'], errors);
+  // a renouvelable police has no expiration
+  checkRequired(values, ['code_compagnie', 'num_police', 'date_creation', 'effet', 'heure_effet', 'echeance', ...(values.renouvelable ? [] : ['expiration']), 'etat'], errors);
   const number = text(values.num_police);
   const branch = text(values.code_branche);
   if (number.length > 15) errors.num_police = '15 caractères au maximum.';

@@ -9,18 +9,23 @@ import FlotteDialog from "../FlotteDialog/FlotteDialog";
 import PoliceFictiveWizard, { storeDraft } from "../FlotteDialog/PoliceFictiveWizard";
 import { policeErrors, quittanceErrors, REQUIRED_POLICY_FIELDS } from "./policyValidation";
 import CarteVerteDialog, { CarteVerteSummary } from "../CarteVerteDialog/CarteVerteDialog";
+import NewQuittanceDialog from "../QuittancesModal/NewQuittanceDialog";
 
 // Prefixes of a police flotte (the legacy numbering: prefix + year + 5-digit counter), with the GAT branch they name.
 const FLOTTE_PREFIXES = [["555", "555 · P/C Expats de Tunisie"], ["666", "666 · PNC flotte auto"], ["777", "777 · BFPME flotte auto"], ["888", "888 · CTFCI flotte auto"], ["999", "999 · PNT flotte auto"]];
 
-// A new policy takes effect the day after today, for one year: expiration one year later, due date (day and
-// month only, "dd/mm" as the policy table stores it) on the same day.
-const tomorrowIso = (() => {
+// A new policy: entered today (date de saisie), renouvelable for one year, taking effect the day after today, due date
+// (day and month only, "dd/mm" as the policy table stores it) on that same day; a renouvelable police has no
+// expiration. The dates are taken when the form opens (not when the page was loaded).
+const localIso = (offset = 0) => {
     const day = new Date();
-    day.setDate(day.getDate() + 1);
+    day.setDate(day.getDate() + offset);
     return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
-})();
-const tomorrowEcheance = `${tomorrowIso.slice(8, 10)}/${tomorrowIso.slice(5, 7)}`;
+};
+const newPoliceDates = () => {
+    const tomorrow = localIso(1);
+    return { date_creation: localIso(), effet: tomorrow, echeance: `${tomorrow.slice(8, 10)}/${tomorrow.slice(5, 7)}`, expiration: "" };
+};
 // The choice of the N° police list that switches to typing a new number.
 const NEW_POLICE = "__nouvelle__";
 
@@ -34,19 +39,19 @@ const DC_GUARANTEES = [
     ["autre", "Autre"]
 ];
 
-const initialValues = {
+const blankValues = {
     // Police
     num_police: "",
     code_compagnie: "",
     code_client: "",
     code_branche: "",
-    date_creation: new Date().toISOString().slice(0, 10),
+    date_creation: "",
     renouvelable: true,
     duree: "12",
-    effet: tomorrowIso,
+    effet: "",
     heure_effet: "00:00",
-    echeance: tomorrowEcheance,
-    expiration: addMonths(tomorrowIso, 12),
+    echeance: "",
+    expiration: "",
     etat: "AN",
     date_mvt: "",
     risque: "",
@@ -97,6 +102,8 @@ const initialValues = {
     cv_observations: "",
     observation: ""
 };
+// a fresh form: the blank values with today's dates
+const freshValues = () => ({ ...blankValues, ...newPoliceDates() });
 
 // Companies not offered in the list (STAR, SALIM, EUROP ASSISTANCE, MAE, EL AMANA TAKAFUL), by company code.
 const HIDDEN_COMPANIES = new Set([1, 7, 8, 11, 13]);
@@ -132,10 +139,10 @@ const maskEcheance = (text) => {
     const digits = text.replace(/\D/g, "").slice(0, 4);
     return digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits;
 };
-const termDates = (effet, duree) => {
+const termDates = (effet, duree, noExpiration = false) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(effet || "")) return {};
     const months = Number(duree) || 12;
-    return { expiration: addMonths(effet, months), echeance: dateToEcheance(addMonths(effet, Math.min(months, 12))) };
+    return { expiration: noExpiration ? "" : addMonths(effet, months), echeance: dateToEcheance(addMonths(effet, Math.min(months, 12))) };
 };
 
 const MONEY_FIELDS = [
@@ -237,6 +244,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
     const [fleetEditor, setFleetEditor] = useState(null); // their window: { index } (-1: a new one)
     const [triedSteps, setTriedSteps] = useState({}); // a step whose "Suivant" was clicked shows its input errors
     const [cvOpen, setCvOpen] = useState(false); // the "Carte verte" popup
+    const [quittanceFor, setQuittanceFor] = useState(null); // the police just created alone: its quittance window
     // "Police flotte" ticked on a new police: its number is the next one of the flotte prefix (flotteAuto, until retyped).
     const [flottePrefix, setFlottePrefix] = useState("555");
     const [flotteAuto, setFlotteAuto] = useState(false);
@@ -251,7 +259,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
     const [nameQuery, setNameQuery] = useState(null); // text typed in "Nom client", null while it shows the client of the code
     const [allClients, setAllClients] = useState(null); // loaded the first time a name is typed
     const [values, setValues] = useState(
-        clientCode ? { ...initialValues, ...(prefill || {}), code_client: clientCode } : initialClient ? { ...initialValues, code_client: initialClient } : initialValues
+        () => (clientCode ? { ...freshValues(), ...(prefill || {}), code_client: clientCode } : initialClient ? { ...freshValues(), code_client: initialClient } : freshValues())
     );
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState("");
@@ -562,8 +570,10 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                     ? rows.map(row => ({ ...row, num_police: String(row.num_police || "").trim() })).filter(row => row.num_police)
                     : [];
                 setClientPolices(list);
+                // "Nouvelle police": a new police is entered (its number typed); the client's polices stay reachable
+                // through « Polices du client », they are not loaded in the form.
                 if (isCreate) {
-                    if (list.length) setValues(prev => (prev.num_police ? prev : { ...prev, num_police: list[0].num_police }));
+                    if (list.length) setNewPolice(true);
                     return;
                 }
                 // "Gestion des polices": a police typed (of this client) stays shown, even out of force; otherwise the
@@ -575,7 +585,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                 const shown = list.find(isInForce);
                 if (shown) { setValues(prev => ({ ...prev, num_police: shown.num_police })); return; }
                 loadedRef.current = { num: "", client: code, numInt: "" };
-                setValues(prev => ({ ...initialValues, code_client: prev.code_client, num_police: "" }));
+                setValues(prev => ({ ...freshValues(), code_client: prev.code_client, num_police: "" }));
                 setQuittances([]);
                 setNomBranche("");
                 setMessage(`Aucune police en vigueur pour ce client : ${list.length} police${list.length > 1 ? "s" : ""} expirée${list.length > 1 ? "s" : ""}, suspendue${list.length > 1 ? "s" : ""} ou résiliée${list.length > 1 ? "s" : ""} (« voir toutes »).`);
@@ -591,7 +601,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
     const startNewPolice = () => {
         setNewPolice(true);
         loadedRef.current = { num: "", client: "" };
-        setValues({ ...initialValues, ...(prefill || {}), code_client: clientCode, num_police: "" });
+        setValues({ ...freshValues(), ...(prefill || {}), code_client: clientCode, num_police: "" });
         setQuittances([]);
         setNomBranche("");
         setMessage("");
@@ -618,9 +628,17 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
         : quittanceErrors(values);
     const errorCount = triedSteps[step] ? Object.keys(stepErrors).length : 0;
 
+    // Renouvelable: no expiration on a new police; Ferme: the expiration from the effet and the durée.
+    function setRenouvelable(checked) {
+        setValues(prev => ({ ...prev, renouvelable: checked, ...(isCreate ? { expiration: checked ? "" : (termDates(prev.effet, prev.duree).expiration || prev.expiration) } : {}) }));
+    }
+
     function goToReceipt() {
         setError("");
         if (Object.keys(stepErrors).length) { showStepErrors(); return; }
+        // "Nouvelle police" of Gestion des polices: « Créer la police » stores the police alone (its quittance is entered
+        // in Gestion des quittances); the new-client flow (embedded) keeps its quittance step.
+        if (!embedded && !values.flotte) { save(); return; }
         // A flotte has no quittance of its own: each police fictive has its own, paid by its client.
         if (values.flotte) {
             if (!fleetDrafts.length) { setError("Ajoutez au moins une police fictive à cette police flotte."); return; }
@@ -633,7 +651,8 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
 
     async function save(e) {
         e?.preventDefault();
-        if (!isCreate || (step !== 2 && !values.flotte) || saved) return null;
+        const policeOnly = !embedded && !values.flotte && step === 1;
+        if (!isCreate || (step !== 2 && !values.flotte && !policeOnly) || saved) return null;
         setError("");
         setMessage("");
 
@@ -686,7 +705,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 credentials: "include",
-                body: JSON.stringify({ police, quittance: values.flotte ? null : quittance, garanties, carte_verte: values.flotte ? null : carte_verte, dommages_cumules, revalorisation })
+                body: JSON.stringify({ police, quittance: values.flotte || policeOnly ? null : quittance, garanties, carte_verte: values.flotte ? null : carte_verte, dommages_cumules, revalorisation })
             });
             const result = await response.json().catch(() => ({}));
             if (!response.ok) {
@@ -695,7 +714,11 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                 );
             }
             setSaved(true);
-            setMessage(result.num_quittance ? `Police ${result.num_police} enregistrée. Quittance : ${result.num_quittance}` : `Police flotte ${result.num_police} enregistrée.`);
+            setMessage(result.num_quittance ? `Police ${result.num_police} enregistrée. Quittance : ${result.num_quittance}` : values.flotte ? `Police flotte ${result.num_police} enregistrée.` : `Police ${result.num_police} créée.`);
+            // « Créer la police »: straight to the quittance of that police
+            if (policeOnly && result.num_int) {
+                setQuittanceFor({ client: { code: values.code_client.trim(), nom: clientName || nomClient }, police: { num_int: String(result.num_int), effet: values.effet } });
+            }
             // The polices fictives follow their police. A refused one never undoes it: it stays in the list, to try again.
             if (!values.flotte || !result.num_int) return result;
             setFleetNumInt(String(result.num_int));
@@ -1097,7 +1120,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                         <input
                             type="checkbox"
                             checked={values.renouvelable}
-                            onChange={e => update("renouvelable", e.target.checked)}
+                            onChange={e => setRenouvelable(e.target.checked)}
                         />
                         Renouvelable
                     </label>
@@ -1105,7 +1128,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                         <input
                             type="checkbox"
                             checked={!values.renouvelable}
-                            onChange={e => update("renouvelable", !e.target.checked)}
+                            onChange={e => setRenouvelable(!e.target.checked)}
                         />
                         Ferme
                     </label>
@@ -1113,7 +1136,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                         <span>Durée</span>
                         <select
                             value={values.duree}
-                            onChange={e => setValues(prev => ({ ...prev, duree: e.target.value, ...termDates(prev.effet, e.target.value) }))}
+                            onChange={e => setValues(prev => ({ ...prev, duree: e.target.value, ...termDates(prev.effet, e.target.value, isCreate && prev.renouvelable) }))}
                         >
                             {!TERMS.some(t => t.value === String(values.duree)) && values.duree !== "" && (
                                 <option value={values.duree}>{values.duree} mois</option>
@@ -1138,15 +1161,17 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                         <input
                             type="date"
                             value={values.effet}
-                            onChange={e => setValues(prev => ({ ...prev, effet: e.target.value, ...termDates(e.target.value, prev.duree) }))}
+                            onChange={e => setValues(prev => ({ ...prev, effet: e.target.value, ...termDates(e.target.value, prev.duree, isCreate && prev.renouvelable) }))}
                         />
                         {err("effet")}
                     </label>
                     <label className="pf-field">
-                        <span>Expiration{isCreate ? " *" : ""}</span>
+                        <span>Expiration{isCreate && !values.renouvelable ? " *" : ""}</span>
                         <input
                             type="date"
                             value={values.expiration}
+                            disabled={isCreate && values.renouvelable}
+                            title={isCreate && values.renouvelable ? "Police renouvelable : pas de date d’expiration" : undefined}
                             onChange={e => update("expiration", e.target.value)}
                         />
                         {err("expiration")}
@@ -1431,6 +1456,9 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             {error && <div className="pf-error">{error}</div>}
             {saved && !embedded && fleetDrafts.length > 0 && <div className="pf-error"><button type="button" className="pf-link-button" disabled={saving} onClick={retryFleet}>Réessayer les polices fictives refusées</button></div>}
             {message && <div className="pf-success">{message}{saved && values.flotte && fleetNumInt && <> · <button type="button" className="pf-link-button" onClick={() => setFleetOpen(true)}>Véhicules de la flotte</button></>}</div>}
+            {quittanceFor && <NewQuittanceDialog moduleId="120" initialClient={quittanceFor.client} initialPolice={quittanceFor.police}
+                onClose={() => { setQuittanceFor(null); setMessage(current => `${current} Sa quittance n’est pas encore saisie (Gestion des quittances).`); }}
+                onSaved={number => { setQuittanceFor(null); setMessage(current => `${current} Quittance ${number} enregistrée.`); }} />}
             {fleetNumInt && fleetOpen && <FlotteDialog key={fleetNumInt} numInt={fleetNumInt} onClose={() => setFleetOpen(false)} />}
 
             {loading && <div className="pf-success">Recherche en cours…</div>}
@@ -1448,7 +1476,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                     )}
                     {step === 1 ? (
                         <button type="button" className="pf-primary" onClick={goToReceipt} disabled={loadedExisting || saving || saved}>
-                            {!values.flotte ? "Suivant : quittance →" : onReceiptReady ? "Suivant : sinistre →" : saving ? "Enregistrement..." : finalLabel}
+                            {!values.flotte ? (embedded ? "Suivant : quittance →" : saving ? "Enregistrement..." : saved ? "Police créée" : "Créer la police") : onReceiptReady ? "Suivant : sinistre →" : saving ? "Enregistrement..." : finalLabel}
                         </button>
                     ) : (
                         <button
