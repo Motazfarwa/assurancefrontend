@@ -23,3 +23,9 @@
 .module-links-footer { display: flex; justify-content: flex-end; gap: 10px; }
 @media (max-width: 560px) { .module-links-grid { grid-template-columns: 1fr; } }
 .module-modal-header .module-links, .client-records-dialog header .module-links, .snr-header .module-links { margin-left: auto; justify-content: flex-end; }
+
+/* Nouvelle quittance: several quittances of one police entered at once */
+.module-links-quittance { margin: 0; padding: 10px 12px 12px; border: 1px solid #dbe6ec; border-radius: 10px; }
+.module-links-quittance legend { display: flex; align-items: center; gap: 8px; padding: 0 6px; font-size: 12px; font-weight: 700; color: #187d78; }
+.module-links-remove { border: 0; background: none; color: #b42318; font-size: 16px; line-height: 1; cursor: pointer; padding: 0 2px; }
+.module-links-add { justify-self: start; }

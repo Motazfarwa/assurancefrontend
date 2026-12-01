@@ -151,10 +151,13 @@ export default function QuittancesModal({ moduleId, onClose, onNavigate, availab
       }} />}
     {printed && <QuittancePrintPreview record={printed.record} signature={printed.signature} onClose={() => setPrinted(null)} />}
     {creating && <NewQuittanceDialog moduleId={moduleId} onClose={() => setCreating(false)}
-      onSaved={(number, client) => {
+      onSaved={(number, client, numbers = [number]) => {
         setCreating(false);
-        setNotice(`Quittance ${number} enregistrée pour le client ${client.code}${client.nom ? ` ${client.nom}` : ''}.`);
-        setFilters((current) => nextFilters(current, 'num_quittance', number, (({ date_min, date_max }) => ({ date_min, date_max }))(blankFilters())));
+        setNotice(`${numbers.length > 1 ? 'Quittances' : 'Quittance'} ${number} ${numbers.length > 1 ? 'enregistrées' : 'enregistrée'} pour le client ${client.code}${client.nom ? ` ${client.nom}` : ''}.`);
+        // one quittance: shown by its number; several: the client's quittances
+        setFilters((current) => (numbers.length > 1
+          ? nextFilters(current, 'code_client', client.code, (({ date_min, date_max }) => ({ date_min, date_max }))(blankFilters()))
+          : nextFilters(current, 'num_quittance', number, (({ date_min, date_max }) => ({ date_min, date_max }))(blankFilters()))));
       }} />}
     {editing && <EditRecordDialog key={editing.num_quittance} kicker={`MODULE ${moduleId}`} title={`Modifier la quittance ${editing.num_quittance}`} fields={fields} record={editing} onSave={save} onClose={() => setEditing(null)} />}
   </>;

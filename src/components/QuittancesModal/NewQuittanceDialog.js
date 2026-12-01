@@ -7,6 +7,15 @@ import { ClientPickDialog } from '../ModuleLinks/ModuleLinks';
 const today = () => new Date().toISOString().slice(0, 10);
 const num = (value) => (value === '' || value == null ? null : Number(value));
 const at = (day) => (day ? `${day}T00:00:00` : null);
+// the same day one month later (31/01 -> 28/02): the échéance proposed for the next quittance
+const nextMonth = (day) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day || '')) return today();
+  const [y, m, d] = day.split('-').map(Number);
+  const last = new Date(y, m + 1, 0).getDate();
+  const next = new Date(y, m, Math.min(d, last));
+  return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}`;
+};
+const blankRow = (echeance) => ({ num_quittance: '', echeance, tc: 'C', prime_net: '', prime_total: '', commission: '' });
 // A police en vigueur: état AN (affaire nouvelle) or RV (remise en vigueur), and not expired (as in Gestion des polices).
 export const inForce = (police) => ['AN', 'RV'].includes(String(police.etat || '').trim().toUpperCase())
   && (!police.expiration || String(police.expiration).slice(0, 10) >= today());
@@ -20,9 +29,15 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
   const [client, setClient] = useState(initialClient);
   const [polices, setPolices] = useState(null);
   const [allPolices, setAllPolices] = useState(false); // also the polices not in force
-  const [values, setValues] = useState({ num_int: '', num_quittance: '', date_emission: today(), echeance: initialPolice?.effet || today(), tc: 'C', prime_net: '', prime_total: '', commission: '' });
+  // the police and the date d'émission are common; several quittances of that police can be entered at once (rows)
+  const [values, setValues] = useState({ num_int: '', date_emission: today() });
+  const [rows, setRows] = useState(() => [blankRow(initialPolice?.effet || today())]);
   const [state, setState] = useState({ busy: false, error: '' });
   const set = (key, value) => setValues((current) => ({ ...current, [key]: value }));
+  const setRow = (index, key, value) => setRows((current) => current.map((row, i) => (i === index ? { ...row, [key]: value } : row)));
+  // another quittance: as the last one (TC, primes), its échéance one month later, its number automatic
+  const addRow = () => setRows((current) => { const last = current[current.length - 1]; return [...current, { ...last, num_quittance: '', echeance: nextMonth(last.echeance) }]; });
+  const removeRow = (index) => setRows((current) => current.filter((_, i) => i !== index));
 
   useEffect(() => {
     if (!client) return undefined;
@@ -48,21 +63,31 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
 
   if (!client) return <ClientPickDialog kicker={`MODULE ${moduleId} · NOUVELLE QUITTANCE`} title="Pour quel client ?" onPick={setClient} onClose={onClose} />;
 
+  // The quittances are stored one after the other; the ones stored leave the list, so a refused one can be corrected and
+  // the button pressed again without storing the others twice.
   async function submit(event) {
     event.preventDefault();
     if (!values.num_int) { setState({ busy: false, error: 'Choisissez la police de la quittance.' }); return; }
-    if (num(values.prime_total) == null) { setState({ busy: false, error: 'La prime totale est obligatoire.' }); return; }
+    const missing = rows.findIndex((row) => num(row.prime_total) == null);
+    if (missing >= 0) { setState({ busy: false, error: rows.length > 1 ? `La prime totale de la quittance ${missing + 1} est obligatoire.` : 'La prime totale est obligatoire.' }); return; }
     setState({ busy: true, error: '' });
+    const stored = [];
+    let pending = rows;
     try {
-      const total = num(values.prime_total);
-      const result = await createQuittance(accessToken, {
-        num_int: values.num_int, code_client: client.code, num_quittance: values.num_quittance.trim() || null,
-        date_saisie: at(today()), date_emission: at(values.date_emission), echeance: at(values.echeance), tc: values.tc,
-        prime_net: num(values.prime_net), prime_total: total, commission: num(values.commission), montant_quittance: total, solde_quittance: total,
-      });
-      onSaved(result.num_quittance, client);
+      for (const row of rows) {
+        const total = num(row.prime_total);
+        const result = await createQuittance(accessToken, {
+          num_int: values.num_int, code_client: client.code, num_quittance: row.num_quittance.trim() || null,
+          date_saisie: at(today()), date_emission: at(values.date_emission), echeance: at(row.echeance), tc: row.tc,
+          prime_net: num(row.prime_net), prime_total: total, commission: num(row.commission), montant_quittance: total, solde_quittance: total,
+        });
+        stored.push(result.num_quittance);
+        pending = pending.slice(1);
+      }
+      onSaved(stored.join(', '), client, stored);
     } catch (error) {
-      setState({ busy: false, error: error.message });
+      setRows(pending);
+      setState({ busy: false, error: stored.length ? `Enregistrée(s) : ${stored.join(', ')}. Refusée : ${error.message}` : error.message });
     }
   }
 
@@ -78,20 +103,24 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
                 {shownPolices.map((police) => <option key={police.num_int} value={String(police.num_int).trim()}>{label(police)}</option>)}
               </select></label>
             {polices.some((police) => !inForce(police)) && <label className="module-links-check"><input type="checkbox" checked={allPolices} onChange={(event) => setAllPolices(event.target.checked)} /> Voir aussi les polices non en vigueur</label>}
-            <div className="module-links-grid">
-              <label className="module-links-field"><span>N° quittance</span><input value={values.num_quittance} maxLength={15} onChange={(event) => set('num_quittance', event.target.value)} placeholder="Automatique si vide" /></label>
-              <label className="module-links-field"><span>TC</span><select value={values.tc} onChange={(event) => set('tc', event.target.value)}><option value="C">C · comptant</option><option value="T">T · terme</option></select></label>
-              <label className="module-links-field"><span>Date émission</span><input type="date" value={values.date_emission} onChange={(event) => set('date_emission', event.target.value)} /></label>
-              <label className="module-links-field"><span>Échéance</span><input type="date" value={values.echeance} onChange={(event) => set('echeance', event.target.value)} /></label>
-              <label className="module-links-field"><span>Prime nette</span><input type="number" step="0.001" value={values.prime_net} onChange={(event) => set('prime_net', event.target.value)} /></label>
-              <label className="module-links-field"><span>Prime totale *</span><input type="number" step="0.001" value={values.prime_total} onChange={(event) => set('prime_total', event.target.value)} /></label>
-              <label className="module-links-field"><span>Commission</span><input type="number" step="0.001" value={values.commission} onChange={(event) => set('commission', event.target.value)} /></label>
-            </div>
+            <label className="module-links-field"><span>Date émission</span><input type="date" value={values.date_emission} onChange={(event) => set('date_emission', event.target.value)} /></label>
+            {rows.map((row, index) => <fieldset key={index} className="module-links-quittance">
+              {rows.length > 1 && <legend>Quittance {index + 1}{!state.busy && <button type="button" className="module-links-remove" onClick={() => removeRow(index)} aria-label={`Retirer la quittance ${index + 1}`}>×</button>}</legend>}
+              <div className="module-links-grid">
+                <label className="module-links-field"><span>N° quittance</span><input value={row.num_quittance} maxLength={15} onChange={(event) => setRow(index, 'num_quittance', event.target.value)} placeholder="Automatique si vide" /></label>
+                <label className="module-links-field"><span>TC</span><select value={row.tc} onChange={(event) => setRow(index, 'tc', event.target.value)}><option value="C">C · comptant</option><option value="T">T · terme</option></select></label>
+                <label className="module-links-field"><span>Échéance</span><input type="date" value={row.echeance} onChange={(event) => setRow(index, 'echeance', event.target.value)} /></label>
+                <label className="module-links-field"><span>Prime nette</span><input type="number" step="0.001" value={row.prime_net} onChange={(event) => setRow(index, 'prime_net', event.target.value)} /></label>
+                <label className="module-links-field"><span>Prime totale *</span><input type="number" step="0.001" value={row.prime_total} onChange={(event) => setRow(index, 'prime_total', event.target.value)} /></label>
+                <label className="module-links-field"><span>Commission</span><input type="number" step="0.001" value={row.commission} onChange={(event) => setRow(index, 'commission', event.target.value)} /></label>
+              </div>
+            </fieldset>)}
+            <button type="button" className="module-links-action module-links-add" onClick={addRow} disabled={state.busy}>＋ Ajouter une quittance</button>
           </>}
       {state.error && <p className="module-links-error" role="alert">{state.error}</p>}
       <footer className="module-links-footer">
         <button type="button" className="module-links-action" onClick={() => setClient(null)} disabled={state.busy}>← Autre client</button>
-        <button type="submit" className="module-links-action is-primary" disabled={state.busy || !polices?.length}>{state.busy ? 'Enregistrement…' : 'Enregistrer la quittance'}</button>
+        <button type="submit" className="module-links-action is-primary" disabled={state.busy || !polices?.length}>{state.busy ? 'Enregistrement…' : rows.length > 1 ? `Enregistrer les ${rows.length} quittances` : 'Enregistrer la quittance'}</button>
       </footer>
     </form>
   </div>;

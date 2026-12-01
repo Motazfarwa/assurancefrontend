@@ -1458,7 +1458,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             {message && <div className="pf-success">{message}{saved && values.flotte && fleetNumInt && <> · <button type="button" className="pf-link-button" onClick={() => setFleetOpen(true)}>Véhicules de la flotte</button></>}</div>}
             {quittanceFor && <NewQuittanceDialog moduleId="120" initialClient={quittanceFor.client} initialPolice={quittanceFor.police}
                 onClose={() => { setQuittanceFor(null); setMessage(current => `${current} Sa quittance n’est pas encore saisie (Gestion des quittances).`); }}
-                onSaved={number => { setQuittanceFor(null); setMessage(current => `${current} Quittance ${number} enregistrée.`); }} />}
+                onSaved={(number, client, numbers = [number]) => { setQuittanceFor(null); setMessage(current => `${current} ${numbers.length > 1 ? `Quittances ${number} enregistrées` : `Quittance ${number} enregistrée`}.`); }} />}
             {fleetNumInt && fleetOpen && <FlotteDialog key={fleetNumInt} numInt={fleetNumInt} onClose={() => setFleetOpen(false)} />}
 
             {loading && <div className="pf-success">Recherche en cours…</div>}
