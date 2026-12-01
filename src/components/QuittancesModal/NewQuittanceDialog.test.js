@@ -8,6 +8,7 @@ test('after « Créer la police »: that police chosen, several quittances store
   const posted = [];
   global.fetch = jest.fn((url, options = {}) => {
     if (String(url).includes('/api/polices/client/')) return ok([{ num_int: '2026011000123', num_police: '2026011000123', nom_compagnie: 'GAT', etat: 'AN', expiration: null }]);
+    if (options.method !== 'POST') return ok({ candidates: [] });
     posted.push(JSON.parse(options.body));
     return ok({ num_quittance: `Q${posted.length}` });
   });

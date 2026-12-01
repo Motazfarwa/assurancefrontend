@@ -1,0 +1,59 @@
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import PolicyForm from './PolicyForm';
+
+jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 't', user: { name: 'x', isAdmin: true } }) }));
+const ok = (body, status = 200) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
+let posts;
+let created;
+
+beforeEach(() => {
+  posts = [];
+  created = false;
+  global.fetch = (url, options = {}) => {
+    const u = String(url);
+    if (options.method === 'POST') {
+      posts.push({ url: u, body: JSON.parse(options.body) });
+      if (u.endsWith('/api/polices')) { created = true; return ok({ num_int: '2026011444444', num_police: '2026011444444', num_quittance: null }, 201); }
+      return ok({ num_quittance: `Q${posts.length}` }, 201);
+    }
+    if (u.includes('/api/polices/compagnies')) return ok([{ code_compagnie: 9, nom_compagnie: 'GAT', nbr_chiffre_code: 3 }]);
+    if (u.includes('/api/polices/client/')) return ok(created ? [{ num_int: '2026011444444', num_police: '2026011444444', code_compagnie: 9, nom_compagnie: 'GAT', etat: 'AN', expiration: null }] : []);
+    if (u.includes('/api/polices/numero-branche')) return ok({ candidates: [{ code_compagnie: 9, nom_compagnie: 'GAT', code_branche: '011', nom_branche: 'AUTO PARTICULIER', taux_comm: 0.09, forme: 'annee' }] });
+    if (u.includes('/api/polices/suggestions')) return ok({ items: [] });
+    if (u.includes('/api/polices/detail') || u.includes('/api/polices/search')) return ok({ detail: 'Police introuvable.' }, 404);
+    if (u.includes('/api/clients/')) return ok({ nom_client: 'JEMMALI WALID', items: [] });
+    return ok({});
+  };
+});
+
+test('« Créer la police » stores the police, then its quittances with their commission', async () => {
+  render(<div className="policy-modal-expanded"><PolicyForm clientCode="2973" clientName="JEMMALI WALID" /></div>);
+  const number = await screen.findByRole('textbox', { name: 'N° Police' });
+  fireEvent.change(number, { target: { value: '2026011444444' } });
+  await screen.findByDisplayValue('AUTO PARTICULIER', {}, { timeout: 4000 });
+  await waitFor(() => expect(screen.getByRole('combobox', { name: /Compagnie/ }).value).toBe('9'));
+  // the durée does not move the échéance; Terme oui by default; no IND conducteur
+  const echeance = screen.getByPlaceholderText('jj/mm');
+  const before = echeance.value;
+  fireEvent.change(screen.getByRole('combobox', { name: 'Durée' }), { target: { value: '6' } });
+  expect(screen.getByPlaceholderText('jj/mm').value).toBe(before);
+  const terme = screen.getByRole('group', { name: 'Terme' });
+  expect(within(terme).getByRole('checkbox', { name: 'Oui' })).toBeChecked();
+  expect(within(terme).getByRole('checkbox', { name: 'Non' })).not.toBeChecked();
+  expect(screen.queryByText('IND conducteur')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Créer la police' }));
+  await waitFor(() => expect(posts).toHaveLength(1));
+  expect(posts[0].body.quittance).toBeNull();
+  expect(posts[0].body.police.expiration).toBeNull();
+  expect(posts[0].body.police.terme).toBe(true);
+  expect(posts[0].body.police.duree).toBe(6);
+  // the quittance window of that police, the commission computed from the prime nette (9 % for this branch)
+  const prime = await screen.findByLabelText('Prime nette');
+  fireEvent.change(prime, { target: { value: '1000' } });
+  expect(screen.getByLabelText(/^Commission/).value).toBe('90');
+  fireEvent.change(screen.getByLabelText('Prime totale *'), { target: { value: '1200' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer la quittance' }));
+  await waitFor(() => expect(posts).toHaveLength(2));
+  expect(posts[1].body).toMatchObject({ num_int: '2026011444444', prime_net: 1000, commission: 90, prime_total: 1200 });
+  expect(await screen.findByText(/Quittance Q2 enregistrée/)).toBeInTheDocument();
+});

@@ -7,6 +7,8 @@ import '../ExpertManagementModal/ExpertManagementModal.css';
 import '../AgencyUnpaidModal/AgencyUnpaidModal.css';
 import './EtatImpayeModal.css';
 import { AGENCY } from '../../data/agencyInfo';
+import { DEFAULT_MEMOIRE_MESSAGE, DEFAULT_MEMOIRE_SUBJECT, fillMemoire } from '../../data/messageTemplates';
+import { getMessageType } from '../../services/fraisApi';
 
 const money = new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const amount = (value) => Number(value || 0);
@@ -336,14 +338,10 @@ const RELATIONS = { client: 'Client recherché', lien: 'Son lien', lie: 'Client 
 
 // "Envoyer par email" / "Envoyer par WhatsApp": the mémoire de règlement of the client shown, as a PDF (made by the server
 // from the same criteria), with a message. The addresses offered are those of the client file; they can be changed.
-const defaultMessage = (client, rows) => [
-  `Bonjour ${(client.nom_client || '').trim()},`,
-  '',
-  `Veuillez trouver ci-joint votre mémoire de règlement au ${formatDate(today())} : ${rows.length} quittance${rows.length > 1 ? 's' : ''} impayée${rows.length > 1 ? 's' : ''}, total ${money.format(total(rows))} TND.`,
-  '',
-  'Cordialement,',
-  ...AGENCY.filter((line, index) => index === 0 || /^(Tél|Cell)/.test(line)),
-].join('\n');
+// The message and the email subject: the ones written in the module « Message mémoire de règlement » (the default until
+// one is saved), filled with this client's values.
+const memoireValues = (client, rows) => ({ client: (client.nom_client || client.code_client || '').trim(), date: formatDate(today()), nombre: rows.length, total: money.format(total(rows)) });
+const defaultMessage = (client, rows) => fillMemoire(DEFAULT_MEMOIRE_MESSAGE, memoireValues(client, rows));
 
 // The browser can give a file to another app (WhatsApp) through the share menu: phones, Windows Chrome / Edge.
 const canShareFile = (file) => Boolean(file && typeof navigator !== 'undefined' && navigator.canShare && navigator.canShare({ files: [file] }));
@@ -353,8 +351,23 @@ function SendMemoireDialog({ channel, client, rows, criteria, onClose }) {
   const email = channel === 'email';
   const [contacts, setContacts] = useState(null);
   const [to, setTo] = useState('');
-  const [subject, setSubject] = useState(`Mémoire de règlement – ${client.nom_client || client.code_client}`);
+  const [subject, setSubject] = useState(() => fillMemoire(DEFAULT_MEMOIRE_SUBJECT, memoireValues(client, rows)));
   const [message, setMessage] = useState(() => defaultMessage(client, rows));
+  // the message saved in « Message mémoire de règlement » replaces the default (unless already changed here)
+  useEffect(() => {
+    let active = true;
+    const fallback = defaultMessage(client, rows);
+    getMessageType(accessToken, 'memoire')
+      .then((body) => {
+        if (!active) return;
+        const values = memoireValues(client, rows);
+        if (body?.message) setMessage((current) => (current === fallback ? fillMemoire(body.message, values) : current));
+        if (body?.sujet) setSubject(fillMemoire(body.sujet, values));
+      })
+      .catch(() => {});
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken]);
   const [state, setState] = useState({ busy: false, error: '', done: null });
   useEffect(() => {
     let active = true;

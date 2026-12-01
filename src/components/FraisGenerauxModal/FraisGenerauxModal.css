@@ -19,3 +19,10 @@
 .frg-recap-table { max-width: 760px; margin: 0 auto; }
 .frg-recap-table td:first-child, .frg-recap-table th:first-child { width: 70px; }
 .frg-recap-table td:last-child, .frg-recap-table th:last-child { width: 150px; }
+
+/* Etat détaillé des comptes dépenses */
+.frg-compte-field { min-width: 260px; }
+.frg-compte-head { display: flex; flex-wrap: wrap; gap: 6px 40px; margin: 10px 0 8px; font-size: 13px; }
+.frg-compte-head p { margin: 0; }
+.frg-compte-head span { font-style: italic; font-weight: 700; }
+.frg-compte-table tfoot td { font-weight: 700; }

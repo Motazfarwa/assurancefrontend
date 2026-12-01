@@ -26,3 +26,11 @@ async function request(path, accessToken, options = {}) {
 export const getFraisOptions = (token) => request('/api/frais-generaux/options', token);
 export const listFrais = (token, params) => request(`/api/frais-generaux?${new URLSearchParams(params)}`, token);
 export const createFrais = (token, values) => request('/api/frais-generaux', token, { method: 'POST', body: JSON.stringify(values) });
+
+// Etat détaillé des comptes dépenses: the comptes (types of frais), and the movements of one between two dates.
+export const listExpenseAccounts = (token) => request('/api/frais-generaux/comptes', token);
+export const getExpenseAccount = (token, params) => request(`/api/frais-generaux/compte?${new URLSearchParams(params)}`, token);
+
+// Messages types of the agency (the mémoire de règlement message, WhatsApp and email).
+export const getMessageType = (token, cle) => request(`/api/messages/${encodeURIComponent(cle)}`, token);
+export const saveMessageType = (token, cle, values) => request(`/api/messages/${encodeURIComponent(cle)}`, token, { method: 'PUT', body: JSON.stringify(values) });

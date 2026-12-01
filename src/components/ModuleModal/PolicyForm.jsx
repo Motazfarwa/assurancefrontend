@@ -47,6 +47,7 @@ const blankValues = {
     code_branche: "",
     date_creation: "",
     renouvelable: true,
+    terme: true, // « Terme » oui / non (dbo."TPoliceTerme"): oui by default on a new police
     duree: "12",
     effet: "",
     heure_effet: "00:00",
@@ -115,12 +116,12 @@ const POLICE_FIELDS = [
     "duree", "effet", "heure_effet", "echeance",
     "expiration", "etat", "date_mvt", "risque",
     "hors_taxe", "tous_risque", "participation",
-    "num_imat", "obser", "franchise", "neuf", "venale", "flotte"
+    "num_imat", "obser", "franchise", "neuf", "venale", "flotte", "terme"
 ];
 
 const GARANTIES = [
     ["g_vol", "Vol"], ["g_incendie", "Incendie"], ["g_bdg", "BDG"],
-    ["g_personnes", "Personnes transportées"], ["g_ind_cond", "IND conducteur"], ["g_remarquage", "Remorquage"]
+    ["g_personnes", "Personnes transportées"], ["g_remarquage", "Remorquage"]
 ];
 const TERMS = [{ value: "1", label: "1 mois" }, { value: "3", label: "3 mois" }, { value: "6", label: "6 mois" }, { value: "12", label: "1 année" }];
 
@@ -204,6 +205,7 @@ function fromDetail({ police: p = {}, quittance: q = {} }) {
         code_branche: asText(p.code_branche).trim(),
         date_creation: asDate(p.date_creation),
         renouvelable: asFlag(p.renouv_an),
+        terme: p.terme == null ? null : Boolean(p.terme), // not recorded yet: neither oui nor non
         duree: asText(p.duree),
         effet: asDate(p.effet),
         heure_effet: asTime(p.heure_effet),
@@ -460,6 +462,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
         date_creation: toTimestamp(form.date_creation),
         num_imat: form.num_imat || null,
         renouvelable: Boolean(form.renouvelable),
+        terme: form.terme == null ? null : Boolean(form.terme),
         duree: numberOrNull(form.duree),
         echeance: form.echeance || null,
         effet: toTimestamp(form.effet),
@@ -717,7 +720,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             setMessage(result.num_quittance ? `Police ${result.num_police} enregistrée. Quittance : ${result.num_quittance}` : values.flotte ? `Police flotte ${result.num_police} enregistrée.` : `Police ${result.num_police} créée.`);
             // « Créer la police »: straight to the quittance of that police
             if (policeOnly && result.num_int) {
-                setQuittanceFor({ client: { code: values.code_client.trim(), nom: clientName || nomClient }, police: { num_int: String(result.num_int), effet: values.effet } });
+                setQuittanceFor({ client: { code: values.code_client.trim(), nom: clientName || nomClient }, police: { num_int: String(result.num_int), effet: values.effet, terme: values.terme } });
             }
             // The polices fictives follow their police. A refused one never undoes it: it stays in the list, to try again.
             if (!values.flotte || !result.num_int) return result;
@@ -1136,7 +1139,11 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                         <span>Durée</span>
                         <select
                             value={values.duree}
-                            onChange={e => setValues(prev => ({ ...prev, duree: e.target.value, ...termDates(prev.effet, e.target.value, isCreate && prev.renouvelable) }))}
+                            onChange={e => setValues(prev => {
+                                // the échéance stays as it is (« Échéance ne doit pas changer » with the durée): only the expiration follows
+                                const { expiration } = termDates(prev.effet, e.target.value, isCreate && prev.renouvelable);
+                                return { ...prev, duree: e.target.value, ...(expiration !== undefined ? { expiration } : {}) };
+                            })}
                         >
                             {!TERMS.some(t => t.value === String(values.duree)) && values.duree !== "" && (
                                 <option value={values.duree}>{values.duree} mois</option>
@@ -1176,6 +1183,19 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                         />
                         {err("expiration")}
                     </label>
+                    <div className="pf-field pf-field-terme" role="group" aria-label="Terme">
+                        <span>Terme</span>
+                        <div className="pf-check-row pf-check-yesno-row">
+                            <label className="pf-check pf-check-yesno">
+                                <input type="checkbox" checked={values.terme === true} onChange={() => update("terme", true)} />
+                                Oui
+                            </label>
+                            <label className="pf-check pf-check-yesno">
+                                <input type="checkbox" checked={values.terme === false} onChange={() => update("terme", false)} />
+                                Non
+                            </label>
+                        </div>
+                    </div>
                 </div>
 
                 <div className="pf-check-row">
@@ -1453,7 +1473,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             )}
 
             {errorCount > 0 && <div className="pf-error" role="alert">Corrigez {errorCount > 1 ? `les ${errorCount} champs signalés` : "le champ signalé"} pour continuer.</div>}
-            {error && <div className="pf-error">{error}</div>}
+            {error && <div className="pf-error" role="alert" ref={node => node?.scrollIntoView?.({ block: "nearest" })}>{error}</div>}
             {saved && !embedded && fleetDrafts.length > 0 && <div className="pf-error"><button type="button" className="pf-link-button" disabled={saving} onClick={retryFleet}>Réessayer les polices fictives refusées</button></div>}
             {message && <div className="pf-success">{message}{saved && values.flotte && fleetNumInt && <> · <button type="button" className="pf-link-button" onClick={() => setFleetOpen(true)}>Véhicules de la flotte</button></>}</div>}
             {quittanceFor && <NewQuittanceDialog moduleId="120" initialClient={quittanceFor.client} initialPolice={quittanceFor.police}

@@ -379,7 +379,7 @@
 /* Information police: Renouvelable / Fermé / Durée / Échéance / Expiration on one row */
 .policy-modal-expanded .pf-policy-info { grid-column: 1 / 8; }
 .policy-modal-expanded .pf-observation-side { grid-column: 8 / -1; }
-.policy-modal-expanded .pf-term-row { display: grid; grid-template-columns: auto auto minmax(90px, 1fr) minmax(120px, 1.2fr) minmax(120px, 1.2fr); align-items: end; column-gap: 14px; margin-bottom: clamp(8px, 1.4vh, 12px); }
+.policy-modal-expanded .pf-term-row { display: grid; grid-template-columns: auto auto minmax(90px, 1fr) minmax(120px, 1.2fr) minmax(120px, 1.2fr) auto; align-items: end; column-gap: 14px; margin-bottom: clamp(8px, 1.4vh, 12px); }
 .policy-modal-expanded .pf-term-row > .pf-check { align-self: end; min-height: clamp(27px, 4.8vh, 36px); }
 .policy-modal-expanded .pf-check-row { align-items: center; flex-wrap: wrap; column-gap: 16px; }
 .policy-modal-expanded .pf-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -531,7 +531,7 @@
 .policy-modal-expanded .pf-tousrisque { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; padding: clamp(4px, .9vh, 8px) 12px; border: 1px solid #dce5eb; border-radius: 8px; background: #fff; }
 .policy-modal-expanded .pf-tousrisque .pf-franchise input { width: 84px; }
 /* Renouvelable / Fermé / Durée / Échéance / Date effet / Expiration on one row */
-.policy-modal-expanded .pf-term-row { grid-template-columns: auto auto minmax(80px, 1fr) repeat(3, minmax(105px, 1.2fr)); }
+.policy-modal-expanded .pf-term-row { grid-template-columns: auto auto minmax(80px, 1fr) repeat(3, minmax(105px, 1.2fr)) auto; }
 
 /* Risque: a text area across the whole width of the section */
 .policy-modal-expanded .pf-grid > .pf-field.pf-risque { grid-column: 1 / -1; }
@@ -700,7 +700,7 @@
   .policy-modal-expanded .pf-grid-identification > .pf-field:last-child { grid-column: span 2; }
 
   /* Renouvelable … Expiration: one row when there is room, otherwise the dates go to the next line */
-  .policy-modal-expanded .pf-term-row { grid-template-columns: auto auto repeat(4, minmax(110px, 1fr)); row-gap: 8px; }
+  .policy-modal-expanded .pf-term-row { grid-template-columns: auto auto repeat(4, minmax(110px, 1fr)) auto; row-gap: 8px; }
 }
 @media (min-width: 901px) and (max-width: 1250px) {
   .policy-modal-expanded .policy-legacy-form.is-view,
@@ -751,3 +751,6 @@ fieldset.pf-lock-contents { display: contents; }
 .pf-num-suggestions li small { grid-column: 1 / -1; color: #6b8290; font-size: 11.5px; }
 .pf-num-suggestions li:hover, .pf-num-suggestions li.is-active { background: #e9f5f2; }
 @media (max-width: 640px) { .pf-num-suggestions li { padding: 10px 12px; font-size: 14px; } }
+
+/* « Terme » oui / non beside the expiration */
+.policy-modal-expanded .pf-field-terme .pf-check-yesno-row { min-height: clamp(27px, 4.8vh, 36px); align-items: center; flex-wrap: nowrap; }

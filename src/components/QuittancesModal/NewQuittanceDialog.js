@@ -31,10 +31,16 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
   const [allPolices, setAllPolices] = useState(false); // also the polices not in force
   // the police and the date d'émission are common; several quittances of that police can be entered at once (rows)
   const [values, setValues] = useState({ num_int: '', date_emission: today() });
-  const [rows, setRows] = useState(() => [blankRow(initialPolice?.effet || today())]);
+  // a police « à terme » (Terme oui): its quittances TC T by default, otherwise C (comptant)
+  const [rows, setRows] = useState(() => [{ ...blankRow(initialPolice?.effet || today()), tc: initialPolice?.terme ? 'T' : 'C' }]);
   const [state, setState] = useState({ busy: false, error: '' });
   const set = (key, value) => setValues((current) => ({ ...current, [key]: value }));
-  const setRow = (index, key, value) => setRows((current) => current.map((row, i) => (i === index ? { ...row, [key]: value } : row)));
+  // the commission rate of the police's branch (TBranche taux_comm, 0.09 = 9 %): commission = prime nette × taux, as the
+  // quittance step of a new police computes it (it can still be typed)
+  const [taux, setTaux] = useState(null);
+  const commissionOf = (primeNette) => (primeNette === '' || taux == null ? '' : String(Math.round(Number(primeNette) * taux * 1000) / 1000));
+  const setRow = (index, key, value) => setRows((current) => current.map((row, i) => (i !== index ? row
+    : { ...row, [key]: value, ...(key === 'prime_net' && taux != null ? { commission: commissionOf(value) } : {}) })));
   // another quittance: as the last one (TC, primes), its échéance one month later, its number automatic
   const addRow = () => setRows((current) => { const last = current[current.length - 1]; return [...current, { ...last, num_quittance: '', echeance: nextMonth(last.echeance) }]; });
   const removeRow = (index) => setRows((current) => current.filter((_, i) => i !== index));
@@ -56,6 +62,33 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken, client]);
+
+  // the branch of the police chosen, read from its number (as Gestion des polices does): its commission rate
+  useEffect(() => {
+    setTaux(null);
+    const police = (polices || []).find((item) => String(item.num_int).trim() === values.num_int);
+    const number = String(police?.num_police || police?.num_int || '').trim();
+    if (!number) return undefined;
+    let active = true;
+    const query = new URLSearchParams({ num_police: number, ...(police.code_compagnie ? { code_compagnie: police.code_compagnie } : {}) });
+    fetch(`${API_BASE_URL}/api/polices/numero-branche?${query}`, { headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` } })
+      .then((response) => (response.ok ? response.json() : { candidates: [] }))
+      .catch(() => ({ candidates: [] }))
+      .then((body) => {
+        if (!active) return;
+        const candidates = (body?.candidates || []).filter((item) => !police.code_compagnie || Number(item.code_compagnie) === Number(police.code_compagnie));
+        const branch = candidates.find((item) => item.forme === 'annee') || candidates[0];
+        setTaux(branch?.taux_comm == null ? null : Number(branch.taux_comm));
+      });
+    return () => { active = false; };
+  }, [accessToken, polices, values.num_int]);
+
+  // the taux known after a prime nette was typed: the commissions still empty are computed
+  useEffect(() => {
+    if (taux == null) return;
+    setRows((current) => current.map((row) => (row.prime_net !== '' && row.commission === '' ? { ...row, commission: commissionOf(row.prime_net) } : row)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taux]);
 
   // The quittance is for a police en vigueur; the others only when asked for.
   const shownPolices = (polices || []).filter((police) => allPolices || inForce(police) || String(police.num_int).trim() === values.num_int);
@@ -112,7 +145,7 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
                 <label className="module-links-field"><span>Échéance</span><input type="date" value={row.echeance} onChange={(event) => setRow(index, 'echeance', event.target.value)} /></label>
                 <label className="module-links-field"><span>Prime nette</span><input type="number" step="0.001" value={row.prime_net} onChange={(event) => setRow(index, 'prime_net', event.target.value)} /></label>
                 <label className="module-links-field"><span>Prime totale *</span><input type="number" step="0.001" value={row.prime_total} onChange={(event) => setRow(index, 'prime_total', event.target.value)} /></label>
-                <label className="module-links-field"><span>Commission</span><input type="number" step="0.001" value={row.commission} onChange={(event) => setRow(index, 'commission', event.target.value)} /></label>
+                <label className="module-links-field"><span>{taux == null ? 'Commission' : `Commission (${Math.round(taux * 10000) / 100} % de la prime nette)`}</span><input type="number" step="0.001" value={row.commission} onChange={(event) => setRow(index, 'commission', event.target.value)} /></label>
               </div>
             </fieldset>)}
             <button type="button" className="module-links-action module-links-add" onClick={addRow} disabled={state.busy}>＋ Ajouter une quittance</button>
