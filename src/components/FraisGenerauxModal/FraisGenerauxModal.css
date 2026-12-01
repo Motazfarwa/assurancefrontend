@@ -13,3 +13,9 @@
   .frg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .frg-preview > strong { flex-basis: 100%; }
 }
+
+/* Global: the totals in a box, then the cumul of each type of frais */
+.frg-recap-totals { display: flex; justify-content: space-around; gap: 16px; flex-wrap: wrap; border: 2px solid #111; padding: 10px 14px; margin: 12px auto 10px; max-width: 760px; font-size: 13px; }
+.frg-recap-table { max-width: 760px; margin: 0 auto; }
+.frg-recap-table td:first-child, .frg-recap-table th:first-child { width: 70px; }
+.frg-recap-table td:last-child, .frg-recap-table th:last-child { width: 150px; }

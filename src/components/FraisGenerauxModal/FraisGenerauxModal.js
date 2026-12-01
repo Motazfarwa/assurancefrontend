@@ -22,7 +22,7 @@ const ETAT_TITLES = { D: 'Dépenses (frais généraux)', E: 'Recettes diverses',
 const entry = (nature = 'D', banque = '') => ({ nature, code_type: '', mode: 'C', date_dep: today(), num_piece: '', code_banque: banque, montant: '', observation: '' });
 
 // The printable list of the frais of a nature over a period, shown in a browser tab of its own.
-function FraisSheet({ nature, natureLabel, debut, fin, options, onClose }) {
+function FraisSheet({ nature, natureLabel, debut, fin, options, presentation = 'detail', onClose }) {
   const { accessToken } = useAuth();
   const [state, setState] = useState({ loading: true, error: '', data: null });
   const modeLabel = (code) => options?.modes.find((mode) => mode.code === code)?.libelle || code;
@@ -45,6 +45,7 @@ function FraisSheet({ nature, natureLabel, debut, fin, options, onClose }) {
   const columns = both ? 10 : 8;
   const isRecette = (item) => item.nature === 'E';
   const signed = (item) => (isRecette(item) ? 1 : -1) * Number(item.montant || 0);
+  if (presentation === 'global') return <FraisRecap nature={nature} debut={debut} fin={fin} state={state} onClose={onClose} />;
   return <div className="jrn-page">
     <div className="jrn-sheet-frame">
       <div className="jrn-sheet-tools"><button type="button" className="expert-submit" onClick={(event) => event.currentTarget.ownerDocument.defaultView.print()} disabled={!data}>Imprimer</button><button type="button" className="expert-cancel" onClick={onClose}>Fermer</button></div>
@@ -82,12 +83,53 @@ function FraisSheet({ nature, natureLabel, debut, fin, options, onClose }) {
   </div>;
 }
 
+// Global: as the legacy « Etat recap des frais généraux », the total recette, total dépense and solde, then one line
+// per type of frais (code, nature, cumul of the period), in the order of the codes.
+function FraisRecap({ nature, debut, fin, state, onClose }) {
+  const { data } = state;
+  const groups = Object.values((data?.items || []).reduce((acc, item) => {
+    const code = String(item.code_type || '').trim();
+    const group = acc[code] || (acc[code] = { code, libelle: item.libelle || code, cumul: 0 });
+    group.cumul += Number(item.montant || 0);
+    return acc;
+  }, {})).sort((a, b) => a.code.localeCompare(b.code, 'fr', { numeric: true }));
+  const recettes = Number(data?.total_recettes || 0);
+  const depenses = Number(data?.total_depenses || 0);
+  return <div className="jrn-page">
+    <div className="jrn-sheet-frame">
+      <div className="jrn-sheet-tools"><button type="button" className="expert-submit" onClick={(event) => event.currentTarget.ownerDocument.defaultView.print()} disabled={!data}>Imprimer</button><button type="button" className="expert-cancel" onClick={onClose}>Fermer</button></div>
+      <article className="jrn-sheet">
+        <header className="jrn-sheet-head">
+          <div className="jrn-agency">{AGENCY_PYRAMID.map((line) => <span key={line}>{line}</span>)}</div>
+          <div className="jrn-sheet-title"><h1>ETAT RECAP DES FRAIS GENERAUX</h1><p>Période du {formatDate(debut)} au {formatDate(fin)}</p></div>
+          <div className="jrn-agency jrn-printed"><span>Date : {formatDate(today())}</span></div>
+        </header>
+        {state.loading ? <p className="jrn-sheet-state">Chargement…</p> : state.error ? <p className="jrn-sheet-state" role="alert">{state.error}</p> : <>
+          <div className="frg-recap-totals">
+            {nature !== 'D' && <span><b>Total recette :</b> {fmt(recettes)}</span>}
+            {nature !== 'E' && <span><b>Total dépense :</b> {fmt(depenses)}</span>}
+            {nature === 'T' && <span><b>Solde :</b> {fmt(recettes - depenses)}</span>}
+          </div>
+          <table className="jrn-sheet-table frg-recap-table">
+            <thead><tr><th>Cd</th><th>Nature</th><th>Cumul</th></tr></thead>
+            <tbody>
+              {groups.map((group) => <tr key={group.code}><td>{group.code}</td><td>{group.libelle}</td><td className="num">{fmt(group.cumul)}</td></tr>)}
+              {!groups.length && <tr><td colSpan={3} className="jrn-sheet-state">Aucun frais sur la période.</td></tr>}
+            </tbody>
+          </table>
+        </>}
+      </article>
+    </div>
+  </div>;
+}
+
 // Module "État des frais généraux": the frais of a nature over a period, as an aperçu in a tab of its own (they are
 // entered in "Saisie frais généraux").
 export function AfficherFraisModal({ moduleId, onClose }) {
   const { accessToken } = useAuth();
   const [options, setOptions] = useState(null);
   const [nature, setNature] = useState('T'); // Tous by default: the dépenses and the recettes
+  const [presentation, setPresentation] = useState('detail'); // détaillé: every frais; global: the cumul per type
   const [period, setPeriod] = useState({ debut: monthStart(), fin: today() });
   const [report, setReport] = useState(null); // { popup, nature, debut, fin } of the open aperçu
   const [error, setError] = useState('');
@@ -110,7 +152,7 @@ export function AfficherFraisModal({ moduleId, onClose }) {
   // The aperçu opens in a browser tab of its own; a new aperçu replaces the previous tab (NewWindow closes it).
   function preview() {
     setError('');
-    try { setReport({ popup: openReportWindow(natureLabel(nature)), nature, ...period }); }
+    try { setReport({ popup: openReportWindow(natureLabel(nature)), nature, presentation, ...period }); }
     catch (openError) { setError(openError.message); }
   }
 
@@ -122,17 +164,20 @@ export function AfficherFraisModal({ moduleId, onClose }) {
           <label className="catalog-field"><span>Nature</span>
             <select value={nature} onChange={(event) => setNature(event.target.value)} disabled={!options} autoFocus>{ETAT_NATURES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select>
           </label>
+          <label className="catalog-field"><span>Présentation</span>
+            <select value={presentation} onChange={(event) => setPresentation(event.target.value)}><option value="detail">Détaillé</option><option value="global">Global</option></select>
+          </label>
           <label className="catalog-field"><span>Du</span><input type="date" value={period.debut} onChange={(event) => setPeriod((value) => ({ ...value, debut: event.target.value }))} /></label>
           <label className="catalog-field"><span>Au</span><input type="date" value={period.fin} min={period.debut} onChange={(event) => setPeriod((value) => ({ ...value, fin: event.target.value }))} /></label>
           <button type="button" className="expert-submit" onClick={preview} disabled={!options || !period.debut || !period.fin || reversed}>Aperçu</button>
         </div>
         {reversed && <div className="expert-error catalog-message rst-message" role="alert">La date de fin précède la date de début.</div>}
         {error && <div className="expert-error catalog-message rst-message" role="alert">{error}</div>}
-        <p className="jrn-hint">Les dépenses (frais généraux), les recettes diverses, ou « Tous » : les deux ensemble avec le total de chacune, sur la période (date du frais), avec le type, le mode, la pièce et le compte.</p>
+        <p className="jrn-hint">Les dépenses (frais généraux), les recettes diverses, ou « Tous » : les deux ensemble avec le total de chacune, sur la période (date du frais), avec le type, le mode, la pièce et le compte. « Global » : le récapitulatif, le cumul de chaque type de frais.</p>
       </div>
     </section>
     {report && <NewWindow popup={report.popup} title={`${natureLabel(report.nature)} du ${formatDate(report.debut)} au ${formatDate(report.fin)}`} onClose={() => setReport(null)}>
-      <FraisSheet nature={report.nature} natureLabel={natureLabel(report.nature)} debut={report.debut} fin={report.fin} options={options} onClose={() => setReport(null)} />
+      <FraisSheet nature={report.nature} natureLabel={natureLabel(report.nature)} debut={report.debut} fin={report.fin} options={options} presentation={report.presentation} onClose={() => setReport(null)} />
     </NewWindow>}
   </div>;
 }
