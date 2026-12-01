@@ -38,11 +38,13 @@ function FraisSheet({ nature, natureLabel, debut, fin, options, onClose }) {
   const { data } = state;
   // The printed état: in the order of the dates (the oldest first), then of the N°.
   const byDate = (items) => [...items].sort((a, b) => String(a.date_dep || '').slice(0, 10).localeCompare(String(b.date_dep || '').slice(0, 10)) || Number(a.num_dep) - Number(b.num_dep));
-  // Tous: the Montant of every line, and it again in « Dépense » or in « Recette » (the other one left empty), each
-  // column with its total
+  // Tous: after Observation, the Montant of the line (recette - dépense: a dépense is negative) and the amount again
+  // in « Dépense » or in « Recette » (the other one left empty), each column with its total. Dépenses only: a
+  // « Dépense » column; recettes only: a « Recette » column.
   const both = nature === 'T';
   const columns = both ? 10 : 8;
   const isRecette = (item) => item.nature === 'E';
+  const signed = (item) => (isRecette(item) ? 1 : -1) * Number(item.montant || 0);
   return <div className="jrn-page">
     <div className="jrn-sheet-frame">
       <div className="jrn-sheet-tools"><button type="button" className="expert-submit" onClick={(event) => event.currentTarget.ownerDocument.defaultView.print()} disabled={!data}>Imprimer</button><button type="button" className="expert-cancel" onClick={onClose}>Fermer</button></div>
@@ -53,24 +55,26 @@ function FraisSheet({ nature, natureLabel, debut, fin, options, onClose }) {
           <div className="jrn-agency jrn-printed"><span>Date : {formatDate(today())}</span></div>
         </header>
         {state.loading ? <p className="jrn-sheet-state">Chargement…</p> : state.error ? <p className="jrn-sheet-state" role="alert">{state.error}</p> : <table className="jrn-sheet-table frg-sheet-table">
-          <thead><tr><th>N°</th><th>Date</th>{both && <><th>Dépense</th><th>Recette</th></>}<th>Type frais</th><th>Mode</th><th>N° pièce</th><th>Compte</th><th>Observation</th><th>Montant</th></tr></thead>
+          <thead><tr><th>N°</th><th>Date</th><th>Type frais</th><th>Mode</th><th>N° pièce</th><th>Compte</th><th>Observation</th>
+            {both ? <><th>Montant</th><th>Dépense</th><th>Recette</th></> : <th>{nature === 'E' ? 'Recette' : 'Dépense'}</th>}</tr></thead>
           <tbody>
             {byDate(data.items).map((item) => <tr key={`${item.nature}-${item.num_dep}`}>
               <td>{item.num_dep}</td><td>{formatDate(item.date_dep)}</td>
-              {/* Tous: the line marked « Dépense » or « Recette » beside its date (the amount stays in Montant) */}
-              {both && <><td>{isRecette(item) ? '' : 'Dépense'}</td><td>{isRecette(item) ? 'Recette' : ''}</td></>}
               <td>{item.libelle || item.code_type}</td><td>{modeLabel(item.mode)}</td><td>{item.num_piece}</td><td>{item.code_banque}</td><td>{item.observation}</td>
-              <td className="num">{fmt(item.montant)}</td>
+              {both ? <>
+                <td className="num">{fmt(signed(item))}</td>
+                <td className="num">{isRecette(item) ? '' : fmt(item.montant)}</td>
+                <td className="num">{isRecette(item) ? fmt(item.montant) : ''}</td>
+              </> : <td className="num">{fmt(item.montant)}</td>}
             </tr>)}
             {!data.items.length && <tr><td colSpan={columns} className="jrn-sheet-state">Aucun frais sur la période.</td></tr>}
           </tbody>
           <tfoot>
             {both ? <tr>
-              <td colSpan={2}>Total</td>
+              <td colSpan={7}>Total ({data.items.filter((item) => !isRecette(item)).length} dépense(s), {data.items.filter(isRecette).length} recette(s))</td>
+              <td className="num">{fmt(Number(data.total_recettes || 0) - Number(data.total_depenses || 0))}</td>
               <td className="num">{fmt(data.total_depenses)}</td><td className="num">{fmt(data.total_recettes)}</td>
-              <td colSpan={5}>{data.items.filter((item) => !isRecette(item)).length} dépense(s), {data.items.filter(isRecette).length} recette(s)</td>
-              <td className="num">{fmt(data.total)}</td>
-            </tr> : <tr><td colSpan={columns - 1}>Total ({data.items.length} {nature === 'E' ? 'recette(s)' : 'frais'})</td><td className="num">{fmt(data.total)}</td></tr>}
+            </tr> : <tr><td colSpan={columns - 1}>Total ({data.items.length} {nature === 'E' ? 'recette(s)' : 'dépense(s)'})</td><td className="num">{fmt(data.total)}</td></tr>}
           </tfoot>
         </table>}
       </article>
