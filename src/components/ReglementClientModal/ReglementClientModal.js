@@ -24,6 +24,8 @@ export default function ReglementClientModal({ onClose, moduleId = '575' }) {
   const wanted = useRef(null); // règlement to show once the client's list is loaded (opened by its number)
   // "Nom client" also searches: the text typed (null: it shows the client of the code) and the clients it matches.
   const [nameQuery, setNameQuery] = useState(null);
+  // "N° Règlement": the client's règlements in a list of our own (a <datalist> shows no dropdown on an iPad)
+  const [numbersOpen, setNumbersOpen] = useState(false);
   const [matches, setMatches] = useState([]);
   useEffect(() => {
     const text = (nameQuery || '').trim();
@@ -92,6 +94,9 @@ export default function ReglementClientModal({ onClose, moduleId = '575' }) {
     if (result && owner && owner !== code.trim()) { wanted.current = result.reglement.num_reg_cli; setCode(owner); }
   }
 
+  // the client's règlements whose number starts with what is typed (all of them while it is the one shown)
+  const typed = String(numero).trim();
+  const numberMatches = typed && typed !== String(opened?.reglement.num_reg_cli ?? '') ? reglements.filter((row) => String(row.num_reg_cli).startsWith(typed)) : [];
   const reglement = opened?.reglement;
   const details = opened?.details || [];
   const affecte = details.reduce((sum, row) => sum + num(row.montant), 0);
@@ -109,11 +114,20 @@ export default function ReglementClientModal({ onClose, moduleId = '575' }) {
         <div className="rct-body">
           <fieldset className="rct-group">
             <legend>Saisie</legend>
-            <label>N° Règlement
-              <input value={numero} onChange={(event) => setNumero(event.target.value)} onBlur={openByNumber} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); openByNumber(); } }}
-                list="rgc-numbers" inputMode="numeric" placeholder="Ex : 41802" className="rgc-search" />
-            </label>
-            <datalist id="rgc-numbers">{reglements.map((row) => <option key={row.num_reg_cli} value={row.num_reg_cli}>{`${shortDate(row.date_reg_cli)} · ${money(row.mont_reg_cli)}`}</option>)}</datalist>
+            <div className="rgc-name rgc-number">
+              <label>N° Règlement
+                <input value={numero} onChange={(event) => { setNumero(event.target.value); setNumbersOpen(true); }}
+                  onFocus={() => setNumbersOpen(true)}
+                  onBlur={() => setTimeout(() => { setNumbersOpen(false); openByNumber(); }, 200)}
+                  onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); setNumbersOpen(false); openByNumber(); } if (event.key === 'Escape' && numbersOpen) { event.stopPropagation(); setNumbersOpen(false); } }}
+                  inputMode="numeric" placeholder="Ex : 41802" className="rgc-search" autoComplete="off" />
+              </label>
+              {numbersOpen && reglements.length > 0 && <ul className="rgc-name-list" role="listbox" aria-label="Règlements du client">
+                {(numberMatches.length ? numberMatches : reglements).map((row) => <li key={row.num_reg_cli}><button type="button" role="option" aria-selected={String(row.num_reg_cli) === String(numero).trim()}
+                  onMouseDown={(event) => { event.preventDefault(); setNumbersOpen(false); show(row.num_reg_cli); }}>
+                  <b>{row.num_reg_cli}</b> {shortDate(row.date_reg_cli)} · {money(row.mont_reg_cli)}</button></li>)}
+              </ul>}
+            </div>
             <label>Code client<input value={code} onChange={(event) => setCode(event.target.value)} maxLength={8} placeholder="Ex : 4717" autoFocus className="rgc-search" /></label>
             <div className="rct-wide rgc-name">
               <label>Nom client<input value={nameQuery ?? (client?.nom_client || '')} onChange={(event) => setNameQuery(event.target.value)}

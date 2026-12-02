@@ -1,5 +1,10 @@
 /* The calendar of every date field (see DatePopup.js). The browser's own calendar icon is replaced by ours. */
 input[type="date"]::-webkit-calendar-picker-indicator { display: none; }
+/* iPad / iPhone (Safari and every iOS browser): the native date control keeps its own narrow grey box inside the field
+   and cuts the year (« 27/03/202 »). Without the native look it fills the field like the other inputs. */
+input[type="date"] { -webkit-appearance: none; appearance: none; min-width: 0; box-sizing: border-box; }
+input[type="date"]:not(:disabled) { background-color: #fff; }
+input[type="date"]::-webkit-date-and-time-value { min-width: 0; margin: 0; text-align: left; }
 input[type="date"]:not(:disabled):not([readonly]) {
   cursor: pointer;
   padding-right: 26px;
