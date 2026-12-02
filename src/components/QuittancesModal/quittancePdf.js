@@ -1,19 +1,21 @@
 import { AGENCY_INFO } from '../../data/agencyInfo';
+import { companyPrint } from '../../data/companyPrint';
 import { API_BASE_URL } from '../../services/apiBase';
 import { getMySignature } from '../../services/signatureApi';
+import { loadJpeg, PdfDocument } from '../../services/pdfWriter';
 
-// One quittance printed as the companies' « QUITTANCE DE PRIME » form (printed from the page; « Enregistrer au format
-// PDF » in the print window saves it): the company, the agency and its code, the police and its validity, the client,
-// prime nette / accessoires / taxes / prime totale, and how it was paid. Everything comes from the database
+// One quittance as the companies' printed « QUITTANCE DE PRIME » form, made as a PDF (A4 landscape): the company and
+// its logo, the agency and its code, the police and its validity, the client, prime nette / accessoires / taxes /
+// prime totale, how it was paid, and the signature under « Pour la Compagnie ». The values come from the database
 // (GET /api/records/receipts/{n}/impression); what the database does not have is left blank, never made up.
-const esc = (value) => String(value ?? '').replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
 const amount = (value) => {
   const rounded = Math.round(Number(value || 0) * 1000) / 1000;
-  return (rounded === 0 ? 0 : rounded).toLocaleString('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  const [whole, decimals] = Math.abs(rounded).toFixed(3).split('.');
+  return `${rounded < 0 ? '-' : ''}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${decimals}`; // 1.428,425 as the form
 };
 const date = (value) => (value ? String(value).slice(0, 10).split('-').reverse().join('/') : '');
 const dateParts = (value) => (value ? String(value).slice(0, 10).split('-').reverse() : ['', '', '']);
-const box = (checked) => `<span class="box">${checked ? 'X' : '0'}</span>`;
+const meaningful = (value) => (['', '.', '-', '0'].includes(String(value ?? '').trim()) ? '' : String(value).trim());
 
 export async function fetchQuittancePrint(accessToken, numero) {
   let response;
@@ -29,89 +31,101 @@ export async function fetchQuittancePrint(accessToken, numero) {
   return body;
 }
 
-// The quittance's style, scoped under .qp so it can also be printed from the page itself.
-export const QUITTANCE_CSS = `
-  @page { size: A4 landscape; margin: 10mm; }
-  .qp * { box-sizing: border-box; }
-  .qp { margin: 0; background: #fff; color: #000; font: 12px/1.3 Arial, Helvetica, sans-serif; }
-  .qp .q { width: 100%; max-width: 1000px; margin: 0 auto; border: 1.5px solid #000; padding: 10px 0 18px; }
-  .qp .top { display: grid; grid-template-columns: 1.3fr 1fr; padding: 0 14px 8px; }
-  .qp .cie b { display: block; font-size: 15px; }
-  .qp .cie span { display: block; font-weight: 700; font-size: 11.5px; }
-  .qp .brand { align-self: center; font-size: 26px; font-weight: 800; letter-spacing: 1px; }
-  .qp .title { display: grid; grid-template-columns: 1fr auto; align-items: end; padding: 0 14px 2px; }
-  .qp .title h1 { margin: 0; justify-self: center; font-size: 17px; }
-  .qp .title .num { font-weight: 700; }
-  .qp table { width: 100%; border-collapse: collapse; }
-  .qp .grid th, .qp .grid td { border: 1px solid #000; padding: 3px 6px; text-align: center; }
-  .qp .grid th { font-size: 11.5px; }
-  .qp .grid td { font-weight: 700; height: 26px; }
-  .qp .valid td { border: 1px solid #000; padding: 2px 6px; width: 30%; }
-  .qp .valid td.lbl { width: auto; padding: 2px 4px; }
-  .qp .client { margin-top: 8px; border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 4px 14px; font-weight: 700; }
-  .qp .client div { display: grid; grid-template-columns: 110px 1fr; }
-  .qp .client div span:first-child { text-align: right; padding-right: 6px; }
-  .qp .money th, .qp .money td { border: 1px solid #000; padding: 2px 6px; text-align: center; }
-  .qp .money td.total { vertical-align: middle; font-weight: 700; }
-  .qp .money .cie-sign { border: 0; text-align: center; vertical-align: top; font-weight: 700; }
-  .qp .money .cie-sign .signature { display: block; max-width: 220px; max-height: 80px; margin: 6px auto 0; }
-  .qp .pay { display: grid; grid-template-columns: 240px 1fr; gap: 10px 0; padding: 14px 14px 0; font-weight: 700; }
-  .qp .box { display: inline-block; min-width: 22px; margin-right: 6px; padding: 0 5px; border: 1px solid #000; text-align: center; }
-`;
+// The form is drawn on the measures of the company's quittance: X / Y are its positions (in its own units, the box
+// running from 60 to 765 across and 30 to 460 down), placed in the A4 landscape page with 10 mm margins.
+const UNIT = 277 / 705;
+const X = (value) => 10 + (value - 60) * UNIT;
+const Y = (value) => 10 + (value - 30) * UNIT;
+const SIZE = (value) => value * UNIT * (72 / 25.4); // a text height of the form, in points
 
-// signature: the electronic signature of the user printing (« Ma signature »), under « Pour la Compagnie ».
-// The quittance's markup (in a .qp block).
-export function quittanceBody(data, signature = null) {
+// images: { logo, signature } already loaded as JPEG (or null).
+export function drawQuittance(data, images = {}) {
+  const pdf = new PdfDocument({ width: 297, height: 210 });
   const { compagnie, police, validite, client, montants } = data;
-  const agence = compagnie.nom_agence || AGENCY_INFO.nom;
-  const [duD, duM, duY] = dateParts(validite.du);
-  const [auD, auM, auY] = dateParts(validite.au);
-  const taxes = [...montants.taxes, 0, 0, 0].slice(0, 3);
+  const header = companyPrint(compagnie.nom);
+  const bold = (text, x, y, size = 11, align = 'left') => pdf.text(text, X(x), Y(y), { size: SIZE(size), bold: true, align });
+  const plain = (text, x, y, size = 11, align = 'left') => pdf.text(text, X(x), Y(y), { size: SIZE(size), align });
+  const hline = (x1, x2, y) => pdf.line(X(x1), Y(y), X(x2), Y(y));
+  const vline = (x, y1, y2) => pdf.line(X(x), Y(y1), X(x), Y(y2));
+  const box = (x1, y1, x2, y2, width) => pdf.rect(X(x1), Y(y1), (x2 - x1) * UNIT, (y2 - y1) * UNIT, width);
+
+  box(60, 30, 765, 460, 0.4);
+
+  // the company
+  const names = header?.lines || [compagnie.nom];
+  const contact = header ? [header.adresse, header.contact] : [meaningful(compagnie.adresse), meaningful(compagnie.ville)];
+  names.forEach((line, index) => bold(line, 185, 47 + index * 16, 14, 'center'));
+  contact.filter(Boolean).forEach((line, index) => bold(line, 185, 84 + index * 16, 11, 'center'));
+  if (images.logo) pdf.image(images.logo, X(355), Y(45), 125 * UNIT, 65 * UNIT);
+  else if (header?.brand) {
+    pdf.text(header.brand.text, X(417), Y(92), { size: SIZE(44), bold: true, align: 'center', color: header.brand.color });
+    pdf.text(header.brand.sub, X(417), Y(106), { size: SIZE(8), align: 'center', color: header.brand.subColor });
+  } else bold(compagnie.nom, 417, 85, 20, 'center');
+
+  // title and number
+  bold('QUITTANCE DE PRIME', 410, 150, 15, 'center');
+  bold('N°', 590, 149);
+  bold(data.num_quittance, 625, 149);
+
+  // agency, police, validity
+  hline(60, 765, 158); hline(60, 765, 175); hline(60, 765, 220);
+  [230, 330, 510, 585].forEach((x) => vline(x, 158, 220));
+  [['AGENCE', 145], ['CODE AGENCE', 280], ['POLICE N°', 420], ['CATEGORIE', 547], ['VALIDITE', 675]].forEach(([label, x]) => bold(label, x, 171, 11, 'center'));
+  const agence = header?.agence || meaningful(compagnie.nom_agence) || AGENCY_INFO.nom;
+  bold(agence, 145, 201, 11, 'center');
+  bold(compagnie.code_agence, 280, 201, 11, 'center');
+  bold(police.num_police, 420, 201, 11, 'center');
+  bold(header?.categorie || '', 547, 201, 11, 'center');
+  const validity = [['DU', dateParts(validite.du), 175, 189], ['AU', dateParts(validite.au), 204, 218]];
+  validity.forEach(([label, [day, month, year], top, bottom]) => {
+    box(585, top, 765, bottom);
+    [604, 650, 700].forEach((x) => vline(x, top, bottom));
+    bold(label, 594, bottom - 3, 9, 'center');
+    bold(day, 627, bottom - 3, 11, 'center');
+    bold(month, 675, bottom - 3, 11, 'center');
+    bold(year, 732, bottom - 3, 11, 'center');
+  });
+
+  // the client
+  const name = client.nom_client || '';
+  [['Nom Prénom', client.societe ? '' : name], ['ou :', ''], ['Raison social', client.societe ? name : ''], ['Adresse', client.adresse || '']]
+    .forEach(([label, value], index) => {
+      bold(label, 155, 240 + index * 15, 11, 'right');
+      bold(value, 160, 240 + index * 15, 11);
+    });
+  hline(60, 765, 289);
+
+  // the amounts
+  const taxes = [...(montants.taxes || []), 0, 0, 0].slice(0, 3);
+  hline(60, 585, 293); hline(60, 585, 307); hline(60, 425, 321); hline(60, 425, 335); hline(60, 585, 350);
+  [60, 160, 310, 425, 585].forEach((x) => vline(x, 293, 350));
+  [['PRIME NETTE', 110], ['ACCESSOIRES', 235], ['TAXES', 367], ['PRIME TOTALE', 505]].forEach(([label, x]) => bold(label, x, 304, 11, 'center'));
+  bold('Pour la Compagnie', 670, 304, 11, 'center');
+  [[amount(montants.prime_nette), amount(montants.accessoires), amount(taxes[0])], [amount(0), '', amount(taxes[1])], [amount(0), '', amount(taxes[2])]]
+    .forEach(([nette, accessoires, taxe], index) => {
+      const y = 318 + index * 14;
+      plain(nette, 110, y, 11, 'center');
+      plain(accessoires, 235, y, 11, 'center');
+      plain(taxe, 367, y, 11, 'center');
+    });
+  bold(amount(montants.prime_totale), 505, 332, 11, 'center');
+  if (images.signature) pdf.image(images.signature, X(600), Y(310), 140 * UNIT, 50 * UNIT);
+
+  // how it was paid
   const pay = data.reglements[data.reglements.length - 1];
   const especes = Boolean(pay && pay.mode === 'E');
   const cheque = Boolean(pay && pay.mode === 'C');
   const other = Boolean(pay && !especes && !cheque);
   const paidOn = montants.solde <= 0.0005 ? (data.date_reglement || pay?.date) : null;
-  return `<div class="qp"><div class="q">
-  <div class="top">
-    <div class="cie"><b>${esc(compagnie.nom)}</b>${compagnie.adresse ? `<span>${esc(compagnie.adresse)}</span>` : ''}${compagnie.ville ? `<span>${esc(compagnie.ville)}</span>` : ''}</div>
-    <div class="brand">${esc(compagnie.nom)}</div>
-  </div>
-  <div class="title"><h1>QUITTANCE DE PRIME</h1><span class="num">N° &nbsp;&nbsp; ${esc(data.num_quittance)}</span></div>
-  <table class="grid">
-    <tr><th style="width:22%">AGENCE</th><th style="width:12%">CODE AGENCE</th><th style="width:22%">POLICE N°</th><th style="width:10%">CATEGORIE</th><th>VALIDITE</th></tr>
-    <tr>
-      <td>${esc(agence)}</td><td>${esc(compagnie.code_agence)}</td><td>${esc(police.num_police)}</td><td></td>
-      <td style="padding:0"><table class="valid"><tr><td class="lbl">DU</td><td>${esc(duD)}</td><td>${esc(duM)}</td><td>${esc(duY)}</td></tr>
-        <tr><td class="lbl">AU</td><td>${esc(auD)}</td><td>${esc(auM)}</td><td>${esc(auY)}</td></tr></table></td>
-    </tr>
-  </table>
-  <div class="client">
-    <div><span>Nom Prénom</span><span>${client.societe ? '' : esc(client.nom_client)}</span></div>
-    <div><span>ou :</span><span></span></div>
-    <div><span>Raison social</span><span>${client.societe ? esc(client.nom_client) : ''}</span></div>
-    <div><span>Adresse</span><span>${esc(client.adresse)}</span></div>
-  </div>
-  <table class="money">
-    <tr><th style="width:12%">PRIME NETTE</th><th style="width:18%">ACCESSOIRES</th><th style="width:14%">TAXES</th><th style="width:20%">PRIME TOTALE</th><th class="cie-sign" rowspan="4">Pour la Compagnie${signature ? `<br><img class="signature" src="${esc(signature)}" alt="Signature">` : ''}</th></tr>
-    <tr><td>${amount(montants.prime_nette)}</td><td>${amount(montants.accessoires)}</td><td>${amount(taxes[0])}</td><td class="total" rowspan="3">${amount(montants.prime_totale)}</td></tr>
-    <tr><td>${amount(0)}</td><td></td><td>${amount(taxes[1])}</td></tr>
-    <tr><td>${amount(0)}</td><td></td><td>${amount(taxes[2])}</td></tr>
-  </table>
-  <div class="pay">
-    <span></span><div>${box(especes)}Espèces</div>
-    <span>Quittance payée le : ${esc(date(paidOn))}</span>
-    <div>${box(cheque)}par Chèque N° &nbsp;&nbsp;&nbsp; ${cheque ? `${esc(pay.piece)} &nbsp;&nbsp; SUR &nbsp;&nbsp; ${esc(pay.banque)}` : ''}</div>
-    <span></span><div>${box(other)}${other ? `${esc(pay.mode === 'V' ? 'Virement' : pay.mode === 'T' ? 'Traite' : 'Autre')} ${esc(pay.piece)}${pay.banque ? ` SUR ${esc(pay.banque)}` : ''}` : ''}</div>
-  </div>
-</div></div>`;
-}
+  const check = (checked, top) => { box(308, top, 330, top + 16); bold(checked ? 'X' : '0', 319, top + 12, 11, 'center'); };
+  check(especes, 370); bold('Espèces', 335, 382);
+  bold(`Quittance payée le : ${date(paidOn)}`, 62, 412);
+  check(cheque, 400); bold('par Chèque N°', 335, 412);
+  if (cheque) { bold(pay.piece, 468, 412); bold('SUR', 512, 412); bold(pay.banque, 588, 412); }
+  check(other, 430);
+  if (other) bold(`${pay.mode === 'V' ? 'Virement' : pay.mode === 'T' ? 'Traite' : 'Autre'} ${pay.piece || ''}${pay.banque ? ` SUR ${pay.banque}` : ''}`, 335, 442);
 
-export function quittanceHtml(data, signature = null) {
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Quittance ${esc(data.num_quittance)}</title>
-<style>${QUITTANCE_CSS} body { margin: 0; padding: 16px; background: #fff; } @media print { body { padding: 0; } }</style></head><body>
-${quittanceBody(data, signature)}
-</body></html>`;
+  return pdf.output({ title: `Quittance ${data.num_quittance}` });
 }
 
 // The quittance's data and the signature put on it. signature: the image signed for this quittance (null: unsigned);
@@ -122,4 +136,14 @@ export async function loadQuittancePrint(accessToken, record, signature) {
     signature !== undefined ? { image: signature } : getMySignature(accessToken).catch(() => null), // no signature: printed without
   ]);
   return { data, signature: signed?.image || null };
+}
+
+// The quittance as a PDF file (Blob), with its logo and signature.
+export async function quittancePdfBlob(data, signature) {
+  const header = companyPrint(data.compagnie.nom);
+  const [logo, signed] = await Promise.all([
+    header?.logo ? loadJpeg(`${process.env.PUBLIC_URL || ''}/logos/compagnies/${header.logo}`) : null,
+    signature ? loadJpeg(signature) : null,
+  ]);
+  return new Blob([drawQuittance(data, { logo, signature: signed })], { type: 'application/pdf' });
 }

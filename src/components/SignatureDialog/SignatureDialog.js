@@ -113,7 +113,7 @@ export default function SignatureDialog({ onClose, onSaved, onSign, title }) {
     <section className="sig-dialog" role="dialog" aria-modal="true" aria-labelledby="sig-title">
       <header><div><span>SIGNATURE ÉLECTRONIQUE</span><h2 id="sig-title">{title || 'Ma signature'}</h2></div><button type="button" onClick={onClose} aria-label="Fermer">×</button></header>
       <p className="sig-hint">{onSign
-        ? 'Signez dans le cadre avec le doigt, un stylet ou la souris : la signature est apposée sur la quittance (« Pour la Compagnie »), puis la fenêtre d’impression s’ouvre.'
+        ? 'Signez dans le cadre avec le doigt, un stylet ou la souris : la signature est apposée sur la quittance (« Pour la Compagnie »), puis la quittance s’affiche en PDF.'
         : 'Signez dans le cadre avec le doigt, un stylet ou la souris. Elle sera apposée sur les quittances que vous imprimez.'}</p>
       <canvas ref={canvasRef} className="sig-pad" aria-label="Zone de signature"
         onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerLeave={end} onPointerCancel={end} />

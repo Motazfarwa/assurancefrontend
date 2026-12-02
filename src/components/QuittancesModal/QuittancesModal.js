@@ -139,7 +139,7 @@ export default function QuittancesModal({ moduleId, onClose, onNavigate, availab
       onClose={onClose}
       actions={(record) => <>
         {canEdit(record) && <button type="button" onClick={() => setEditing(record)}>{user?.isAdmin ? 'Modifier' : 'Modifier la commission'}</button>}
-        {/* the quittance printed, or saved as PDF from the print window */}
+        {/* the quittance shown as its PDF, to print or download */}
         <button type="button" onClick={() => { setNotice(''); setPrinting(record); }} aria-label={`Imprimer la quittance ${record.num_quittance} en PDF`}>Imprimer PDF</button>
       </>}
     />
