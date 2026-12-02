@@ -1,4 +1,4 @@
-import { operationsFromRows, rowsFromPdfLines } from './operationsImport';
+import { IMPORT_SPECS, operationsFromRows, rowsFromPdfLines } from './operationsImport';
 
 test('the état is filled with the operations of the file, its totals read from Règlement', () => {
   const rows = [
@@ -46,4 +46,28 @@ test('a PDF (text layer) is read by column position, on every page', () => {
 
 test('a scanned PDF (no text) is refused with a clear message', () => {
   expect(() => rowsFromPdfLines([[]])).toThrow(/scanné/);
+});
+
+test('the production des polices état is filled from an Excel file', () => {
+  const rows = [
+    ['Etat des opérations journalières (Production des polices)'],
+    ['Date Mvt', 'N° Police', 'C_Cl', 'Nom_Client', 'Echéance', 'Etat', 'Risque', 'Mvt'],
+    ['01/12/2026', '011201820263', '1464', 'BEN MBAREK ALYA', '01/11', 'En cours', 'AUTO', 'Modification'],
+    ['01/12/2026', '666202400007', '4477', 'MIDANI NEJLA', '24/10', 'En cours', 'AUTO', 'Création'],
+    ['2 opération(s)'],
+  ];
+  const result = operationsFromRows(rows, { year: 2026 }, IMPORT_SPECS.police);
+  expect(result.items).toHaveLength(2);
+  expect(result.items[0]).toEqual({ date_mvt: '2026-12-01', num_int: '011201820263', code_client: '1464', nom_client: 'BEN MBAREK ALYA', echeance: '01/11', etat: 'En cours', risque: 'AUTO', mvt: 'Modification' });
+  expect(result.items[1].mvt).toBe('Création');
+});
+
+test('the production des polices état is filled from a PDF', () => {
+  const pages = [[
+    pdfLine(760, [[40, 'Date Mvt'], [140, 'N° Police'], [230, 'C_Cl'], [300, 'Nom_Client'], [400, 'Echéance'], [470, 'Etat'], [530, 'Risque'], [600, 'Mvt']]),
+    pdfLine(740, [[20, '01/12/2026'], [120, '011201820263'], [230, '1464'], [280, 'BEN MBAREK ALYA'], [400, '01/11'], [600, 'Modification']]),
+    pdfLine(720, [[20, '2 opération(s)']]),
+  ]];
+  const result = operationsFromRows(rowsFromPdfLines(pages, IMPORT_SPECS.police), { year: 2026 }, IMPORT_SPECS.police);
+  expect(result.items).toEqual([{ date_mvt: '2026-12-01', num_int: '011201820263', code_client: '1464', nom_client: 'BEN MBAREK ALYA', echeance: '01/11', etat: '', risque: '', mvt: 'Modification' }]);
 });

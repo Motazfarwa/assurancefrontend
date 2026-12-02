@@ -1,12 +1,13 @@
 import { readRows, toIsoDate, toNumber } from './bordereauParser';
 
-// « Importer un fichier » of the Etat financier des opérations journalières (Technique): an Excel (.xlsx / .xls), CSV or PDF
-// file with the état's columns (Date, Opé, C_C, Nom Client, N° Police, Echéance, TC, Prime, Règlement, Total, N° Chèq,
-// Date Chè, Compte, N° Sin/Rist, Bénéficiaire), e.g. the old software's export, fills the état with its lines. Nothing is
-// written to the database; only what the file holds is shown.
-const normalize = (value) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+// « Importer un fichier » of the états of opérations journalières: an Excel (.xlsx / .xls), CSV or PDF file with the
+// état's columns (e.g. the old software's export) fills the état with its lines. Nothing is written to the database;
+// only what the file holds is shown. Each état has its spec: its columns, which are amounts / dates, the column a title
+// line must have, the lines kept and the totals.
+const normalize = (value) => String(value ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const hasDigit = (value) => /\d/.test(String(value ?? ''));
 
-// key -> the column titles it is read from (normalized), the most precise first
+// Etat financier (Technique). key -> the column titles it is read from (normalized), the most precise first.
 export const OPERATION_COLUMNS = [
   ['date_op', ['date', 'dateop', 'dateoperation']],
   ['ope', ['ope', 'oper', 'operation', 'op']],
@@ -24,15 +25,71 @@ export const OPERATION_COLUMNS = [
   ['sin_rist', ['nsinrist', 'sinrist', 'sinistre', 'ristourne']],
   ['beneficiaire', ['beneficiaire', 'benficiaire', 'benef']],
 ];
-const NUMBERS = new Set(['prime', 'reglement', 'total']);
-const DATES = new Set(['date_op', 'echeance', 'date_cheq']);
 
-// The header row: the first row naming at least four of the état's columns.
-function mapHeader(row) {
+const round3 = (value) => Math.round(value * 1000) / 1000;
+
+export const IMPORT_SPECS = {
+  technique: {
+    columns: OPERATION_COLUMNS,
+    numbers: ['prime', 'reglement', 'total'],
+    dates: ['date_op', 'echeance', 'date_cheq'],
+    required: 'ope',
+    // only the operations (R recette, D dépense): the totals, blank and title lines of the file are left out
+    keep: (item) => { item.ope = item.ope.toUpperCase(); return item.ope === 'R' || item.ope === 'D'; },
+    empty: 'Aucune opération (Opé R ou D) dans le fichier.',
+    totals: (items) => {
+      const sumOf = (ope) => round3(items.filter((item) => item.ope === ope).reduce((sum, item) => sum + Number(item.reglement ?? item.total ?? 0), 0));
+      return { total_recette: sumOf('R'), total_depense: sumOf('D') };
+    },
+  },
+  // Etat des opérations journalières (Production des polices)
+  police: {
+    columns: [
+      ['date_mvt', ['datemvt', 'date', 'datemouvement']],
+      ['num_int', ['npolice', 'numpolice', 'police', 'numint', 'contrat']],
+      ['code_client', ['ccl', 'cc', 'codeclient', 'code']],
+      ['nom_client', ['nomclient', 'client', 'nom', 'assure']],
+      ['echeance', ['echeance', 'ech']],
+      ['etat', ['etat']],
+      ['risque', ['risque']],
+      ['mvt', ['mvt', 'mouvement']],
+    ],
+    numbers: [],
+    dates: ['date_mvt'], // the échéance of a police is shown as written (e.g. 01/11)
+    required: 'num_int',
+    keep: (item) => hasDigit(item.num_int),
+    empty: 'Aucune police (N° Police) dans le fichier.',
+    totals: () => ({}),
+  },
+  // Etat des opérations journalières (Production des quittances)
+  quittance: {
+    columns: [
+      ['date_mvt', ['datemvt', 'date', 'datemouvement']],
+      ['num_quittance', ['nquittance', 'numquittance', 'quittance', 'nquit']],
+      ['num_int', ['npolice', 'numpolice', 'police', 'numint', 'contrat']],
+      ['code_client', ['ccl', 'cc', 'codeclient', 'code']],
+      ['nom_client', ['nomclient', 'client', 'nom', 'assure']],
+      ['echeance', ['echeance', 'ech']],
+      ['tc', ['tc']],
+      ['periode', ['periode']],
+      ['prime_total', ['primetotale', 'primetotal', 'prime', 'total']],
+      ['mvt', ['mvt', 'mouvement']],
+    ],
+    numbers: ['prime_total'],
+    dates: ['date_mvt', 'echeance'],
+    required: 'num_quittance',
+    keep: (item) => hasDigit(item.num_quittance),
+    empty: 'Aucune quittance (N° Quittance) dans le fichier.',
+    totals: () => ({}),
+  },
+};
+
+// The columns of a title line: key -> its position.
+function mapHeader(row, spec) {
   const titles = row.map(normalize);
   const mapping = {};
   const used = new Set();
-  OPERATION_COLUMNS.forEach(([key, names]) => {
+  spec.columns.forEach(([key, names]) => {
     for (const name of names) {
       const index = titles.findIndex((title, position) => !used.has(position) && title === name);
       if (index >= 0) { mapping[key] = index; used.add(index); return; }
@@ -40,6 +97,8 @@ function mapHeader(row) {
   });
   return mapping;
 }
+// A title line: at least four of the état's columns, among them the one the spec requires.
+const isHeader = (mapping, spec) => Object.keys(mapping).length >= 4 && mapping[spec.required] !== undefined;
 
 // A date of the file: 25/11/2026, 25/11 (the year of the état's end), or an Excel date.
 function readDate(value, year) {
@@ -49,31 +108,31 @@ function readDate(value, year) {
   return toIsoDate(value) || '';
 }
 
-// rows: the file's rows (arrays of cells). Returns { items, total_recette, total_depense } as the état reads them.
-export function operationsFromRows(rows, { year = new Date().getFullYear() } = {}) {
+// rows: the file's rows (arrays of cells). Returns { items, ...totals } as the état reads them.
+export function operationsFromRows(rows, { year = new Date().getFullYear() } = {}, spec = IMPORT_SPECS.technique) {
   let headerIndex = -1;
   let mapping = {};
   for (let index = 0; index < Math.min(rows.length, 40); index += 1) {
-    const candidate = mapHeader(rows[index] || []);
-    if (Object.keys(candidate).length >= 4 && candidate.ope !== undefined) { headerIndex = index; mapping = candidate; break; }
+    const candidate = mapHeader(rows[index] || [], spec);
+    if (isHeader(candidate, spec)) { headerIndex = index; mapping = candidate; break; }
   }
-  if (headerIndex < 0) throw new Error('Colonnes introuvables : le fichier doit avoir une ligne de titres (Date, Opé, C_C, Nom Client, N° Police, Règlement…).');
+  const titles = spec.columns.map(([, names]) => names[0]).join(', ');
+  if (headerIndex < 0) throw new Error(`Colonnes introuvables : le fichier doit avoir une ligne de titres (${titles}…).`);
+  const numbers = new Set(spec.numbers);
+  const dates = new Set(spec.dates);
   const items = [];
   rows.slice(headerIndex + 1).forEach((row) => {
     const item = {};
-    OPERATION_COLUMNS.forEach(([key]) => {
+    spec.columns.forEach(([key]) => {
       const value = mapping[key] === undefined ? '' : row[mapping[key]];
-      if (NUMBERS.has(key)) item[key] = toNumber(value);
-      else if (DATES.has(key)) item[key] = readDate(value, year);
+      if (numbers.has(key)) item[key] = toNumber(value);
+      else if (dates.has(key)) item[key] = readDate(value, year);
       else item[key] = String(value ?? '').trim();
     });
-    item.ope = item.ope.toUpperCase();
-    // only the operations (R recette, D dépense): the totals, blank and title lines of the file are left out
-    if (item.ope === 'R' || item.ope === 'D') items.push(item);
+    if (spec.keep(item)) items.push(item);
   });
-  if (!items.length) throw new Error('Aucune opération (Opé R ou D) dans le fichier.');
-  const sumOf = (ope) => Math.round(items.filter((item) => item.ope === ope).reduce((sum, item) => sum + Number(item.reglement ?? item.total ?? 0), 0) * 1000) / 1000;
-  return { items, total_recette: sumOf('R'), total_depense: sumOf('D') };
+  if (!items.length) throw new Error(spec.empty);
+  return { items, ...spec.totals(items) };
 }
 
 // A line of a PDF -> its cells: pieces closer than about a letter height are one cell (« N° » + « Police »).
@@ -87,17 +146,17 @@ function lineCells(line) {
   return cells;
 }
 
-// The lines of a PDF (pdfTextLines) -> rows as operationsFromRows reads them. Each page's title line (Date, Opé, C_C…)
-// gives the columns; every piece of text below it goes to the column it stands under. Rows come in the order of
-// OPERATION_COLUMNS, under one header row, whatever the page.
-export function rowsFromPdfLines(pages) {
-  const rows = [OPERATION_COLUMNS.map(([, names]) => names[0])];
+// The lines of a PDF (pdfTextLines) -> rows as operationsFromRows reads them. Each page's title line gives the columns;
+// every piece of text below it goes to the column it stands under. Rows come in the order of the spec's columns,
+// under one header row, whatever the page.
+export function rowsFromPdfLines(pages, spec = IMPORT_SPECS.technique) {
+  const rows = [spec.columns.map(([, names]) => names[0])];
   let columns = null; // [{ start, key }] of the last title line: a column runs from its start to the next one's
   pages.forEach((lines) => {
     lines.forEach((line) => {
       const cells = lineCells(line);
-      const header = mapHeader(cells.map((cell) => cell.str));
-      if (Object.keys(header).length >= 4 && header.ope !== undefined) {
+      const header = mapHeader(cells.map((cell) => cell.str), spec);
+      if (isHeader(header, spec)) {
         const keyOf = Object.fromEntries(Object.entries(header).map(([key, index]) => [index, key]));
         // each column starts halfway between the previous title's end and its own title's start
         columns = cells.map((cell, index) => ({ start: index ? (cells[index - 1].end + cell.x) / 2 : -Infinity, key: keyOf[index] || null }));
@@ -110,20 +169,20 @@ export function rowsFromPdfLines(pages) {
         const column = columns.filter((candidate) => candidate.start <= center).pop();
         if (column.key) values[column.key] = values[column.key] ? `${values[column.key]} ${item.str}` : item.str;
       });
-      rows.push(OPERATION_COLUMNS.map(([key]) => values[key] ?? ''));
+      rows.push(spec.columns.map(([key]) => values[key] ?? ''));
     });
   });
   if (!columns) throw new Error(pages.some((lines) => lines.length)
-    ? 'Colonnes introuvables : le PDF doit avoir une ligne de titres (Date, Opé, C_C, Nom Client, N° Police, Règlement…).'
+    ? 'Colonnes introuvables : le PDF doit avoir la ligne de titres de l’état.'
     : 'Ce PDF ne contient pas de texte (document scanné) : importez le PDF exporté par le logiciel ou un fichier Excel.');
   return rows;
 }
 
-// An Excel (.xlsx / .xls), CSV or PDF file -> the état's operations.
-export async function readOperationsFile(file, options) {
+// An Excel (.xlsx / .xls), CSV or PDF file -> the état's lines.
+export async function readOperationsFile(file, options, spec = IMPORT_SPECS.technique) {
   if (file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf') {
     const { pdfTextLines } = await import('./pdfText');
-    return operationsFromRows(rowsFromPdfLines(await pdfTextLines(file)), options);
+    return operationsFromRows(rowsFromPdfLines(await pdfTextLines(file), spec), options, spec);
   }
-  return operationsFromRows(await readRows(file), options);
+  return operationsFromRows(await readRows(file), options, spec);
 }

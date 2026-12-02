@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { getDailyFinancial, getDailyProduction } from '../../services/journalApi';
-import { readOperationsFile } from '../../services/operationsImport';
+import { IMPORT_SPECS, readOperationsFile } from '../../services/operationsImport';
 import NewWindow, { openReportWindow } from '../NewWindow/NewWindow';
 import '../ExpertManagementModal/ExpertManagementModal.css';
 import '../AgencyUnpaidModal/AgencyUnpaidModal.css';
@@ -33,6 +33,8 @@ export const FAMILIES = {
           ['Nom_Client', (row) => row.nom_client], ['Echéance', (row) => row.echeance], ['Etat', (row) => row.etat], ['Risque', (row) => row.risque],
           ['Mvt', (row) => row.mvt],
         ],
+        // « Importer un fichier »: the état filled from an Excel / CSV / PDF file with these columns (nothing is saved)
+        importSpec: IMPORT_SPECS.police,
       },
       quittance: {
         label: 'Quittance',
@@ -48,6 +50,7 @@ export const FAMILIES = {
           // then it is empty in the base, and said so (no month is made up for it).
           ['TC', (row) => row.tc], ['Période', (row) => row.periode || (row.trouvee !== false && row.tc === 'C' ? 'Non validée' : '')], ['Prime totale', (row) => fmt(row.prime_total), 'num'], ['Mvt', (row) => row.mvt],
         ],
+        importSpec: IMPORT_SPECS.quittance,
       },
     },
   },
@@ -69,7 +72,7 @@ export const FAMILIES = {
           ['N° Sin/Rist', (row) => row.sin_rist], ['Bénéficiaire', (row) => row.beneficiaire],
         ],
         // « Importer un fichier »: the état filled from an Excel / CSV / PDF file with these columns (nothing is saved)
-        importable: true,
+        importSpec: IMPORT_SPECS.technique,
       },
       divers: {
         label: 'Divers',
@@ -99,7 +102,7 @@ export function OperationsSheet({ family, type, debut, fin, onClose }) {
     if (!file) return;
     setImportError('');
     try {
-      const data = await readOperationsFile(file, { year: Number(String(fin).slice(0, 4)) || new Date().getFullYear() });
+      const data = await readOperationsFile(file, { year: Number(String(fin).slice(0, 4)) || new Date().getFullYear() }, kind.importSpec);
       setImported({ name: file.name, data });
     } catch (readError) {
       setImportError(readError.message || 'Fichier illisible.');
@@ -120,7 +123,7 @@ export function OperationsSheet({ family, type, debut, fin, onClose }) {
   return <div className="jrn-page">
     <div className="jrn-sheet-frame">
       <div className="jrn-sheet-tools">
-        {kind.importable && <>
+        {kind.importSpec && <>
           <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv,.pdf,application/pdf" hidden onChange={(event) => { importFile(event.target.files?.[0]); event.target.value = ''; }} />
           <button type="button" className="expert-cancel" onClick={() => fileRef.current?.click()}>Importer un fichier</button>
           {imported && <button type="button" className="expert-cancel" onClick={() => setImported(null)}>Données de la base</button>}
@@ -128,7 +131,7 @@ export function OperationsSheet({ family, type, debut, fin, onClose }) {
         <button type="button" className="expert-submit" onClick={(event) => event.currentTarget.ownerDocument.defaultView.print()} disabled={!items}>Imprimer</button><button type="button" className="expert-cancel" onClick={onClose}>Fermer</button>
       </div>
       {importError && <p className="jrn-import-note is-error" role="alert">{importError}</p>}
-      {imported && <p className="jrn-import-note">Importé : {imported.name} · {imported.data.items.length} opération(s). Rien n’est enregistré dans la base.</p>}
+      {imported && <p className="jrn-import-note">Importé : {imported.name} · {imported.data.items.length} ligne(s). Rien n’est enregistré dans la base.</p>}
       <article className="jrn-sheet">
         <header className="jrn-sheet-head">
           <div className="jrn-agency">{AGENCY_PYRAMID.map((line) => <span key={line}>{line}</span>)}</div>
