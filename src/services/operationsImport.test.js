@@ -71,3 +71,26 @@ test('the production des polices état is filled from a PDF', () => {
   const result = operationsFromRows(rowsFromPdfLines(pages, IMPORT_SPECS.police), { year: 2026 }, IMPORT_SPECS.police);
   expect(result.items).toEqual([{ date_mvt: '2026-12-01', num_int: '011201820263', code_client: '1464', nom_client: 'BEN MBAREK ALYA', echeance: '01/11', etat: '', risque: '', mvt: 'Modification' }]);
 });
+
+test('the Crystal Reports état: titles written close together, « Opé » wrapped, Total and N° Chèque in one piece', () => {
+  const { groupLines } = require('./pdfText');
+  const piece = (x, y, str, height = 9) => ({ x, y, height, end: x + str.length * 4.5, str });
+  const lines = groupLines([
+    piece(24, 410.7, 'Date'), piece(47.6, 411.5, 'Opé'), piece(65.6, 410.7, 'C_C'), piece(116, 410.7, 'Nom Client'),
+    piece(196, 410.7, 'N° Police'), piece(247, 410, 'Echéance'), piece(300, 410.7, 'TC'), piece(338, 410.7, 'Prime'),
+    piece(381, 412, 'Reglement'), piece(439, 410, 'Total'), piece(484, 410, 'N° Chéq'), piece(529, 410.7, 'Date Che'),
+    piece(587, 410.7, 'Compte'), piece(643, 411.5, 'N° Sin/Rist'), piece(698, 411.5, 'Benificiaire'),
+    piece(47.6, 400.1, 'r'),
+    piece(22, 397.1, '01/12', 8), piece(52, 397.1, 'R', 8), piece(65.6, 397.1, '1000', 8), piece(86, 396.5, 'CLIENT TEST', 8),
+    piece(191, 397.1, '011200000001', 8), piece(399, 396.9, '100.000', 8), piece(445, 397.1, '100.000 ESP01122026', 8),
+    piece(530, 396.6, '01/12/2026', 8), piece(570, 396.8, 'GAT ATTIJ 9232', 8),
+    piece(365, 272, 'Total Recette:', 10), piece(432, 272, '100.000', 10),
+  ]);
+  expect(lines.map((line) => line.items[0].str)).toEqual(['Date', 'r', '01/12', 'Total Recette:']);
+  const result = operationsFromRows(rowsFromPdfLines([lines]), { year: 2026 });
+  expect(result.items).toEqual([expect.objectContaining({
+    date_op: '2026-12-01', ope: 'R', code_client: '1000', nom_client: 'CLIENT TEST', num_police: '011200000001',
+    reglement: 100, total: 100, num_cheq: 'ESP01122026', date_cheq: '2026-12-01', compte: 'GAT ATTIJ 9232',
+  })]);
+  expect(result.total_recette).toBe(100);
+});

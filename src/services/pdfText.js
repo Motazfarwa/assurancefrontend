@@ -4,10 +4,19 @@
 import { recognizePage } from './imageTools';
 import { TESSERACT_PATHS } from './ocrAssets';
 
+let pdfjsLib = null;
 async function openPdf(file) {
   const pdfjs = await import('pdfjs-dist/build/pdf');
   pdfjs.GlobalWorkerOptions.workerSrc = (await import('./pdfWorker')).default;
+  pdfjsLib = pdfjs;
   return pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+}
+
+// A text piece's place on the page as it is seen (a landscape état is often stored as a portrait page turned 90°):
+// x from the left, y from the bottom, and its letter height.
+export function placeOnPage(transform, viewport, multiply) {
+  const [, , c, d, x, y] = multiply(viewport.transform, transform);
+  return { x, y: viewport.height - y, height: Math.hypot(c, d) || 10 };
 }
 
 // Text items -> lines, sorted top to bottom then left to right.
@@ -113,17 +122,30 @@ export async function pdfTextLines(file) {
   const pages = [];
   for (let number = 1; number <= pdf.numPages; number += 1) {
     const page = await pdf.getPage(number);
+    const viewport = page.getViewport({ scale: 1 });
+    const multiply = pdfjsLib.Util.transform;
     const { items } = await page.getTextContent();
-    const lines = [];
-    items.filter((item) => item.str && item.str.trim()).forEach((item) => {
-      const [, , , , x, y] = item.transform;
-      const height = Math.abs(item.transform[3]) || 10;
-      let line = lines.find((candidate) => Math.abs(candidate.y - y) < height * 0.5);
-      if (!line) { line = { y, height, items: [] }; lines.push(line); }
-      line.items.push({ x, end: x + (item.width || 0), str: item.str.trim() });
-    });
-    lines.sort((a, b) => b.y - a.y).forEach((line) => line.items.sort((a, b) => a.x - b.x));
-    pages.push(lines);
+    pages.push(groupLines(items.filter((item) => item.str && item.str.trim()).map((item) => {
+      const { x, y, height } = placeOnPage(item.transform, viewport, multiply);
+      return { x, y, height, end: x + (item.width || 0), str: item.str.trim() };
+    })));
   }
   return pages;
+}
+
+// Pieces { x, y, height, end, str } -> lines, top to bottom: pieces one under the other go on the same line while the
+// step between them stays small (a row's pieces are a little up or down; a word wrapped under a title is a line apart).
+export function groupLines(pieces) {
+  const lines = [];
+  [...pieces].sort((a, b) => b.y - a.y).forEach((piece) => {
+    const line = lines[lines.length - 1];
+    const last = line?.pieces[line.pieces.length - 1];
+    if (last && last.y - piece.y <= Math.min(last.height, piece.height) * 0.3) line.pieces.push(piece);
+    else lines.push({ pieces: [piece] });
+  });
+  return lines.map(({ pieces: group }) => ({
+    y: group[0].y,
+    height: Math.max(...group.map((piece) => piece.height)),
+    items: group.map(({ x, end, str }) => ({ x, end, str })).sort((a, b) => a.x - b.x),
+  }));
 }

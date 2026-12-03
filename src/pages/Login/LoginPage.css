@@ -104,3 +104,14 @@
 @media (max-width: 360px) { .select-row { grid-template-columns: 1fr; gap: 14px; margin-bottom: 18px; }.form-options { align-items: flex-start; flex-wrap: wrap; gap: 10px; }.form-options > a { margin-left: 23px; }.form-footer { align-items: flex-start; flex-wrap: wrap; gap: 8px; }.footer-links { flex-wrap: wrap; } }
 @media (max-height: 520px) and (min-width: 801px) { .login-page, .welcome-panel, .form-panel { min-height: 100%; }.welcome-panel { padding-top: 24px; padding-bottom: 20px; }.welcome-copy { padding: 25px 0; }.welcome-copy h1 { margin: 16px 0 12px; font-size: 48px; }.welcome-rule { margin: 18px 0 13px; }.form-panel { padding-top: 22px; padding-bottom: 18px; }.form-heading { margin-bottom: 18px; }.credentials-field { margin-bottom: 12px; }.help-note { margin-top: 18px; } }
 
+
+/* double authentication: the code sent by email */
+.code-step-intro { margin: 0 0 18px; color: #3d5260; font-size: 12px; line-height: 1.6; }
+.code-step-intro b { color: #1b756e; }
+.code-step .code-step-input { font-size: 18px; font-weight: 650; letter-spacing: 6px; }
+.code-step .submit-button { margin-top: 16px; }
+.code-step .submit-button:disabled { opacity: .6; cursor: default; }
+.code-step-actions { display: flex; justify-content: space-between; margin-top: 12px; }
+.code-step-actions button { border: 0; background: none; color: #1b756e; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.code-step-actions button:disabled { color: #9aa6ad; cursor: default; }
+.code-step-hint { margin: 12px 0 0; color: #7a8a93; text-align: center; font-size: 11px; line-height: 1.5; }

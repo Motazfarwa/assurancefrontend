@@ -23,7 +23,7 @@ export const OPERATION_COLUMNS = [
   ['date_cheq', ['datecheq', 'datecheque', 'dateche']],
   ['compte', ['compte', 'banque']],
   ['sin_rist', ['nsinrist', 'sinrist', 'sinistre', 'ristourne']],
-  ['beneficiaire', ['beneficiaire', 'benficiaire', 'benef']],
+  ['beneficiaire', ['beneficiaire', 'benficiaire', 'benificiaire', 'benef']],
 ];
 
 const round3 = (value) => Math.round(value * 1000) / 1000;
@@ -34,8 +34,12 @@ export const IMPORT_SPECS = {
     numbers: ['prime', 'reglement', 'total'],
     dates: ['date_op', 'echeance', 'date_cheq'],
     required: 'ope',
-    // only the operations (R recette, D dépense): the totals, blank and title lines of the file are left out
-    keep: (item) => { item.ope = item.ope.toUpperCase(); return item.ope === 'R' || item.ope === 'D'; },
+    // only the operations (R recette, D dépense) with a date, a client or an amount: the totals, blank and title lines of
+    // the file are left out (« Opé » written over two lines leaves a lone « r » under the titles)
+    keep: (item) => {
+      item.ope = item.ope.toUpperCase();
+      return (item.ope === 'R' || item.ope === 'D') && Boolean(item.date_op || item.code_client || item.reglement || item.total);
+    },
     empty: 'Aucune opération (Opé R ou D) dans le fichier.',
     totals: (items) => {
       const sumOf = (ope) => round3(items.filter((item) => item.ope === ope).reduce((sum, item) => sum + Number(item.reglement ?? item.total ?? 0), 0));
@@ -135,12 +139,15 @@ export function operationsFromRows(rows, { year = new Date().getFullYear() } = {
   return { items, ...spec.totals(items) };
 }
 
-// A line of a PDF -> its cells: pieces closer than about a letter height are one cell (« N° » + « Police »).
-function lineCells(line) {
+// A line of a PDF -> its cells: pieces closer than about a letter height are one cell (« N° » + « Police »), unless
+// each is a title of its own and together they are not (« Date » « Opé » « C_C » written close together).
+function lineCells(line, spec) {
+  const titles = new Set(spec.columns.flatMap(([, names]) => names));
   const cells = [];
   line.items.forEach((item) => {
     const last = cells[cells.length - 1];
-    if (last && item.x - last.end < (line.height || 10)) { last.str += ` ${item.str}`; last.end = Math.max(last.end, item.end); }
+    const apart = last && titles.has(normalize(last.str)) && titles.has(normalize(item.str)) && !titles.has(normalize(`${last.str}${item.str}`));
+    if (last && !apart && item.x - last.end < (line.height || 10)) { last.str += ` ${item.str}`; last.end = Math.max(last.end, item.end); }
     else cells.push({ ...item });
   });
   return cells;
@@ -154,7 +161,7 @@ export function rowsFromPdfLines(pages, spec = IMPORT_SPECS.technique) {
   let columns = null; // [{ start, key }] of the last title line: a column runs from its start to the next one's
   pages.forEach((lines) => {
     lines.forEach((line) => {
-      const cells = lineCells(line);
+      const cells = lineCells(line, spec);
       const header = mapHeader(cells.map((cell) => cell.str), spec);
       if (isHeader(header, spec)) {
         const keyOf = Object.fromEntries(Object.entries(header).map(([key, index]) => [index, key]));
@@ -164,10 +171,15 @@ export function rowsFromPdfLines(pages, spec = IMPORT_SPECS.technique) {
       }
       if (!columns) return;
       const values = {};
+      const columnAt = (x) => columns.filter((candidate) => candidate.start <= x).pop();
+      const put = (column, str) => { if (column.key) values[column.key] = values[column.key] ? `${values[column.key]} ${str}` : str; };
       line.items.forEach((item) => {
-        const center = (item.x + item.end) / 2;
-        const column = columns.filter((candidate) => candidate.start <= center).pop();
-        if (column.key) values[column.key] = values[column.key] ? `${values[column.key]} ${item.str}` : item.str;
+        const column = columnAt((item.x + item.end) / 2);
+        // two cells written as one piece (« 235.516 ESP0112.2026 »: the Total, then the N° Chèque): the amount it starts
+        // with goes to the column it starts in
+        const first = columnAt(item.x);
+        const split = first !== column && item.str.match(/^(-?\d{1,3}(?:[ .]\d{3})*[.,]\d{1,3})\s+(\S.*)$/);
+        if (split) { put(first, split[1]); put(column, split[2]); } else put(column, item.str);
       });
       rows.push(spec.columns.map(([key]) => values[key] ?? ''));
     });

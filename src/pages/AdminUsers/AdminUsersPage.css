@@ -89,3 +89,8 @@
 .admin-users-user em.admin-users-archived { background: #fff3dc; color: #93600a; }
 tr.is-archived td { color: #8a96a0; }
 .admin-users-confirm p { margin: 0; color: #4b5d6b; font-size: 13px; line-height: 1.5; }
+
+/* double authentication: the email the login code goes to */
+.admin-users-hint { margin: 0; color: #587079; font-size: 13px; line-height: 1.5; }
+.admin-users-table-wrap td > em.admin-users-archived { padding: 2px 8px; border-radius: 10px; background: #fff3dc; color: #93600a; font-size: 12px; font-style: normal; }
+.admin-users-table-wrap td > small { color: #587079; }

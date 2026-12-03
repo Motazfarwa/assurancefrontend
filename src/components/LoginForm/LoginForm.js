@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { listLoginUsers } from '../../services/authApi';
+import CodeStep from './CodeStep';
 
 const ADMIN_USER = 'Admin';
 
 export default function LoginForm() {
   const { login } = useAuth();
   const [passwordVisible, setPasswordVisible] = useState(false);
-  const [remember, setRemember] = useState(false);
+  // { challenge, email, admin }: the first connection of this browser, the code sent by email is asked
+  const [otp, setOtp] = useState(null);
   const [notice, setNotice] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [agency, setAgency] = useState('Tunis');
@@ -43,12 +45,8 @@ export default function LoginForm() {
     setNotice('');
     setIsSubmitting(true);
     try {
-      const form = event.currentTarget;
-      await login({
-        username,
-        password,
-        remember,
-      });
+      const result = await login({ username, password });
+      if (result?.otp) { setOtp(result.otp); return; }
       window.location.assign('/workspace');
     } catch (error) {
       setNotice(error.message || 'Connexion impossible. Verifiez vos identifiants et reessayez.');
@@ -56,6 +54,8 @@ export default function LoginForm() {
       setIsSubmitting(false);
     }
   }
+
+  if (otp) return <CodeStep otp={otp} onBack={() => { setOtp(null); setPassword(''); }} />;
 
   return (
     <form onSubmit={handleSubmit}>

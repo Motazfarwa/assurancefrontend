@@ -20,11 +20,15 @@ export async function listUsers(accessToken) {
   return Array.isArray(body.items) ? body.items : [];
 }
 
-export const createUser = (accessToken, { username, password, lieu, codeDepot }) =>
-  request(accessToken, '', { method: 'POST', body: JSON.stringify({ username, password, lieu: lieu || null, code_depot: codeDepot || '01' }) });
+export const createUser = (accessToken, { username, password, lieu, codeDepot, email }) =>
+  request(accessToken, '', { method: 'POST', body: JSON.stringify({ username, password, lieu: lieu || null, code_depot: codeDepot || '01', email: email || null }) });
 
 export const updateUser = (accessToken, username, changes) =>
   request(accessToken, `/${encodeURIComponent(username)}`, { method: 'PUT', body: JSON.stringify(changes) });
 
 export const deleteUser = (accessToken, username) =>
   request(accessToken, `/${encodeURIComponent(username)}`, { method: 'DELETE' });
+
+// Every browser of the user asks the email code again at its next connection.
+export const resetUserDevices = (accessToken, username) =>
+  request(accessToken, `/${encodeURIComponent(username)}/reset-devices`, { method: 'POST' });

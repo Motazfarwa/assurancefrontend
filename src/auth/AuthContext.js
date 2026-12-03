@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { currentUserRequest, loginRequest } from '../services/authApi';
+import { currentUserRequest, loginRequest, verifyLoginCode } from '../services/authApi';
 import {
-  SESSION_EXPIRED, TOKENS_CHANGED, clearTokens as clearStoredToken, getAccessToken as getStoredToken,
-  installAuthFetch, refreshSession, saveTokens, tokenExpiry,
+  SESSION_EXPIRED, TOKENS_CHANGED, clearTokens as clearStoredToken, getAccessToken as getStoredToken, getDeviceToken,
+  installAuthFetch, keepSignedIn, refreshSession, saveDeviceToken, saveTokens, staysSignedIn, tokenExpiry,
 } from '../services/session';
 
 installAuthFetch();
@@ -39,17 +39,22 @@ export function AuthProvider({ children }) {
   const [accessToken, setAccessToken] = useState(getStoredToken);
   const [liveToken, setLiveToken] = useState(getStoredToken);
   const [user, setUser] = useState(hasLocalAdminSession() ? LOCAL_ADMIN_USER : null);
-  const [isLoading, setIsLoading] = useState(Boolean(getStoredToken()) && !hasLocalAdminSession());
+  const [isLoading, setIsLoading] = useState((Boolean(getStoredToken()) || staysSignedIn()) && !hasLocalAdminSession());
 
   useEffect(() => {
     let active = true;
-    const token = getStoredToken();
-    if (!token || hasLocalAdminSession()) {
+    if (hasLocalAdminSession() || (!getStoredToken() && !staysSignedIn())) {
       setIsLoading(false);
       return () => { active = false; };
     }
 
-    currentUserRequest(token)
+    // no session in this tab but a trusted browser that stays signed in: a new session from its device token
+    (getStoredToken() ? Promise.resolve(getStoredToken()) : refreshSession())
+      .then((token) => {
+        if (!token) throw new Error('no session');
+        if (active) { setAccessToken(token); setLiveToken(token); }
+        return currentUserRequest(token);
+      })
       .then((response) => {
         if (active) setUser(normalizeUser(response));
       })
@@ -94,38 +99,49 @@ export function AuthProvider({ children }) {
     return () => window.clearTimeout(timer);
   }, [liveToken]);
 
-  async function login({ username, password, remember }) {
-    if (username.trim().toLowerCase() === LOCAL_ADMIN.username && password === LOCAL_ADMIN.password) {
-      // Predefined admin: signs in without the database. A backend token is requested on a best-effort basis so API calls work when the server is reachable.
-      clearStoredToken();
-      let token = null;
-      try {
-        const response = await loginRequest(username.trim(), password);
-        if (response.access_token) {
-          saveTokens({ accessToken: response.access_token, refreshToken: response.refresh_token }, Boolean(remember));
-          token = response.access_token;
-        }
-      } catch { /* backend unreachable or without the predefined admin: continue offline */ }
-      (remember ? window.localStorage : window.sessionStorage).setItem(LOCAL_ADMIN_KEY, '1');
-      setAccessToken(token);
-      setLiveToken(token);
-      setUser(LOCAL_ADMIN_USER);
-      return LOCAL_ADMIN_USER;
-    }
-    window.localStorage.removeItem(LOCAL_ADMIN_KEY);
-    window.sessionStorage.removeItem(LOCAL_ADMIN_KEY);
-    const response = await loginRequest(username.trim(), password);
-    if (!response.access_token || !response.user) throw new Error('Reponse de connexion incomplete.');
-
-    const signedInUser = normalizeUser(response.user);
-    saveTokens({ accessToken: response.access_token, refreshToken: response.refresh_token }, Boolean(remember));
+  // A session given by the server (password on a trusted browser, or the email code): this browser stays signed in.
+  function openSession(response, admin) {
+    if (!response.access_token || (!admin && !response.user)) throw new Error('Reponse de connexion incomplete.');
+    saveDeviceToken(response.device_token);
+    keepSignedIn(Boolean(response.device_token));
+    saveTokens({ accessToken: response.access_token, refreshToken: response.refresh_token }, true);
+    const signedInUser = admin ? LOCAL_ADMIN_USER : normalizeUser(response.user);
+    if (admin) window.localStorage.setItem(LOCAL_ADMIN_KEY, '1');
     setAccessToken(response.access_token);
     setLiveToken(response.access_token);
     setUser(signedInUser);
     return signedInUser;
   }
 
+  // The user, or { otp: { challenge, email, admin } } when this browser must first give the code sent by email (verifyCode).
+  async function login({ username, password }) {
+    window.localStorage.removeItem(LOCAL_ADMIN_KEY);
+    window.sessionStorage.removeItem(LOCAL_ADMIN_KEY);
+    const admin = username.trim().toLowerCase() === LOCAL_ADMIN.username && password === LOCAL_ADMIN.password;
+    let response;
+    try {
+      response = await loginRequest(username.trim(), password, getDeviceToken());
+    } catch (error) {
+      if (!admin || !/joindre l'API/.test(error.message)) throw error;
+      // Predefined admin while the server cannot be reached: signs in without the database, as before.
+      clearStoredToken();
+      window.sessionStorage.setItem(LOCAL_ADMIN_KEY, '1');
+      setAccessToken(null);
+      setLiveToken(null);
+      setUser(LOCAL_ADMIN_USER);
+      return LOCAL_ADMIN_USER;
+    }
+    if (response.otp_required) return { otp: { challenge: response.challenge, email: response.email, admin } };
+    return openSession(response, admin);
+  }
+
+  async function verifyCode({ challenge, code, admin }) {
+    return openSession(await verifyLoginCode(challenge, code.trim()), admin);
+  }
+
+  // Ends the session; the browser stays trusted (the next connection asks the password, not the code).
   function logout() {
+    keepSignedIn(false);
     clearStoredToken();
     window.localStorage.removeItem(LOCAL_ADMIN_KEY);
     window.sessionStorage.removeItem(LOCAL_ADMIN_KEY);
@@ -134,7 +150,9 @@ export function AuthProvider({ children }) {
     setUser(null);
   }
 
-  const value = useMemo(() => ({ accessToken, user, isLoading, login, logout }), [accessToken, user, isLoading]);
+  // login, verifyCode and logout only use the setters: the same functions whatever the render
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const value = useMemo(() => ({ accessToken, user, isLoading, login, verifyCode, logout }), [accessToken, user, isLoading]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

@@ -4,6 +4,24 @@ export const ACCESS_KEY = 'assurance-access-token';
 export const REFRESH_KEY = 'assurance-refresh-token';
 export const TOKENS_CHANGED = 'auth:tokens';
 export const SESSION_EXPIRED = 'auth:expired';
+// Double authentication: the token of this browser once verified by the email code (no code asked again), and whether it
+// stays signed in (cleared by « Se déconnecter »: the next connection asks the password, not the code).
+export const DEVICE_KEY = 'assurance-device-token';
+export const STAY_KEY = 'assurance-stay-signed-in';
+
+export const getDeviceToken = () => window.localStorage.getItem(DEVICE_KEY);
+export function saveDeviceToken(token) {
+  if (token) window.localStorage.setItem(DEVICE_KEY, token);
+}
+export function forgetDevice() {
+  window.localStorage.removeItem(DEVICE_KEY);
+  window.localStorage.removeItem(STAY_KEY);
+}
+export function keepSignedIn(on) {
+  if (on) window.localStorage.setItem(STAY_KEY, '1');
+  else window.localStorage.removeItem(STAY_KEY);
+}
+export const staysSignedIn = () => Boolean(window.localStorage.getItem(STAY_KEY) && getDeviceToken());
 
 const stores = () => [window.localStorage, window.sessionStorage];
 
@@ -40,13 +58,39 @@ export function tokenExpiry(token) {
 const originalFetch = window.fetch.bind(window);
 let refreshing = null;
 
-// Single-flight refresh: concurrent 401s share one request. Resolves to the new access token, or null.
+// A trusted browser that stays signed in opens a new session with its device token. 'refused': the browser is no longer
+// trusted (reset by the administrator); null: not possible now.
+async function deviceSession() {
+  if (!staysSignedIn()) return null;
+  try {
+    const response = await originalFetch(`${API_BASE_URL}/api/auth/device-session`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ device_token: getDeviceToken() }),
+    });
+    if (response.status === 401 || response.status === 403) { forgetDevice(); return 'refused'; }
+    if (!response.ok) return null;
+    const body = await response.json();
+    saveTokens({ accessToken: body.access_token, refreshToken: body.refresh_token }, true);
+    window.dispatchEvent(new Event(TOKENS_CHANGED));
+    return body.access_token;
+  } catch {
+    return null;
+  }
+}
+
+// Single-flight refresh: concurrent 401s share one request. Resolves to the new access token, or null. When the refresh
+// token is missing or has ended (7 days), a browser that stays signed in opens a new session with its device token.
 export function refreshSession() {
   if (refreshing) return refreshing;
   const refreshToken = getRefreshToken();
-  if (!refreshToken) return Promise.resolve(null);
+  if (!refreshToken && !staysSignedIn()) return Promise.resolve(null);
   refreshing = (async () => {
     try {
+      if (!refreshToken) {
+        const token = await deviceSession();
+        return token === 'refused' ? null : token;
+      }
       const response = await originalFetch(`${API_BASE_URL}/api/auth/refresh`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -54,6 +98,8 @@ export function refreshSession() {
       });
       if (response.status === 401 || response.status === 403) {
         clearTokens();
+        const token = await deviceSession();
+        if (token && token !== 'refused') return token;
         window.dispatchEvent(new Event(SESSION_EXPIRED));
         return null;
       }
@@ -90,7 +136,7 @@ async function authFetch(originalInput, originalInit) {
   const [input, init] = withCurrentToken(originalInput, originalInit);
   const response = await originalFetch(input, init);
   const url = typeof input === 'string' ? input : input.url;
-  if (response.status !== 401 || !url.startsWith(API_BASE_URL) || /\/api\/auth\/(login|refresh)/.test(url)) return response;
+  if (response.status !== 401 || !url.startsWith(API_BASE_URL) || /\/api\/auth\/(login|refresh|device-session)/.test(url)) return response;
 
   const headers = new Headers(init?.headers || (typeof input === 'string' ? undefined : input.headers));
   const sent = headers.get('Authorization');

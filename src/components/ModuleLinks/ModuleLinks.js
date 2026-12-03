@@ -18,6 +18,23 @@ export default function ModuleLinks({ current, available, onNavigate, children }
   </nav>;
 }
 
+const codeNumber = (code) => { const value = Number(String(code ?? '').trim()); return Number.isFinite(value) ? value : -1; };
+// The clients found, best match first: the code typed exactly, then the codes starting with it, then the names starting
+// with it, then the others; in each group the highest code (the newest client) first.
+export function orderClients(items, text) {
+  const typed = text.trim().toUpperCase();
+  const rank = (item) => {
+    const code = String(item.clientCode ?? '').trim().toUpperCase();
+    const nom = [item.lastName, item.firstName].filter(Boolean).join(' ').toUpperCase() || String(item.nom_client || '').toUpperCase();
+    if (code === typed) return 0;
+    if (code.startsWith(typed)) return 1;
+    if (nom.startsWith(typed)) return 2;
+    return 3;
+  };
+  return [...items].sort((a, b) => rank(a) - rank(b) || codeNumber(b.clientCode) - codeNumber(a.clientCode)
+    || String(b.clientCode).localeCompare(String(a.clientCode)));
+}
+
 // The client a new police / quittance is entered for: its code, or its name searched among the clients.
 export function ClientPickDialog({ title, kicker, onPick, onClose }) {
   const { accessToken } = useAuth();
@@ -29,8 +46,8 @@ export function ClientPickDialog({ title, kicker, onPick, onClose }) {
     let active = true;
     setState((current) => ({ ...current, loading: true, error: '' }));
     const timer = setTimeout(() => {
-      searchClients(accessToken, text, 12)
-        .then((items) => { if (active) setState({ loading: false, items: Array.isArray(items) ? items : [], error: '' }); })
+      searchClients(accessToken, text, 100)
+        .then((items) => { if (active) setState({ loading: false, items: orderClients(Array.isArray(items) ? items : [], text), error: '' }); })
         .catch((error) => { if (active) setState({ loading: false, items: [], error: error.message }); });
     }, 250);
     return () => { active = false; clearTimeout(timer); };

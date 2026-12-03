@@ -26,14 +26,20 @@ export async function listLoginUsers(lieu = '') {
   return Array.isArray(body.items) ? body.items : [];
 }
 
-export async function loginRequest(username, password) {
-  const response = await send(`${API_BASE_URL}/api/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ username, password }),
-  });
-  return readResponse(response);
-}
+const post = async (path, body) => readResponse(await send(`${API_BASE_URL}/api/auth/${path}`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+  body: JSON.stringify(body),
+}));
+
+// The session, or { otp_required, challenge, email } when this browser must first give the code sent by email.
+export const loginRequest = (username, password, deviceToken) =>
+  post('login', { username, password, ...(deviceToken ? { device_token: deviceToken } : {}) });
+
+// The code received by email -> the session and this browser's device token.
+export const verifyLoginCode = (challenge, code) => post('login/verify', { challenge, code });
+
+export const resendLoginCode = (challenge) => post('login/resend', { challenge });
 
 export async function currentUserRequest(accessToken) {
   const response = await send(`${API_BASE_URL}/api/auth/me`, {
