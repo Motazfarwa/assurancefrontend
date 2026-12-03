@@ -32,7 +32,12 @@ function normalizeUser(user) {
 }
 
 export function AuthProvider({ children }) {
+  // accessToken: the session's token as the modules see it. It stays the same when the session is renewed (every
+  // 14 minutes): every request to the API is sent with the current token anyway (session.js), and a token that changed
+  // would make every open window and état load again (and the server log it again, e.g. a new « Impression »).
+  // liveToken: the current token, to schedule the next renewal.
   const [accessToken, setAccessToken] = useState(getStoredToken);
+  const [liveToken, setLiveToken] = useState(getStoredToken);
   const [user, setUser] = useState(hasLocalAdminSession() ? LOCAL_ADMIN_USER : null);
   const [isLoading, setIsLoading] = useState(Boolean(getStoredToken()) && !hasLocalAdminSession());
 
@@ -52,6 +57,7 @@ export function AuthProvider({ children }) {
         clearStoredToken();
         if (active) {
           setAccessToken(null);
+          setLiveToken(null);
           setUser(null);
         }
       })
@@ -64,8 +70,13 @@ export function AuthProvider({ children }) {
 
   // Keep the in-memory token in sync when the session is refreshed, and drop the user if the refresh token is rejected.
   useEffect(() => {
-    const sync = () => setAccessToken(getStoredToken());
-    const expire = () => { setAccessToken(null); setUser(null); };
+    const sync = () => {
+      const token = getStoredToken();
+      setLiveToken(token);
+      // a renewal keeps the session token; signing in (none before) or out (none now) changes it
+      setAccessToken((current) => (current && token ? current : token));
+    };
+    const expire = () => { setAccessToken(null); setLiveToken(null); setUser(null); };
     window.addEventListener(TOKENS_CHANGED, sync);
     window.addEventListener(SESSION_EXPIRED, expire);
     return () => {
@@ -76,12 +87,12 @@ export function AuthProvider({ children }) {
 
   // Refresh shortly before the access token expires so the user never gets signed out while working.
   useEffect(() => {
-    if (!accessToken) return undefined;
-    const expiry = tokenExpiry(accessToken);
+    if (!liveToken) return undefined;
+    const expiry = tokenExpiry(liveToken);
     if (!expiry) return undefined;
     const timer = window.setTimeout(refreshSession, Math.max(expiry - Date.now() - REFRESH_MARGIN_MS, 5000));
     return () => window.clearTimeout(timer);
-  }, [accessToken]);
+  }, [liveToken]);
 
   async function login({ username, password, remember }) {
     if (username.trim().toLowerCase() === LOCAL_ADMIN.username && password === LOCAL_ADMIN.password) {
@@ -97,6 +108,7 @@ export function AuthProvider({ children }) {
       } catch { /* backend unreachable or without the predefined admin: continue offline */ }
       (remember ? window.localStorage : window.sessionStorage).setItem(LOCAL_ADMIN_KEY, '1');
       setAccessToken(token);
+      setLiveToken(token);
       setUser(LOCAL_ADMIN_USER);
       return LOCAL_ADMIN_USER;
     }
@@ -108,6 +120,7 @@ export function AuthProvider({ children }) {
     const signedInUser = normalizeUser(response.user);
     saveTokens({ accessToken: response.access_token, refreshToken: response.refresh_token }, Boolean(remember));
     setAccessToken(response.access_token);
+    setLiveToken(response.access_token);
     setUser(signedInUser);
     return signedInUser;
   }
@@ -117,6 +130,7 @@ export function AuthProvider({ children }) {
     window.localStorage.removeItem(LOCAL_ADMIN_KEY);
     window.sessionStorage.removeItem(LOCAL_ADMIN_KEY);
     setAccessToken(null);
+    setLiveToken(null);
     setUser(null);
   }
 

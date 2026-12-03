@@ -74,7 +74,20 @@ export function refreshSession() {
 let installed = false;
 
 // Transparently refreshes the access token and replays an API request that came back 401.
-async function authFetch(input, init) {
+// A request to the API made with a token renewed since (a window opened before the renewal) goes with the current one.
+function withCurrentToken(input, init) {
+  const url = typeof input === 'string' ? input : input?.url;
+  if (!url || !url.startsWith(API_BASE_URL)) return [input, init];
+  const headers = new Headers(init?.headers || (typeof input === 'string' ? undefined : input.headers));
+  const sent = headers.get('Authorization');
+  const stored = getAccessToken();
+  if (!sent?.startsWith('Bearer ') || !stored || sent === `Bearer ${stored}`) return [input, init];
+  headers.set('Authorization', `Bearer ${stored}`);
+  return [typeof input === 'string' ? input : new Request(input, { headers }), { ...init, headers }];
+}
+
+async function authFetch(originalInput, originalInit) {
+  const [input, init] = withCurrentToken(originalInput, originalInit);
   const response = await originalFetch(input, init);
   const url = typeof input === 'string' ? input : input.url;
   if (response.status !== 401 || !url.startsWith(API_BASE_URL) || /\/api\/auth\/(login|refresh)/.test(url)) return response;
