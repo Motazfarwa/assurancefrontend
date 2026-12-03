@@ -50,7 +50,7 @@ export default function MessageTypeModal({ moduleId, onClose }) {
   return <div className="expert-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !state.busy) onClose(); }}>
     <section className="catalog-modal msg-modal" role="dialog" aria-modal="true" aria-labelledby="msg-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali</small></span></div><div className="expert-title"><span>PARAMÈTRES · MODULE {moduleId}</span><h2 id="msg-title">Message mémoire de règlement</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
-      {!values ? <p className="msg-hint">Chargement…</p> : <form className="msg-body" onSubmit={save} noValidate>
+      {!values ? <p className="msg-hint">Chargement…</p> : <form className="msg-body" onSubmit={save} noValidate data-keep-case>
         <p className="msg-hint">Ce message accompagne le mémoire de règlement envoyé par <b>WhatsApp</b> et par <b>email</b>. Il est le même pour tous les utilisateurs et reste modifiable dans la fenêtre d’envoi.</p>
         <label className="msg-field"><span>Objet de l’email</span><input value={values.sujet} maxLength={200} onChange={(event) => set('sujet', event.target.value)} /></label>
         <label className="msg-field"><span>Message</span><textarea rows={10} value={values.message} maxLength={4000} onChange={(event) => set('message', event.target.value)} /></label>

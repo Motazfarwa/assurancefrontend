@@ -409,7 +409,7 @@ function SendMemoireDialog({ channel, client, rows, criteria, onClose }) {
 
   const done = state.done;
   return <div className="eti-send-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !state.busy) onClose(); }}>
-    <form className="eti-send" role="dialog" aria-modal="true" aria-labelledby="eti-send-title" onSubmit={send}>
+    <form className="eti-send" role="dialog" aria-modal="true" aria-labelledby="eti-send-title" onSubmit={send} data-keep-case>
       <h3 id="eti-send-title">{email ? 'Envoyer par email' : 'Envoyer par WhatsApp'} · {client.code_client} {client.nom_client}</h3>
       {done ? <>
         {done.envoye
