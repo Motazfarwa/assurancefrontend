@@ -162,6 +162,18 @@
 .eti-send-ok { margin: 0; padding: 10px 12px; border-radius: 8px; background: #eaf6f0; color: #1d5b3a; font-size: 13px; line-height: 1.5; }
 .eti-send footer { display: flex; justify-content: flex-end; gap: 10px; }
 .eti-send-link { text-decoration: none; display: inline-flex; align-items: center; }
+.eti-bulk { width: min(860px, 100%); }
+.eti-bulk-summary { padding: 8px 12px; border-radius: 8px; background: #f1f7f6; color: #1f3a4b; font-size: 13px; }
+.eti-bulk-scroll { max-height: 42vh; overflow: auto; border: 1px solid #dce6e9; border-radius: 9px; }
+.eti-bulk-table { width: 100%; border-collapse: collapse; font-size: 12px; color: #344f5e; }
+.eti-bulk-table th { position: sticky; top: 0; padding: 7px 8px; background: #f2f6f7; text-align: left; font-size: 11px; color: #4a6574; }
+.eti-bulk-table td { padding: 6px 8px; border-top: 1px solid #eaf0f1; vertical-align: middle; }
+.eti-bulk-table select { max-width: 220px; padding: 3px 6px; border: 1px solid #cfdbe2; border-radius: 6px; font: inherit; font-size: 12px; }
+.eti-bulk-table small { color: #6b7c88; }
+.eti-bulk-table tr.is-none td { color: #9aa8ae; }
+.eti-bulk-table tr.is-sent td:last-child { color: #1d7a45; font-weight: 600; }
+.eti-bulk-table tr.is-failed td:last-child { color: #b34747; font-weight: 600; }
+.eti-bulk-table tr.is-manual td:last-child { color: #93600a; }
 @media print { .eti-send-backdrop, .eti-send-button { display: none !important; } }
 
 /* Aperçu: the column titles follow the scroll, under the bar, to know which column is which */

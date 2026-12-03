@@ -1,0 +1,133 @@
+import { useEffect, useRef, useState } from 'react';
+import { useAuth } from '../../auth/AuthContext';
+import { getMemoireContacts, sendMemoire } from '../../services/unpaidApi';
+import { getMessageType } from '../../services/fraisApi';
+import { DEFAULT_MEMOIRE_MESSAGE, DEFAULT_MEMOIRE_SUBJECT, fillMemoire } from '../../data/messageTemplates';
+
+const money = new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+const total = (rows) => rows.reduce((sum, row) => sum + Number(row.solde || 0), 0);
+const formatDate = (value) => (value ? String(value).slice(0, 10).split('-').reverse().join('/') : '');
+const today = () => new Date().toISOString().slice(0, 10);
+const valuesOf = (client) => ({ client: (client.nom_client || client.code_client || '').trim(), date: formatDate(today()), nombre: client.rows.length, total: money.format(total(client.rows)) });
+
+// Runs task(item) on every item, a few at a time.
+async function eachLimited(items, limit, task) {
+  let next = 0;
+  const worker = async () => { while (next < items.length) { const index = next; next += 1; await task(items[index], index); } };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}
+
+const STATUS = {
+  pending: 'À envoyer', sending: 'Envoi…', sent: 'Envoyé', manual: 'À envoyer dans WhatsApp', failed: 'Échec', none: 'Aucun contact',
+};
+
+// « Envoyer à tous par email / WhatsApp » of the Etat des impayés détaillé: the mémoire de règlement of every client
+// shown, sent to the email / WhatsApp number stored on the client's file. Clients without one are listed and skipped
+// (nothing is made up). The message is the one of « Message mémoire de règlement », filled for each client.
+export default function BulkSendDialog({ channel, clients, criteria, onClose }) {
+  const { accessToken } = useAuth();
+  const email = channel === 'email';
+  const label = email ? 'email' : 'WhatsApp';
+  // per client: { to, options, selected, status, detail, lien }
+  const [lines, setLines] = useState(() => Object.fromEntries(clients.map((client) => [client.code_client, { to: '', options: [], selected: false, status: 'loading' }])));
+  const [subject, setSubject] = useState(DEFAULT_MEMOIRE_SUBJECT);
+  const [message, setMessage] = useState(DEFAULT_MEMOIRE_MESSAGE);
+  const [phase, setPhase] = useState('ready'); // ready | confirm | sending | done
+  const stopped = useRef(false);
+  const update = (code, change) => setLines((current) => ({ ...current, [code]: { ...current[code], ...change } }));
+
+  useEffect(() => {
+    let active = true;
+    getMessageType(accessToken, 'memoire')
+      .then((body) => { if (!active) return; if (body?.message) setMessage(body.message); if (body?.sujet) setSubject(body.sujet); })
+      .catch(() => {});
+    // the email / phone numbers of each client's file
+    eachLimited(clients, 6, async (client) => {
+      let options = [];
+      try {
+        const body = await getMemoireContacts(accessToken, client.code_client);
+        options = (email ? body.emails : body.telephones) || [];
+      } catch { options = []; }
+      if (active) update(client.code_client, { options, to: options[0] || '', selected: options.length > 0, status: options.length ? 'pending' : 'none' });
+    });
+    return () => { active = false; stopped.current = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken, email]);
+
+  const list = clients.map((client) => ({ client, ...lines[client.code_client] }));
+  const loading = list.some((line) => line.status === 'loading');
+  const chosen = list.filter((line) => line.selected && line.to.trim());
+  const counts = list.reduce((sum, line) => ({ ...sum, [line.status]: (sum[line.status] || 0) + 1 }), {});
+
+  async function sendAll() {
+    setPhase('sending');
+    stopped.current = false;
+    for (const line of chosen) {
+      if (stopped.current) break;
+      const code = line.client.code_client;
+      update(code, { status: 'sending', detail: '' });
+      const values = valuesOf(line.client);
+      try {
+        const result = await sendMemoire(accessToken, code, { canal: channel, destinataire: line.to.trim(), sujet: fillMemoire(subject, values), message: fillMemoire(message, values), ...criteria });
+        update(code, result.envoye
+          ? { status: 'sent', detail: result.destinataire }
+          : { status: 'manual', detail: result.avertissement || 'Robot WhatsApp non connecté : ouvrez la discussion et joignez le PDF.', lien: result.lien });
+      } catch (sendError) {
+        update(code, { status: 'failed', detail: sendError.message });
+      }
+    }
+    setPhase('done');
+  }
+
+  const busy = phase === 'sending';
+  return <div className="eti-send-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+    <section className="eti-send eti-bulk" role="dialog" aria-modal="true" aria-labelledby="eti-bulk-title">
+      <h3 id="eti-bulk-title">Envoyer par {label} à tous les clients · {clients.length} mémoire{clients.length > 1 ? 's' : ''}</h3>
+      <p className="eti-send-attachment">Chaque client reçoit <b>son</b> mémoire de règlement (PDF) à l’{email ? 'adresse email' : 'numéro'} de sa fiche client.
+        Les clients sans {email ? 'email' : 'numéro'} sur leur fiche ne reçoivent rien.</p>
+
+      {phase === 'ready' || phase === 'confirm' ? <>
+        {email && <label className="eti-send-field"><span>Objet</span><input value={subject} maxLength={200} onChange={(event) => setSubject(event.target.value)} /></label>}
+        <label className="eti-send-field"><span>Message (les codes {'{client}'}, {'{date}'}, {'{quittances}'}, {'{nombre}'}, {'{total}'} sont remplacés pour chaque client)</span>
+          <textarea rows={6} value={message} maxLength={email ? 4000 : 1000} onChange={(event) => setMessage(event.target.value)} /></label>
+      </> : null}
+
+      <div className="eti-bulk-summary" role="status">
+        {loading ? 'Lecture des fiches clients…' : <>
+          <b>{chosen.length}</b> client{chosen.length > 1 ? 's' : ''} à qui envoyer · {counts.none || 0} sans {email ? 'email' : 'numéro'}
+          {phase !== 'ready' && phase !== 'confirm' && <> · envoyés : <b>{counts.sent || 0}</b>{!email && counts.manual ? ` · à envoyer dans WhatsApp : ${counts.manual}` : ''}{counts.failed ? ` · échecs : ${counts.failed}` : ''}</>}
+        </>}
+      </div>
+
+      <div className="eti-bulk-scroll">
+        <table className="eti-bulk-table">
+          <thead><tr><th aria-label="Envoyer" /><th>Client</th><th className="eti-num">Impayé</th><th>{email ? 'Email' : 'Numéro WhatsApp'}</th><th>État</th></tr></thead>
+          <tbody>{list.map(({ client, to, options, selected, status, detail, lien }) => <tr key={client.code_client} className={`is-${status}`}>
+            <td><input type="checkbox" checked={selected} disabled={!options.length || phase !== 'ready'} onChange={(event) => update(client.code_client, { selected: event.target.checked })} aria-label={`Envoyer à ${client.code_client}`} /></td>
+            <td><b>{client.code_client}</b> {client.nom_client}</td>
+            <td className="eti-num">{money.format(total(client.rows))}</td>
+            <td>{options.length > 1 && phase === 'ready'
+              ? <select value={to} onChange={(event) => update(client.code_client, { to: event.target.value })} aria-label={`Contact de ${client.code_client}`}>{options.map((value) => <option key={value} value={value}>{value}</option>)}</select>
+              : to || '—'}</td>
+            <td>{status === 'loading' ? '…' : STATUS[status]}{detail && status !== 'sent' ? <small> · {detail}</small> : null}
+              {lien && <> · <a href={lien} target="_blank" rel="noreferrer">Ouvrir la discussion</a></>}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+
+      {phase === 'confirm' && <p className="expert-error" role="alert">Confirmez : le mémoire de règlement sera envoyé par {label} à <b>{chosen.length}</b> client{chosen.length > 1 ? 's' : ''}. Cet envoi ne peut pas être annulé.</p>}
+      <footer>
+        {phase === 'ready' && <>
+          <button type="button" className="expert-cancel" onClick={onClose}>Annuler</button>
+          <button type="button" className="expert-submit" disabled={loading || !chosen.length} onClick={() => setPhase('confirm')}>Envoyer à {chosen.length} client{chosen.length > 1 ? 's' : ''}</button>
+        </>}
+        {phase === 'confirm' && <>
+          <button type="button" className="expert-cancel" onClick={() => setPhase('ready')}>Retour</button>
+          <button type="button" className="expert-submit" onClick={sendAll}>Confirmer l’envoi</button>
+        </>}
+        {phase === 'sending' && <button type="button" className="expert-cancel" onClick={() => { stopped.current = true; }}>Arrêter</button>}
+        {phase === 'done' && <button type="button" className="expert-submit" onClick={onClose}>Fermer</button>}
+      </footer>
+    </section>
+  </div>;
+}

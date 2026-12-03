@@ -9,6 +9,7 @@ import './EtatImpayeModal.css';
 import { AGENCY } from '../../data/agencyInfo';
 import { DEFAULT_MEMOIRE_MESSAGE, DEFAULT_MEMOIRE_SUBJECT, fillMemoire } from '../../data/messageTemplates';
 import { getMessageType } from '../../services/fraisApi';
+import BulkSendDialog from './BulkSendDialog';
 
 const money = new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const amount = (value) => Number(value || 0);
@@ -463,6 +464,8 @@ function EtatImpayePreview({ items: allItems, limit, detail, sans, groups, dossi
   // The mémoire of one client is shown: it can be sent to that client.
   const [sending, setSending] = useState(null); // 'email' | 'whatsapp'
   const single = (dossier || detail) && clients.length === 1 ? clients[0] : null;
+  // Détaillé with several clients: each one's mémoire sent to the email / WhatsApp of its client file.
+  const many = !dossier && !groups && detail && clients.length > 1;
   const heading = dossier || detail ? 'Mémoire de règlement' : 'Etat des impayées';
   // The column titles stay visible while scrolling, just under the bar (its height changes when it wraps).
   const previewRef = useRef(null);
@@ -487,6 +490,10 @@ function EtatImpayePreview({ items: allItems, limit, detail, sans, groups, dossi
           <button type="button" className="expert-cancel eti-send-button" onClick={() => setSending('email')}>Envoyer par email</button>
           <button type="button" className="expert-cancel eti-send-button is-whatsapp" onClick={() => setSending('whatsapp')}>Envoyer par WhatsApp</button>
         </>}
+        {many && <>
+          <button type="button" className="expert-cancel eti-send-button" onClick={() => setSending('email')}>Envoyer par email ({clients.length} clients)</button>
+          <button type="button" className="expert-cancel eti-send-button is-whatsapp" onClick={() => setSending('whatsapp')}>Envoyer par WhatsApp ({clients.length} clients)</button>
+        </>}
         <button type="button" className="expert-submit" onClick={() => window.print()}>Imprimer</button>
         <button type="button" className="expert-close" onClick={onClose} aria-label="Fermer">×</button>
       </div>
@@ -500,6 +507,7 @@ function EtatImpayePreview({ items: allItems, limit, detail, sans, groups, dossi
       ))}</div>
       <button type="button" className="expert-cancel" onClick={() => setCurrent(current + 1)} disabled={current === dossiers.length - 1} aria-label="Dossier suivant">▶</button>
     </nav>}
+    {sending && many && <BulkSendDialog key={sending} channel={sending} clients={clients} criteria={criteria} onClose={() => setSending(null)} />}
     {sending && single && <SendMemoireDialog key={`${sending}-${single.code_client}`} channel={sending} client={single} rows={single.rows} criteria={criteria} onClose={() => setSending(null)} />}
     {dossiers && dossiers.length === 1 && <p className="eti-limit eti-preview-limit">Aucun lien de ce client n’a de quittance impayée.</p>}
     {limit > 0 && items.length >= limit && <p className="eti-limit eti-preview-limit">Résultats limités à {limit} quittances : précisez les critères.</p>}

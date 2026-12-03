@@ -1,0 +1,51 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import BulkSendDialog from './BulkSendDialog';
+import { getMemoireContacts, sendMemoire } from '../../services/unpaidApi';
+import { getMessageType } from '../../services/fraisApi';
+
+jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 'token' }) }));
+jest.mock('../../services/fraisApi', () => ({ getMessageType: jest.fn() }));
+jest.mock('../../services/unpaidApi', () => ({ getMemoireContacts: jest.fn(), sendMemoire: jest.fn() }));
+
+const CLIENTS = [
+  { code_client: '267', nom_client: 'ZARGOUNI MOHAMED NEJIB', rows: [{ solde: 2451.721 }, { solde: 2432.341 }] },
+  { code_client: '300', nom_client: 'SANS CONTACT', rows: [{ solde: 100 }] },
+  { code_client: '4664', nom_client: 'TRIPI STEFANO', rows: [{ solde: 50 }] },
+];
+const CRITERIA = { piece: 'avec', date_debut: '2020-01-01', date_fin: '2026-12-03', code_compagnie: '', tc: '' };
+
+beforeEach(() => {
+  getMessageType.mockResolvedValue({ sujet: 'Mémoire – {client}', message: 'Bonjour {client}, total {total}.' });
+  getMemoireContacts.mockImplementation((token, code) => Promise.resolve(code === '300'
+    ? { emails: [], telephones: [] }
+    : { emails: [`c${code}@mail.tn`], telephones: [`2${code}`.padEnd(8, '0')] }));
+  sendMemoire.mockImplementation((token, code, payload) => Promise.resolve({ canal: payload.canal, destinataire: payload.destinataire, envoye: true, fichier: `m_${code}.pdf` }));
+});
+
+test('each client with an email on its file gets its own mémoire, after a confirmation; the others are skipped', async () => {
+  render(<BulkSendDialog channel="email" clients={CLIENTS} criteria={CRITERIA} onClose={() => {}} />);
+  const button = await screen.findByRole('button', { name: 'Envoyer à 2 clients' });
+  expect(within(screen.getByRole('row', { name: /SANS CONTACT/ })).getByText('Aucun contact')).toBeInTheDocument();
+  fireEvent.click(button);
+  expect(screen.getByRole('alert')).toHaveTextContent('envoyé par email à 2 clients');
+  expect(sendMemoire).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmer l’envoi' }));
+  await screen.findByRole('button', { name: 'Fermer' });
+  expect(sendMemoire).toHaveBeenCalledTimes(2);
+  expect(sendMemoire).toHaveBeenCalledWith('token', '267', expect.objectContaining({ canal: 'email', destinataire: 'c267@mail.tn', sujet: 'Mémoire – ZARGOUNI MOHAMED NEJIB', message: expect.stringMatching(/^Bonjour ZARGOUNI MOHAMED NEJIB, total 4.884,062 TND\.$/), piece: 'avec' }));
+  expect(sendMemoire).not.toHaveBeenCalledWith('token', '300', expect.anything());
+  expect(within(screen.getByRole('row', { name: /TRIPI/ })).getByText('Envoyé')).toBeInTheDocument();
+});
+
+test('a client unticked is not sent; WhatsApp without the robot gives the discussion link', async () => {
+  sendMemoire.mockImplementation((token, code) => Promise.resolve({ canal: 'whatsapp', destinataire: '216', envoye: false, fichier: 'm.pdf', lien: `https://wa.me/216?text=${code}` }));
+  render(<BulkSendDialog channel="whatsapp" clients={CLIENTS} criteria={CRITERIA} onClose={() => {}} />);
+  await screen.findByRole('button', { name: 'Envoyer à 2 clients' });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Envoyer à 267' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Envoyer à 1 client' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmer l’envoi' }));
+  await screen.findByRole('button', { name: 'Fermer' });
+  expect(sendMemoire).toHaveBeenCalledTimes(1);
+  expect(sendMemoire).toHaveBeenCalledWith('token', '4664', expect.objectContaining({ canal: 'whatsapp' }));
+  expect(within(screen.getByRole('row', { name: /TRIPI/ })).getByRole('link', { name: 'Ouvrir la discussion' })).toHaveAttribute('href', 'https://wa.me/216?text=4664');
+});
