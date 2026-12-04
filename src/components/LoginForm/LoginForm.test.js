@@ -19,11 +19,11 @@ test('the first connection of a browser asks the code sent by email, then opens 
 
   await screen.findByRole('option', { name: 'SAMI' });
   fireEvent.change(screen.getByLabelText(/Nom d'utilisateur/), { target: { value: 'SAMI' } });
-  fireEvent.change(screen.getByPlaceholderText('Saisissez votre mot de passe'), { target: { value: 'secret' } });
   fireEvent.click(screen.getByRole('button', { name: /Se connecter/ }));
 
   expect(await screen.findByText('a***b@test.tn')).toBeInTheDocument();
-  expect(login).toHaveBeenCalledWith({ username: 'SAMI', password: 'secret' });
+  expect(login).toHaveBeenCalledWith({ username: 'SAMI' });
+  expect(screen.queryByPlaceholderText('Saisissez votre mot de passe')).not.toBeInTheDocument();
   expect(assign).not.toHaveBeenCalled();
   const verify = screen.getByRole('button', { name: /Vérifier et se connecter/ });
   expect(verify).toBeDisabled();
@@ -43,7 +43,6 @@ test('a wrong code is told and can be typed again', async () => {
   render(<LoginForm />);
   await screen.findByRole('option', { name: 'SAMI' });
   fireEvent.change(screen.getByLabelText(/Nom d'utilisateur/), { target: { value: 'SAMI' } });
-  fireEvent.change(screen.getByPlaceholderText('Saisissez votre mot de passe'), { target: { value: 'secret' } });
   fireEvent.click(screen.getByRole('button', { name: /Se connecter/ }));
   fireEvent.change(await screen.findByLabelText('Code de vérification'), { target: { value: '000000' } });
   fireEvent.click(screen.getByRole('button', { name: /Vérifier et se connecter/ }));

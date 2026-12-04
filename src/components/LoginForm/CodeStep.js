@@ -47,7 +47,7 @@ export default function CodeStep({ otp, onBack }) {
 
   return (
     <form onSubmit={submit} className="code-step" data-keep-case>
-      <p className="code-step-intro">Première connexion depuis ce navigateur : un code de vérification à 6 chiffres a été envoyé à <b>{current.email}</b>.</p>
+      <p className="code-step-intro">Un code de vérification à 6 chiffres a été envoyé à <b>{current.email}</b>. Saisissez-le pour vous connecter.</p>
       <label className="field credentials-field"><span>Code de vérification</span><span className="input-wrap">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3.5 6.5 8.5 6 8.5-6" /></svg>
         <input className="code-step-input" value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
@@ -59,7 +59,7 @@ export default function CodeStep({ otp, onBack }) {
         <button type="button" onClick={onBack}>← Retour</button>
         <button type="button" onClick={resend} disabled={wait > 0}>{wait > 0 ? `Renvoyer le code (${wait} s)` : 'Renvoyer le code'}</button>
       </div>
-      <p className="code-step-hint">Le code est valable 10 minutes. Ensuite, ce navigateur reste connecté : le code ne sera plus demandé.</p>
+      <p className="code-step-hint">Le code est valable 10 minutes. Ensuite, ce navigateur reste connecté : le code ne sera plus demandé (sauf après « Se déconnecter »).</p>
       {notice.text && <p className={`form-notice${notice.error ? ' form-error' : ''}`} role={notice.error ? 'alert' : 'status'}>{notice.text}</p>}
     </form>
   );

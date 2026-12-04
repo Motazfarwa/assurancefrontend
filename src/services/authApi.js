@@ -32,9 +32,10 @@ const post = async (path, body) => readResponse(await send(`${API_BASE_URL}/api/
   body: JSON.stringify(body),
 }));
 
-// The session, or { otp_required, challenge, email } when this browser must first give the code sent by email.
-export const loginRequest = (username, password, deviceToken) =>
-  post('login', { username, password, ...(deviceToken ? { device_token: deviceToken } : {}) });
+// The user name only: the session (browser trusted for this user), or { otp_required, challenge, email } when the code
+// sent to the user's email must be given first.
+export const loginRequest = (username, deviceToken) =>
+  post('login', { username, ...(deviceToken ? { device_token: deviceToken } : {}) });
 
 // The code received by email -> the session and this browser's device token.
 export const verifyLoginCode = (challenge, code) => post('login/verify', { challenge, code });

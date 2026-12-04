@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { currentUserRequest, loginRequest, verifyLoginCode } from '../services/authApi';
 import {
   SESSION_EXPIRED, TOKENS_CHANGED, clearTokens as clearStoredToken, getAccessToken as getStoredToken, getDeviceToken,
-  installAuthFetch, keepSignedIn, refreshSession, saveDeviceToken, saveTokens, staysSignedIn, tokenExpiry,
+  forgetDevice, installAuthFetch, keepSignedIn, refreshSession, saveDeviceToken, saveTokens, staysSignedIn, tokenExpiry,
 } from '../services/session';
 
 installAuthFetch();
@@ -10,8 +10,8 @@ installAuthFetch();
 const AuthContext = createContext(null);
 const REFRESH_MARGIN_MS = 60 * 1000;
 
-// Predefined administrator, checked in the browser without the database.
-const LOCAL_ADMIN = { username: 'admin', password: '123' };
+// Predefined administrator (its login code is sent to the administrator's email by the server).
+const LOCAL_ADMIN = { username: 'admin' };
 const LOCAL_ADMIN_KEY = 'assurance-local-admin';
 const LOCAL_ADMIN_USER = { name: 'Admin', username: 'Admin', lieu: null, role: 'admin', isAdmin: true };
 
@@ -114,23 +114,12 @@ export function AuthProvider({ children }) {
   }
 
   // The user, or { otp: { challenge, email, admin } } when this browser must first give the code sent by email (verifyCode).
-  async function login({ username, password }) {
+  // The user name only (no password): a trusted browser is signed in, any other first gives the code sent by email.
+  async function login({ username }) {
     window.localStorage.removeItem(LOCAL_ADMIN_KEY);
     window.sessionStorage.removeItem(LOCAL_ADMIN_KEY);
-    const admin = username.trim().toLowerCase() === LOCAL_ADMIN.username && password === LOCAL_ADMIN.password;
-    let response;
-    try {
-      response = await loginRequest(username.trim(), password, getDeviceToken());
-    } catch (error) {
-      if (!admin || !/joindre l'API/.test(error.message)) throw error;
-      // Predefined admin while the server cannot be reached: signs in without the database, as before.
-      clearStoredToken();
-      window.sessionStorage.setItem(LOCAL_ADMIN_KEY, '1');
-      setAccessToken(null);
-      setLiveToken(null);
-      setUser(LOCAL_ADMIN_USER);
-      return LOCAL_ADMIN_USER;
-    }
+    const admin = username.trim().toLowerCase() === LOCAL_ADMIN.username;
+    const response = await loginRequest(username.trim(), getDeviceToken());
     if (response.otp_required) return { otp: { challenge: response.challenge, email: response.email, admin } };
     return openSession(response, admin);
   }
@@ -139,9 +128,9 @@ export function AuthProvider({ children }) {
     return openSession(await verifyLoginCode(challenge, code.trim()), admin);
   }
 
-  // Ends the session; the browser stays trusted (the next connection asks the password, not the code).
+  // Ends the session and forgets this browser: with no password, the next connection asks the email code again.
   function logout() {
-    keepSignedIn(false);
+    forgetDevice();
     clearStoredToken();
     window.localStorage.removeItem(LOCAL_ADMIN_KEY);
     window.sessionStorage.removeItem(LOCAL_ADMIN_KEY);
