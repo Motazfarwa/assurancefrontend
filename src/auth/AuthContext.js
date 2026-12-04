@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { currentUserRequest, loginRequest, verifyLoginCode } from '../services/authApi';
 import {
   SESSION_EXPIRED, TOKENS_CHANGED, clearTokens as clearStoredToken, getAccessToken as getStoredToken, getDeviceToken,
-  forgetDevice, installAuthFetch, keepSignedIn, refreshSession, saveDeviceToken, saveTokens, staysSignedIn, tokenExpiry,
+  installAuthFetch, keepSignedIn, refreshSession, saveDeviceToken, saveTokens, staysSignedIn, tokenExpiry,
 } from '../services/session';
 
 installAuthFetch();
@@ -102,8 +102,9 @@ export function AuthProvider({ children }) {
   // A session given by the server (password on a trusted browser, or the email code): this browser stays signed in.
   function openSession(response, admin) {
     if (!response.access_token || (!admin && !response.user)) throw new Error('Reponse de connexion incomplete.');
-    saveDeviceToken(response.device_token);
-    keepSignedIn(Boolean(response.device_token));
+    const name = response.user?.username || LOCAL_ADMIN.username;
+    saveDeviceToken(name, response.device_token);
+    keepSignedIn(response.device_token ? name : null);
     saveTokens({ accessToken: response.access_token, refreshToken: response.refresh_token }, true);
     const signedInUser = admin ? LOCAL_ADMIN_USER : normalizeUser(response.user);
     if (admin) window.localStorage.setItem(LOCAL_ADMIN_KEY, '1');
@@ -119,8 +120,8 @@ export function AuthProvider({ children }) {
     window.localStorage.removeItem(LOCAL_ADMIN_KEY);
     window.sessionStorage.removeItem(LOCAL_ADMIN_KEY);
     const admin = username.trim().toLowerCase() === LOCAL_ADMIN.username;
-    const response = await loginRequest(username.trim(), getDeviceToken());
-    if (response.otp_required) return { otp: { challenge: response.challenge, email: response.email, admin } };
+    const response = await loginRequest(username.trim(), getDeviceToken(username));
+    if (response.otp_required) return { otp: { challenge: response.challenge, email: response.email, expiresIn: response.expires_in, admin } };
     return openSession(response, admin);
   }
 
@@ -128,9 +129,9 @@ export function AuthProvider({ children }) {
     return openSession(await verifyLoginCode(challenge, code.trim()), admin);
   }
 
-  // Ends the session and forgets this browser: with no password, the next connection asks the email code again.
+  // Ends the session; the account stays trusted on this browser: choosing its name signs in again, without a code.
   function logout() {
-    forgetDevice();
+    keepSignedIn(null);
     clearStoredToken();
     window.localStorage.removeItem(LOCAL_ADMIN_KEY);
     window.sessionStorage.removeItem(LOCAL_ADMIN_KEY);

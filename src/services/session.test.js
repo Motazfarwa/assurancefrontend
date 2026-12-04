@@ -17,8 +17,9 @@ test('a request to the API made with an old token is sent with the current token
   session.clearTokens();
 });
 
-// Double authentication: a browser verified by the email code stays signed in. With no session (the browser was closed),
-// its device token opens a new one; once the administrator reset it, it is forgotten and the login is asked.
+// Double authentication: each account verified once by the email code keeps its device token on this browser. With no
+// session (the browser was closed), the account signed in opens a new one; after « Se déconnecter » the token is kept (the
+// next connection with that name needs no code); once the administrator reset it, it is forgotten.
 test('a trusted browser opens a new session with its device token, until it is reset', async () => {
   const calls = [];
   let accept = true;
@@ -33,19 +34,22 @@ test('a trusted browser opens a new session with its device token, until it is r
   session.clearTokens();
   expect(await session.refreshSession()).toBeNull(); // not trusted: nothing asked
 
-  session.saveDeviceToken('device-1');
-  session.keepSignedIn(true);
+  session.saveDeviceToken('Sami', 'device-sami');
+  session.saveDeviceToken('LEILA', 'device-leila');
+  session.keepSignedIn('Sami');
   expect(await session.refreshSession()).toBe('a1');
-  expect(calls).toEqual([['/api/auth/device-session', { device_token: 'device-1' }]]);
+  expect(calls).toEqual([['/api/auth/device-session', { device_token: 'device-sami' }]]);
   expect(window.localStorage.getItem(session.ACCESS_KEY)).toBe('a1');
 
-  session.keepSignedIn(false); // « Se déconnecter »: the browser stays trusted, but is not signed in again by itself
+  session.keepSignedIn(null); // « Se déconnecter »: not signed in again by itself, but each account stays trusted
   session.clearTokens();
   expect(await session.refreshSession()).toBeNull();
-  expect(session.getDeviceToken()).toBe('device-1');
+  expect(session.getDeviceToken('SAMI')).toBe('device-sami');
+  expect(session.getDeviceToken('leila')).toBe('device-leila');
 
-  session.keepSignedIn(true);
+  session.keepSignedIn('sami');
   accept = false; // reset by the administrator
   expect(await session.refreshSession()).toBeNull();
-  expect(session.getDeviceToken()).toBeNull();
+  expect(session.getDeviceToken('sami')).toBeNull();
+  expect(session.getDeviceToken('leila')).toBe('device-leila');
 });

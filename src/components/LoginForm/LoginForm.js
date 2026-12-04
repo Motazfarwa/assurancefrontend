@@ -61,7 +61,7 @@ export default function LoginForm() {
       </div>
       <label className="field credentials-field"><span>Nom d'utilisateur</span><span className="input-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1.5a7 7 0 0 1 14 0V20"/></svg><select className="username-select" name="username" value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" required disabled={loadingUsers}><option value="">{loadingUsers ? 'Chargement des utilisateurs…' : users.length ? 'Sélectionner un utilisateur' : 'Aucun utilisateur pour cette agence'}</option>{(users.includes(ADMIN_USER) || !isAdmin ? users : [ADMIN_USER, ...users]).map((user) => <option key={user} value={user}>{user}</option>)}</select></span></label>
       <button className="submit-button" type="submit" disabled={isSubmitting}><span>{isSubmitting ? 'Envoi du code...' : 'Se connecter'}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
-      <p className="form-notice">Sans mot de passe : à la première connexion sur ce navigateur, un code est envoyé à l’email de l’utilisateur.</p>
+      <p className="form-notice">Sans mot de passe : la première fois sur ce navigateur, un code est envoyé à l’email du compte ; ensuite la connexion est directe.</p>
       {notice && <p className="form-notice form-error" role="alert">{notice}</p>}
     </form>
   );

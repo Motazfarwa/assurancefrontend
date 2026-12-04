@@ -4,24 +4,37 @@ export const ACCESS_KEY = 'assurance-access-token';
 export const REFRESH_KEY = 'assurance-refresh-token';
 export const TOKENS_CHANGED = 'auth:tokens';
 export const SESSION_EXPIRED = 'auth:expired';
-// Double authentication: the token of this browser once verified by the email code (no code asked again), and whether it
-// stays signed in (cleared by « Se déconnecter »: the next connection asks the password, not the code).
-export const DEVICE_KEY = 'assurance-device-token';
+// Double authentication: each account verified once by the email code on this browser keeps its device token here, so
+// the code is never asked again for it (even after « Se déconnecter »: choosing the name signs in). STAY_KEY: the account
+// signed in now, signed in again by itself when the browser is reopened (cleared by « Se déconnecter »).
+export const DEVICES_KEY = 'assurance-device-tokens';
 export const STAY_KEY = 'assurance-stay-signed-in';
+const key = (username) => String(username || '').trim().toLowerCase();
 
-export const getDeviceToken = () => window.localStorage.getItem(DEVICE_KEY);
-export function saveDeviceToken(token) {
-  if (token) window.localStorage.setItem(DEVICE_KEY, token);
+function devices() {
+  try { return JSON.parse(window.localStorage.getItem(DEVICES_KEY)) || {}; } catch { return {}; }
 }
-export function forgetDevice() {
-  window.localStorage.removeItem(DEVICE_KEY);
-  window.localStorage.removeItem(STAY_KEY);
+const signedInName = () => window.localStorage.getItem(STAY_KEY) || '';
+
+// The device token of an account on this browser (no name: the account signed in now).
+export const getDeviceToken = (username) => devices()[key(username ?? signedInName())] || null;
+export function saveDeviceToken(username, token) {
+  if (!token || !key(username)) return;
+  window.localStorage.setItem(DEVICES_KEY, JSON.stringify({ ...devices(), [key(username)]: token }));
 }
-export function keepSignedIn(on) {
-  if (on) window.localStorage.setItem(STAY_KEY, '1');
+// The account is no longer trusted on this browser (reset by the administrator): the code will be asked again.
+export function forgetDevice(username) {
+  const name = key(username ?? signedInName());
+  const { [name]: _forgotten, ...others } = devices();
+  window.localStorage.setItem(DEVICES_KEY, JSON.stringify(others));
+  if (signedInName() === name) window.localStorage.removeItem(STAY_KEY);
+}
+// username: the account to sign in again when the browser is reopened; null: none (« Se déconnecter »).
+export function keepSignedIn(username) {
+  if (key(username)) window.localStorage.setItem(STAY_KEY, key(username));
   else window.localStorage.removeItem(STAY_KEY);
 }
-export const staysSignedIn = () => Boolean(window.localStorage.getItem(STAY_KEY) && getDeviceToken());
+export const staysSignedIn = () => Boolean(signedInName() && getDeviceToken());
 
 const stores = () => [window.localStorage, window.sessionStorage];
 
