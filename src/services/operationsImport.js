@@ -30,6 +30,7 @@ const round3 = (value) => Math.round(value * 1000) / 1000;
 
 export const IMPORT_SPECS = {
   technique: {
+    etat: 'Technique',
     columns: OPERATION_COLUMNS,
     numbers: ['prime', 'reglement', 'total'],
     dates: ['date_op', 'echeance', 'date_cheq'],
@@ -48,6 +49,7 @@ export const IMPORT_SPECS = {
   },
   // Etat financier des opérations journalières (Divers): entrées (R) and sorties / frais (D)
   divers: {
+    etat: 'Divers',
     columns: [
       ['date_op', ['date', 'dateop', 'dateoperation']],
       ['ope', ['oper', 'ope', 'operation', 'op']],
@@ -164,10 +166,24 @@ export function operationsFromRows(rows, { year = new Date().getFullYear() } = {
   return { items, ...spec.totals(items) };
 }
 
+// Every column title of the états (whatever the état imported), to tell titles written close together apart.
+const ALL_TITLES = () => new Set(Object.values(IMPORT_SPECS).flatMap((spec) => spec.columns.flatMap(([, names]) => names)));
+
+// The état financier a file is (« … OPERATIONS JOURNALIERES (Technique) »): imported in the other one, it is refused with
+// a clear message instead of « Colonnes introuvables ».
+export function checkEtat(texts, spec) {
+  if (!spec.etat) return;
+  const found = texts.join(' ').normalize('NFD').replace(/[̀-ͯ]/g, '').match(/journalieres?\s*\(\s*(technique|divers)\s*\)/i);
+  if (found && found[1].toLowerCase() !== spec.etat.toLowerCase()) {
+    const other = found[1][0].toUpperCase() + found[1].slice(1).toLowerCase();
+    throw new Error(`Ce fichier est l’état financier « ${other} » : ouvrez Opérations journalières (${other}) pour l’importer, pas (${spec.etat}).`);
+  }
+}
+
 // A line of a PDF -> its cells: pieces closer than about a letter height are one cell (« N° » + « Police »), unless
 // each is a title of its own and together they are not (« Date » « Opé » « C_C » written close together).
-function lineCells(line, spec) {
-  const titles = new Set(spec.columns.flatMap(([, names]) => names));
+function lineCells(line) {
+  const titles = ALL_TITLES();
   const cells = [];
   line.items.forEach((item) => {
     const last = cells[cells.length - 1];
@@ -186,7 +202,7 @@ export function rowsFromPdfLines(pages, spec = IMPORT_SPECS.technique) {
   let columns = null; // [{ start, key }] of the last title line: a column runs from its start to the next one's
   pages.forEach((lines) => {
     lines.forEach((line) => {
-      const cells = lineCells(line, spec);
+      const cells = lineCells(line);
       const header = mapHeader(cells.map((cell) => cell.str), spec);
       if (isHeader(header, spec)) {
         const keyOf = Object.fromEntries(Object.entries(header).map(([key, index]) => [index, key]));
@@ -219,7 +235,11 @@ export function rowsFromPdfLines(pages, spec = IMPORT_SPECS.technique) {
 export async function readOperationsFile(file, options, spec = IMPORT_SPECS.technique) {
   if (file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf') {
     const { pdfTextLines } = await import('./pdfText');
-    return operationsFromRows(rowsFromPdfLines(await pdfTextLines(file), spec), options, spec);
+    const pages = await pdfTextLines(file);
+    checkEtat(pages.flat().slice(0, 40).map((line) => line.items.map((item) => item.str).join(' ')), spec);
+    return operationsFromRows(rowsFromPdfLines(pages, spec), options, spec);
   }
-  return operationsFromRows(await readRows(file), options, spec);
+  const rows = await readRows(file);
+  checkEtat(rows.slice(0, 15).map((row) => (row || []).join(' ')), spec);
+  return operationsFromRows(rows, options, spec);
 }

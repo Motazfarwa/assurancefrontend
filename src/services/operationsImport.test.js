@@ -1,4 +1,4 @@
-import { IMPORT_SPECS, operationsFromRows, rowsFromPdfLines } from './operationsImport';
+import { IMPORT_SPECS, checkEtat, operationsFromRows, rowsFromPdfLines } from './operationsImport';
 
 test('the état is filled with the operations of the file, its totals read from Règlement', () => {
   const rows = [
@@ -109,4 +109,12 @@ test('the Divers état is read from its file', () => {
   ]);
   expect(result.total_depense).toBe(150.5);
   expect(result.total_recette).toBe(20);
+});
+
+test('a file of the other état financier is refused with a clear message', () => {
+  const texts = ['Cabinet', 'ETAT FINANCIER DES OPERATIONS JOURNALIERES (Technique)', 'Période du 01/12/2026 au 01/12/2026'];
+  expect(() => checkEtat(texts, IMPORT_SPECS.divers)).toThrow('Ce fichier est l’état financier « Technique » : ouvrez Opérations journalières (Technique) pour l’importer, pas (Divers).');
+  expect(() => checkEtat(texts, IMPORT_SPECS.technique)).not.toThrow();
+  expect(() => checkEtat(['Etat financier des opérations journalières (Divers)'], IMPORT_SPECS.technique)).toThrow(/« Divers »/);
+  expect(() => checkEtat(['Production des polices'], IMPORT_SPECS.divers)).not.toThrow();
 });
