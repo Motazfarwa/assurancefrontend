@@ -92,7 +92,11 @@ export const FAMILIES = {
 };
 
 // The printable état of the kind chosen between two dates.
-export function OperationsSheet({ family, type, debut, fin, onClose }) {
+export function OperationsSheet({ family, type, debut: from, fin: to, onClose }) {
+  // the period shown: the one chosen, widened after an import to the dates of the file (its lines and those already in
+  // the base are then shown together and counted in the totals)
+  const [period, setPeriod] = useState({ debut: from, fin: to });
+  const { debut, fin } = period;
   const { accessToken, user } = useAuth();
   const [state, setState] = useState({ loading: true, error: '', data: null });
   const kind = family.kinds[type];
@@ -134,7 +138,11 @@ export function OperationsSheet({ family, type, debut, fin, onClose }) {
     setSavedNote('');
     try {
       const data = await readOperationsFile(file, { year: Number(String(fin).slice(0, 4)) || new Date().getFullYear() }, kind.importSpec);
-      if (kind.saveImport) await persist(file.name, data.items);
+      if (kind.saveImport) {
+        const days = data.items.map((item) => item.date_op).filter(Boolean).sort();
+        if (days.length) setPeriod((current) => ({ debut: days[0] < current.debut ? days[0] : current.debut, fin: days[days.length - 1] > current.fin ? days[days.length - 1] : current.fin }));
+        await persist(file.name, data.items);
+      }
       else setImported({ name: file.name, data });
     } catch (readError) {
       setImportError(readError.message || 'Fichier illisible.');

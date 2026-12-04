@@ -16,13 +16,13 @@ const fileLines = [
 test('an imported file is saved at once, and the état shows the base with the new lines and those not saved', async () => {
   getDailyFinancial
     .mockResolvedValueOnce({ items: [dbLine], total_recette: 100, total_depense: 0 })
-    .mockResolvedValueOnce({ items: [dbLine, fileLines[0]], total_recette: 150, total_depense: 0 });
+    .mockResolvedValue({ items: [dbLine, fileLines[0]], total_recette: 150, total_depense: 0 });
   readOperationsFile.mockResolvedValue({ items: fileLines, total_recette: 80, total_depense: 0 });
   importDailyFinancial.mockResolvedValue({ nouveau: 1, existe: 0, ignore: 1, operations: 1, lignes: [
     { index: 0, statut: 'nouveau', detail: 'Quittance Q1' },
     { index: 1, statut: 'ignore', detail: 'Aucune quittance de la police 022 à l’échéance 02/12/2026.' },
   ] });
-  const { container } = render(<OperationsSheet family={FAMILIES.financier} type="technique" debut="2026-12-01" fin="2026-12-04" onClose={() => {}} />);
+  const { container } = render(<OperationsSheet family={FAMILIES.financier} type="technique" debut="2026-12-03" fin="2026-12-04" onClose={() => {}} />);
   await screen.findByText('CLIENT BASE');
 
   // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
@@ -35,4 +35,7 @@ test('an imported file is saved at once, and the état shows the base with the n
   expect(screen.getByRole('status')).toHaveTextContent('OJ.pdf : 1 ligne(s) ajoutée(s) dans la base · 1 non enregistrée(s) (en orange).');
   expect(await screen.findByText('Total recette : 150,000')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Enregistrer dans la base' })).not.toBeInTheDocument();
+  // the file is of 01/12 and 02/12: the état now runs from 01/12, its lines and those of the base together
+  expect(screen.getByText('Période du 01/12/2026 au 04/12/2026')).toBeInTheDocument();
+  expect(getDailyFinancial).toHaveBeenLastCalledWith('t', { type: 'technique', debut: '2026-12-01', fin: '2026-12-04' });
 });
