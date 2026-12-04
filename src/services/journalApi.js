@@ -17,7 +17,12 @@ async function request(path, accessToken, options = {}) {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     const detail = body?.detail;
-    throw new Error(typeof detail === 'string' ? detail : 'La requête a échoué. Réessayez.');
+    // a refused value (422): which one, e.g. « items › 3 › date_op : … », instead of a message saying nothing
+    const first = Array.isArray(detail) ? detail[0] : null;
+    const where = first?.loc ? first.loc.filter((part) => part !== 'body').join(' › ') : '';
+    throw new Error(typeof detail === 'string' ? detail
+      : first ? `Donnée refusée par le serveur${where ? ` (${where})` : ''} : ${first.msg}`
+        : `La requête a échoué (erreur ${response.status}). Réessayez.`);
   }
   return body;
 }
