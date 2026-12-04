@@ -51,6 +51,9 @@ export const getReceivedGaps = (token, params) => request(`/api/journaux/percus?
 export const getDailyProduction = (token, params) => request(`/api/journaux/production?${query(params)}`, token);
 // Opérations journalières (financières): technique (client payments, claims and rebates paid) or divers, between two dates.
 export const getDailyFinancial = (token, params) => request(`/api/journaux/financier?${query(params)}`, token);
+// The lines of an imported état financier saved in the database: { type: technique | divers, items, depense, entree,
+// apply }. apply false: only says what would be saved (lignes with statut nouveau | existe | ignore).
+export const importDailyFinancial = (token, body) => request('/api/journaux/financier/import', token, { method: 'POST', body: JSON.stringify(body) });
 // Etat des comptes client: per client, primes, ristournes, sinistres, règlements and commissions (filters: dates, company,
 // client, police, état tous | comptabilise | instance | ristourne).
 // Etat du terme: the policies en cours whose terme falls in the month (1-12), of every company or one.

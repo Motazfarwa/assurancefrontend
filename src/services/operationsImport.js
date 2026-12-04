@@ -46,6 +46,31 @@ export const IMPORT_SPECS = {
       return { total_recette: sumOf('R'), total_depense: sumOf('D') };
     },
   },
+  // Etat financier des opérations journalières (Divers): entrées (R) and sorties / frais (D)
+  divers: {
+    columns: [
+      ['date_op', ['date', 'dateop', 'dateoperation']],
+      ['ope', ['oper', 'ope', 'operation', 'op']],
+      ['numero', ['numero', 'num', 'n']],
+      ['reglement', ['reglement', 'regl', 'montant']],
+      ['num_cheq', ['ncheq', 'ncheque', 'numcheq', 'cheque', 'cheq']],
+      ['date_cheq', ['datecheq', 'datecheque', 'dateche']],
+      ['compte', ['compte', 'banque']],
+      ['beneficiaire', ['beneficiaire', 'benficiaire', 'benificiaire', 'benef']],
+    ],
+    numbers: ['reglement'],
+    dates: ['date_op', 'date_cheq'],
+    required: 'ope',
+    keep: (item) => {
+      item.ope = item.ope.toUpperCase();
+      return (item.ope === 'R' || item.ope === 'D') && Boolean(item.date_op || item.reglement);
+    },
+    empty: 'Aucune opération (Opér R ou D) dans le fichier.',
+    totals: (items) => {
+      const sumOf = (ope) => round3(items.filter((item) => item.ope === ope).reduce((sum, item) => sum + Number(item.reglement ?? 0), 0));
+      return { total_recette: sumOf('R'), total_depense: sumOf('D') };
+    },
+  },
   // Etat des opérations journalières (Production des polices)
   police: {
     columns: [

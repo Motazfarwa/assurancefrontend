@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { getDailyFinancial, getDailyProduction } from '../../services/journalApi';
 import { IMPORT_SPECS, readOperationsFile } from '../../services/operationsImport';
+import ImportSaveDialog from './ImportSaveDialog';
 import NewWindow, { openReportWindow } from '../NewWindow/NewWindow';
 import '../ExpertManagementModal/ExpertManagementModal.css';
 import '../AgencyUnpaidModal/AgencyUnpaidModal.css';
@@ -71,8 +72,10 @@ export const FAMILIES = {
           ['N° Chèq', (row) => row.num_cheq], ['Date Chè', (row) => formatDate(row.date_cheq)], ['Compte', (row) => row.compte],
           ['N° Sin/Rist', (row) => row.sin_rist], ['Bénéficiaire', (row) => row.beneficiaire],
         ],
-        // « Importer un fichier »: the état filled from an Excel / CSV / PDF file with these columns (nothing is saved)
+        // « Importer un fichier »: the état filled from an Excel / CSV / PDF file with these columns; « Enregistrer dans
+        // la base » saves its new lines (ImportSaveDialog), shown again when the état is reopened
         importSpec: IMPORT_SPECS.technique,
+        saveImport: true,
       },
       divers: {
         label: 'Divers',
@@ -81,6 +84,8 @@ export const FAMILIES = {
           ['Règlement', (row) => fmt(row.reglement), 'num'], ['N° Chèq', (row) => row.num_cheq], ['Date Chèq', (row) => formatDate(row.date_cheq)],
           ['Compte', (row) => row.compte], ['Bénéficiaire', (row) => row.beneficiaire],
         ],
+        importSpec: IMPORT_SPECS.divers,
+        saveImport: true,
       },
     },
   },
@@ -96,11 +101,15 @@ export function OperationsSheet({ family, type, debut, fin, onClose }) {
   // « Importer un fichier »: { name, data } of the file shown instead of the database's operations
   const [imported, setImported] = useState(null);
   const [importError, setImportError] = useState('');
+  const [saving, setSaving] = useState(false); // the « Enregistrer dans la base » window
+  const [reload, setReload] = useState(0);
+  const [savedNote, setSavedNote] = useState('');
   const fileRef = useRef(null);
 
   async function importFile(file) {
     if (!file) return;
     setImportError('');
+    setSavedNote('');
     try {
       const data = await readOperationsFile(file, { year: Number(String(fin).slice(0, 4)) || new Date().getFullYear() }, kind.importSpec);
       setImported({ name: file.name, data });
@@ -115,7 +124,16 @@ export function OperationsSheet({ family, type, debut, fin, onClose }) {
       .then((data) => { if (active) setState({ loading: false, error: '', data }); })
       .catch((requestError) => { if (active) setState({ loading: false, error: requestError.message, data: null }); });
     return () => { active = false; };
-  }, [accessToken, family, type, debut, fin]);
+  }, [accessToken, family, type, debut, fin, reload]);
+
+  // the lines saved: the état is read again from the database, with them
+  function saved(result) {
+    setSaving(false);
+    setImported(null);
+    setSavedNote(`${result.operations} opération(s) enregistrée(s) dans la base${result.existe ? ` · ${result.existe} ligne(s) déjà présente(s)` : ''}${result.ignore ? ` · ${result.ignore} ligne(s) non enregistrée(s)` : ''}.`);
+    setState((current) => ({ ...current, loading: true }));
+    setReload((value) => value + 1);
+  }
 
   const data = imported ? imported.data : state.data;
   const items = data?.items;
@@ -126,12 +144,15 @@ export function OperationsSheet({ family, type, debut, fin, onClose }) {
         {kind.importSpec && <>
           <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv,.pdf,application/pdf" hidden onChange={(event) => { importFile(event.target.files?.[0]); event.target.value = ''; }} />
           <button type="button" className="expert-cancel" onClick={() => fileRef.current?.click()}>Importer un fichier</button>
+          {imported && kind.saveImport && <button type="button" className="expert-submit" onClick={() => setSaving(true)}>Enregistrer dans la base</button>}
           {imported && <button type="button" className="expert-cancel" onClick={() => setImported(null)}>Données de la base</button>}
         </>}
         <button type="button" className="expert-submit" onClick={(event) => event.currentTarget.ownerDocument.defaultView.print()} disabled={!items}>Imprimer</button><button type="button" className="expert-cancel" onClick={onClose}>Fermer</button>
       </div>
       {importError && <p className="jrn-import-note is-error" role="alert">{importError}</p>}
-      {imported && <p className="jrn-import-note">Importé : {imported.name} · {imported.data.items.length} ligne(s). Rien n’est enregistré dans la base.</p>}
+      {imported && <p className="jrn-import-note">Importé : {imported.name} · {imported.data.items.length} ligne(s). {kind.saveImport ? 'Pas encore enregistré : cliquez sur « Enregistrer dans la base » pour le retrouver à la prochaine ouverture.' : 'Rien n’est enregistré dans la base.'}</p>}
+      {savedNote && !imported && <p className="jrn-import-note" role="status">{savedNote}</p>}
+      {saving && imported && <ImportSaveDialog type={type} items={imported.data.items} onClose={() => setSaving(false)} onSaved={saved} />}
       <article className="jrn-sheet">
         <header className="jrn-sheet-head">
           <div className="jrn-agency">{AGENCY_PYRAMID.map((line) => <span key={line}>{line}</span>)}</div>

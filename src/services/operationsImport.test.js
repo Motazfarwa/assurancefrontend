@@ -94,3 +94,19 @@ test('the Crystal Reports état: titles written close together, « Opé » wrapp
   })]);
   expect(result.total_recette).toBe(100);
 });
+
+test('the Divers état is read from its file', () => {
+  const rows = [
+    ['Date', 'Opér', 'Numéro', 'Règlement', 'N° Chèq', 'Date Chèq', 'Compte', 'Bénéficiaire'],
+    ['04/12/2026', 'D', '12', '150,500', 'CHQ1', '04/12/2026', 'ATTIJARI GAT', 'STEG'],
+    ['04/12/2026', 'R', '3', '20,000', '', '', 'CAISSE', 'REMBOURSEMENT'],
+    ['', '', '', '', '', '', '', ''],
+  ];
+  const result = operationsFromRows(rows, { year: 2026 }, IMPORT_SPECS.divers);
+  expect(result.items).toEqual([
+    expect.objectContaining({ date_op: '2026-12-04', ope: 'D', numero: '12', reglement: 150.5, num_cheq: 'CHQ1', compte: 'ATTIJARI GAT', beneficiaire: 'STEG' }),
+    expect.objectContaining({ ope: 'R', reglement: 20, beneficiaire: 'REMBOURSEMENT' }),
+  ]);
+  expect(result.total_depense).toBe(150.5);
+  expect(result.total_recette).toBe(20);
+});
