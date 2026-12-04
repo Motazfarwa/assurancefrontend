@@ -65,7 +65,7 @@ export default function CodeStep({ otp, onBack }) {
       <p className={`code-step-hint${left <= 0 ? ' form-error' : ''}`} role="timer">{left > 0
         ? <>Code valable encore <b>{clock}</b> (3 minutes).</>
         : 'Le code a expiré : cliquez sur « Renvoyer le code ».'}</p>
-      <p className="code-step-hint">Une seule fois par compte : ensuite ce navigateur vous connecte directement, même après « Se déconnecter ».</p>
+      <p className="code-step-hint">Une seule fois par compte sur ce navigateur : ensuite, le mot de passe suffit.</p>
       {notice.text && <p className={`form-notice${notice.error ? ' form-error' : ''}`} role={notice.error ? 'alert' : 'status'}>{notice.text}</p>}
     </form>
   );

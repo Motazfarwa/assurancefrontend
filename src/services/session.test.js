@@ -17,39 +17,28 @@ test('a request to the API made with an old token is sent with the current token
   session.clearTokens();
 });
 
-// Double authentication: each account verified once by the email code keeps its device token on this browser. With no
-// session (the browser was closed), the account signed in opens a new one; after « Se déconnecter » the token is kept (the
-// next connection with that name needs no code); once the administrator reset it, it is forgotten.
-test('a trusted browser opens a new session with its device token, until it is reset', async () => {
-  const calls = [];
-  let accept = true;
-  window.fetch = jest.fn((input, init) => {
-    calls.push([String(input).replace(/^.*\/api/, '/api'), JSON.parse(init.body)]);
-    return Promise.resolve(accept
-      ? new Response(JSON.stringify({ access_token: 'a1', refresh_token: 'r1' }), { status: 200 })
-      : new Response('{}', { status: 401 }));
-  });
+// Double authentication: each account verified once by the email code keeps its own device token on this browser.
+test('each account keeps its device token on the browser', () => {
   let session;
   jest.isolateModules(() => { session = require('./session'); });
-  session.clearTokens();
-  expect(await session.refreshSession()).toBeNull(); // not trusted: nothing asked
-
   session.saveDeviceToken('Sami', 'device-sami');
   session.saveDeviceToken('LEILA', 'device-leila');
-  session.keepSignedIn('Sami');
-  expect(await session.refreshSession()).toBe('a1');
-  expect(calls).toEqual([['/api/auth/device-session', { device_token: 'device-sami' }]]);
-  expect(window.localStorage.getItem(session.ACCESS_KEY)).toBe('a1');
-
-  session.keepSignedIn(null); // « Se déconnecter »: not signed in again by itself, but each account stays trusted
-  session.clearTokens();
-  expect(await session.refreshSession()).toBeNull();
   expect(session.getDeviceToken('SAMI')).toBe('device-sami');
   expect(session.getDeviceToken('leila')).toBe('device-leila');
+  expect(session.getDeviceToken('other')).toBeNull();
+});
 
-  session.keepSignedIn('sami');
-  accept = false; // reset by the administrator
-  expect(await session.refreshSession()).toBeNull();
-  expect(session.getDeviceToken('sami')).toBeNull();
-  expect(session.getDeviceToken('leila')).toBe('device-leila');
+// Every account is signed out at 18:00 Tunisian time (UTC+1): a session opened before the last 18:00 has ended.
+test('the sessions end at 18:00 in Tunis', () => {
+  let session;
+  jest.isolateModules(() => { session = require('./session'); });
+  const tunis = (day, hour, minute) => Date.UTC(2026, 11, day, hour - 1, minute); // Tunis = UTC+1
+  expect(session.lastDailyLogout(tunis(4, 17, 59))).toBe(tunis(3, 18, 0));
+  expect(session.lastDailyLogout(tunis(4, 18, 0))).toBe(tunis(4, 18, 0));
+  expect(session.nextDailyLogout(tunis(4, 9, 30))).toBe(tunis(4, 18, 0));
+  expect(session.nextDailyLogout(tunis(4, 19, 0))).toBe(tunis(5, 18, 0));
+  const token = (iat) => `x.${btoa(JSON.stringify({ iat: iat / 1000 }))}.y`;
+  expect(session.endedAtDailyLogout(token(tunis(4, 17, 50)), tunis(4, 17, 59))).toBe(false);
+  expect(session.endedAtDailyLogout(token(tunis(4, 17, 50)), tunis(4, 18, 1))).toBe(true);
+  expect(session.endedAtDailyLogout(token(tunis(4, 18, 5)), tunis(4, 23, 0))).toBe(false);
 });
