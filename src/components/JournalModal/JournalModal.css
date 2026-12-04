@@ -357,3 +357,6 @@
 .jrn-save tr.is-existe td:last-child b { color: #587079; }
 .jrn-save tr.is-ignore td:last-child b { color: #a2461f; }
 @media (max-width: 640px) { .jrn-save-kind { grid-template-columns: 1fr; } }
+/* a line of the imported file the database could not take (quittance not found…): shown on screen, not printed */
+.jrn-sheet-table tr.jrn-unsaved td { background: #fff4e5; color: #93600a; }
+@media print { .jrn-sheet-table tr.jrn-unsaved { display: none; } }

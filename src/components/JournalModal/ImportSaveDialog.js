@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
-import { importDailyFinancial } from '../../services/journalApi';
 import { listExpenseAccounts } from '../../services/fraisApi';
 import '../EtatImpayeModal/EtatImpayeModal.css';
 
-const money = new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const MODES = [['C', 'Chèque'], ['V', 'Virement'], ['E', 'Espèces'], ['T', 'Traite'], ['B', 'Carte bancaire']];
 // The natures a dépense (Opé D) of the file can be saved as: Technique -> règlement technique (sinistres, ristournes,
 // experts); Divers -> sorties diverses or frais généraux. The entrées (Opé R) of Divers are Entrées diverses.
@@ -12,45 +10,46 @@ const NATURES = {
   technique: [['T', 'Règlement technique (sinistre, ristourne, expert)']],
   divers: [['S', 'Sorties diverses'], ['D', 'Frais généraux (W.J)'], ['F', 'Frais (M.J)']],
 };
-const STATUS = { nouveau: 'À enregistrer', existe: 'Déjà dans la base', ignore: 'Non enregistré' };
 
-// « Enregistrer dans la base » of an imported état financier (Technique / Divers): first what would be saved (nothing
-// written), then, once confirmed, the new lines saved: Technique R -> TRegCli + RDetRegCli (quittance found by its police
-// and échéance), D and Divers -> TDepense with the nature and type chosen here. Lines already there are not saved twice.
-export default function ImportSaveDialog({ type, items, onClose, onSaved }) {
+// The kinds the imported lines are saved with, kept on this browser per état: chosen once, then every import saves at once.
+const storeKey = (type) => `assurance-import-kinds-${type}`;
+export function savedKinds(type) {
+  try { return JSON.parse(window.localStorage.getItem(storeKey(type))) || {}; } catch { return {}; }
+}
+export function needsOf(type, items) {
+  return { depense: items.some((item) => item.ope === 'D'), entree: type === 'divers' && items.some((item) => item.ope === 'R') };
+}
+// The kinds to send, or null when one still has to be chosen.
+export function kindsFor(type, items) {
+  const needs = needsOf(type, items);
+  const kinds = savedKinds(type);
+  if ((needs.depense && !kinds.depense?.code_type) || (needs.entree && !kinds.entree?.code_type)) return null;
+  return { ...(needs.depense ? { depense: kinds.depense } : {}), ...(needs.entree ? { entree: kinds.entree } : {}) };
+}
+
+// Asked once per état on this browser (the file does not say it): the nature and type the dépenses (Opé D) — and the
+// entrées of Divers — are saved with. onChoose(kinds) then saves the file.
+export default function ImportSaveDialog({ type, items, onChoose, onClose }) {
   const { accessToken } = useAuth();
-  const expenses = items.some((item) => item.ope === 'D');
-  const receipts = type === 'divers' && items.some((item) => item.ope === 'R');
+  const needs = needsOf(type, items);
+  const remembered = savedKinds(type);
   const [types, setTypes] = useState([]);
-  const [depense, setDepense] = useState({ typ_dep: NATURES[type][0][0], code_type: '', mod_dep: 'C' });
-  const [entree, setEntree] = useState({ typ_dep: 'E', code_type: '', mod_dep: 'C' });
-  const [check, setCheck] = useState(null); // the answer of the check (apply false)
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [depense, setDepense] = useState(remembered.depense || { typ_dep: NATURES[type][0][0], code_type: '', mod_dep: 'C' });
+  const [entree, setEntree] = useState(remembered.entree || { typ_dep: 'E', code_type: '', mod_dep: 'C' });
 
   useEffect(() => {
     listExpenseAccounts(accessToken).then((list) => setTypes(Array.isArray(list) ? list : [])).catch(() => setTypes([]));
   }, [accessToken]);
   const typesOf = (nature) => types.filter((item) => item.nature === nature);
-  const ready = (!expenses || depense.code_type) && (!receipts || entree.code_type);
+  const ready = (!needs.depense || depense.code_type) && (!needs.entree || entree.code_type);
 
-  async function send(apply) {
-    setBusy(true);
-    setError('');
-    try {
-      const result = await importDailyFinancial(accessToken, {
-        type, items, apply, ...(expenses ? { depense } : {}), ...(receipts ? { entree } : {}),
-      });
-      if (apply) onSaved(result);
-      else setCheck(result);
-    } catch (sendError) {
-      setError(sendError.message);
-    } finally {
-      setBusy(false);
-    }
+  function choose() {
+    const kinds = { ...remembered, ...(needs.depense ? { depense } : {}), ...(needs.entree ? { entree } : {}) };
+    window.localStorage.setItem(storeKey(type), JSON.stringify(kinds));
+    onChoose({ ...(needs.depense ? { depense } : {}), ...(needs.entree ? { entree } : {}) });
   }
 
-  const kindFields = (label, value, setValue, natures) => <fieldset className="jrn-save-kind" disabled={Boolean(check)}>
+  const kindFields = (label, value, setValue, natures) => <fieldset className="jrn-save-kind">
     <legend>{label}</legend>
     <label><span>Nature</span><select value={value.typ_dep} onChange={(event) => setValue({ ...value, typ_dep: event.target.value, code_type: '' })}>
       {natures.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>
@@ -61,37 +60,16 @@ export default function ImportSaveDialog({ type, items, onClose, onSaved }) {
       {MODES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>
   </fieldset>;
 
-  return <div className="eti-send-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+  return <div className="eti-send-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="eti-send jrn-save" role="dialog" aria-modal="true" aria-labelledby="jrn-save-title">
-      <h3 id="jrn-save-title">Enregistrer les lignes importées dans la base</h3>
-      <p className="eti-send-attachment">
-        {type === 'technique'
-          ? 'Règlements des clients (R) : enregistrés comme règlements (TRegCli, RDetRegCli) sur la quittance trouvée par son N° police et son échéance ; le solde de la quittance baisse. '
-          : 'Entrées (R) et sorties (D) : enregistrées dans les dépenses / recettes diverses (TDepense). '}
-        Les lignes déjà dans la base ou dont la quittance n’est pas trouvée avec certitude ne sont pas enregistrées.
-      </p>
-      {expenses && kindFields(type === 'technique' ? 'Dépenses (Opé D) du fichier' : 'Sorties (Opér D) du fichier', depense, setDepense, NATURES[type])}
-      {receipts && kindFields('Entrées (Opér R) du fichier', entree, setEntree, [['E', 'Entrées diverses']])}
-
-      {check && <>
-        <p className="jrn-save-summary" role="status"><b>{check.nouveau}</b> ligne(s) à enregistrer · {check.existe} déjà dans la base · {check.ignore} non enregistrée(s)</p>
-        <div className="eti-bulk-scroll">
-          <table className="eti-bulk-table">
-            <thead><tr><th>Opé</th><th>Client</th><th>Pièce</th><th className="eti-num">Montant</th><th>Résultat</th></tr></thead>
-            <tbody>{check.lignes.map((line) => <tr key={line.index} className={`is-${line.statut}`}>
-              <td>{line.ope}</td><td>{line.code_client} {line.nom_client}</td><td>{line.num_cheq}</td>
-              <td className="eti-num">{money.format(line.montant)}</td>
-              <td><b>{STATUS[line.statut]}</b>{line.detail ? <small> · {line.detail}</small> : null}</td>
-            </tr>)}</tbody>
-          </table>
-        </div>
-      </>}
-      {error && <p className="expert-error" role="alert">{error}</p>}
+      <h3 id="jrn-save-title">Type des opérations importées</h3>
+      <p className="eti-send-attachment">Le fichier ne dit pas la nature ni le type de ces opérations. Choisissez-les une fois : ils seront
+        repris automatiquement aux prochains imports sur ce navigateur.</p>
+      {needs.depense && kindFields(type === 'technique' ? 'Dépenses (Opé D) du fichier' : 'Sorties (Opér D) du fichier', depense, setDepense, NATURES[type])}
+      {needs.entree && kindFields('Entrées (Opér R) du fichier', entree, setEntree, [['E', 'Entrées diverses']])}
       <footer>
-        <button type="button" className="expert-cancel" onClick={check ? () => setCheck(null) : onClose} disabled={busy}>{check ? 'Retour' : 'Annuler'}</button>
-        {check
-          ? <button type="button" className="expert-submit" onClick={() => send(true)} disabled={busy || !check.nouveau}>{busy ? 'Enregistrement…' : `Enregistrer ${check.nouveau} ligne(s)`}</button>
-          : <button type="button" className="expert-submit" onClick={() => send(false)} disabled={busy || !ready}>{busy ? 'Vérification…' : 'Vérifier'}</button>}
+        <button type="button" className="expert-cancel" onClick={onClose}>Annuler</button>
+        <button type="button" className="expert-submit" onClick={choose} disabled={!ready}>Enregistrer l’import</button>
       </footer>
     </section>
   </div>;
