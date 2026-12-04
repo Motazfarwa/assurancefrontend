@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { getDailyFinancial, getDailyProduction } from '../../services/journalApi';
 import { IMPORT_SPECS, readOperationsFile } from '../../services/operationsImport';
-import ImportSaveDialog, { kindsFor } from './ImportSaveDialog';
 import { importDailyFinancial } from '../../services/journalApi';
 import NewWindow, { openReportWindow } from '../NewWindow/NewWindow';
 import '../ExpertManagementModal/ExpertManagementModal.css';
@@ -103,24 +102,21 @@ export function OperationsSheet({ family, type, debut, fin, onClose }) {
   // database's operations
   const [imported, setImported] = useState(null);
   const [importError, setImportError] = useState('');
-  // états saved at the import (saveImport): the lines of the file the database could not take (shown, not counted),
-  // the file waiting for the type of its dépenses (asked once), and the import running
+  // états saved at the import (saveImport): the lines of the file the database could not take (shown, not counted), and
+  // the import running
   const [unsaved, setUnsaved] = useState([]);
-  const [pending, setPending] = useState(null);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
   const [savedNote, setSavedNote] = useState('');
   const fileRef = useRef(null);
 
-  // The lines of the file saved in the database at once (those already there are not saved twice), then the état read
-  // again with them; the lines that could not be saved stay shown, marked.
-  async function persist(name, items, chosen) {
-    const kinds = chosen || kindsFor(type, items);
-    if (!kinds) { setPending({ name, items }); return; }
-    setPending(null);
+  // The lines of the file saved in the database at once (those already there are not saved twice; the type of the
+  // dépenses is taken from the database), then the état read again with them; the lines that could not be saved stay
+  // shown, marked.
+  async function persist(name, items) {
     setBusy(true);
     try {
-      const result = await importDailyFinancial(accessToken, { type, items, apply: true, ...kinds });
+      const result = await importDailyFinancial(accessToken, { type, items, apply: true });
       setUnsaved(result.lignes.filter((line) => line.statut === 'ignore').map((line) => ({ ...items[line.index], unsaved: line.detail })));
       setSavedNote(`${name} : ${result.nouveau} ligne(s) ajoutée(s) dans la base${result.existe ? ` · ${result.existe} déjà présente(s)` : ''}${result.ignore ? ` · ${result.ignore} non enregistrée(s) (en orange)` : ''}.`);
       setState((current) => ({ ...current, loading: true }));
@@ -171,7 +167,6 @@ export function OperationsSheet({ family, type, debut, fin, onClose }) {
       {importError && <p className="jrn-import-note is-error" role="alert">{importError}</p>}
       {imported && <p className="jrn-import-note">Importé : {imported.name} · {imported.data.items.length} ligne(s). Rien n’est enregistré dans la base.</p>}
       {savedNote && !imported && <p className="jrn-import-note" role="status">{savedNote}</p>}
-      {pending && <ImportSaveDialog type={type} items={pending.items} onClose={() => setPending(null)} onChoose={(kinds) => persist(pending.name, pending.items, kinds)} />}
       <article className="jrn-sheet">
         <header className="jrn-sheet-head">
           <div className="jrn-agency">{AGENCY_PYRAMID.map((line) => <span key={line}>{line}</span>)}</div>
