@@ -36,6 +36,7 @@ import OperationsJournalieresModal from '../JournalModal/OperationsJournalieres'
 import RistourneModal from '../RistourneModal/RistourneModal';
 import FraisGenerauxModal, { AfficherFraisModal } from '../FraisGenerauxModal/FraisGenerauxModal';
 import EtatComptesDepensesModal from '../FraisGenerauxModal/EtatComptesDepenses';
+import DeclarationImpotModal from '../DeclarationImpotModal/DeclarationImpotModal';
 import MessageTypeModal from '../MessageTypeModal/MessageTypeModal';
 import RecetteModal from '../RecetteModal/RecetteModal';
 import ReglementClientModal from '../ReglementClientModal/ReglementClientModal';
@@ -77,6 +78,7 @@ export default function ModulesWorkspace() {
   const [journalModule, setJournalModule] = useState(null);
   const [feuilleCaisseModule, setFeuilleCaisseModule] = useState(null);
   const [percusModule, setPercusModule] = useState(null);
+  const [declarationModule, setDeclarationModule] = useState(null);
   const [operationsModule, setOperationsModule] = useState(null);
   const [comptesModule, setComptesModule] = useState(null);
   const [retourModule, setRetourModule] = useState(null);
@@ -164,6 +166,11 @@ export default function ModulesWorkspace() {
     if (module.form === 'cheques') {
       setActiveModuleId(module.id);
       setShowChequeModal(true);
+      return;
+    }
+    if (module.form === 'declaration-impot') {
+      setActiveModuleId(module.id);
+      setDeclarationModule(module);
       return;
     }
     if (module.form === 'frais-generaux') {
@@ -417,6 +424,7 @@ export default function ModulesWorkspace() {
       {operationsModule && <OperationsJournalieresModal key={operationsModule.id} moduleId={operationsModule.id} familyKey={operationsModule.form === 'operations-financieres' ? 'financier' : 'production'} onClose={() => setOperationsModule(null)} />}
       {ristourneModule && <RistourneModal moduleId={ristourneModule.id} onClose={() => setRistourneModule(null)} />}
       {fraisModule && <FraisGenerauxModal moduleId={fraisModule.id} onClose={() => setFraisModule(null)} />}
+      {declarationModule && user.isAdmin && <DeclarationImpotModal moduleId={declarationModule.id} onClose={() => { setDeclarationModule(null); setActiveModuleId(null); }} />}
       {comptesDepensesModule && <EtatComptesDepensesModal moduleId={comptesDepensesModule.id} onClose={() => setComptesDepensesModule(null)} />}
       {messageModule && <MessageTypeModal moduleId={messageModule.id} onClose={() => setMessageModule(null)} />}
       {fraisListModule && <AfficherFraisModal moduleId={fraisListModule.id} onClose={() => setFraisListModule(null)} />}

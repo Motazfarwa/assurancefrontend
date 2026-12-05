@@ -52,6 +52,9 @@ export const tickExpenses = (token, date, items) => request('/api/journaux/depen
 export const postExpenses = (token, payload) => request('/api/journaux/depense/comptabiliser', token, { method: 'POST', body: JSON.stringify(payload) });
 // Etat des moins perçus (type moins) or trop perçus (type trop) of the client settlements between two dates.
 export const getReceivedGaps = (token, params) => request(`/api/journaux/percus?${query(params)}`, token);
+// Déclaration mensuelle d'impôt (administrator): { declaration (saved or null), declarant, feuilles: [{ compagnie, jour, montant }] }.
+export const getTaxDeclaration = (token, mois) => request(`/api/declaration-impot?${query({ mois })}`, token);
+export const saveTaxDeclaration = (token, body) => request('/api/declaration-impot', token, { method: 'PUT', body: JSON.stringify(body) });
 // Opérations journalières (production): the policies or quittances added, modified or deleted between two dates.
 export const getDailyProduction = (token, params) => request(`/api/journaux/production?${query(params)}`, token);
 // Opérations journalières (financières): technique (client payments, claims and rebates paid) or divers, between two dates.

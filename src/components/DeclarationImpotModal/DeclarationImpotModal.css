@@ -1,0 +1,35 @@
+.dmi-modal { width: min(860px, calc(100vw - 32px)); }
+.dmi-content { display: grid; gap: 14px; }
+.dmi-group { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 10px 12px 12px; border: 1px solid #d9e2e5; border-radius: 8px; }
+.dmi-group legend { padding: 0 6px; color: #1b7369; font-size: 11px; font-weight: 700; }
+.dmi-group .dmi-wide { flex-basis: 100%; }
+.dmi-lines { display: block; }
+.dmi-edit { width: 100%; border-collapse: collapse; font-size: 11px; color: #294553; }
+.dmi-edit th, .dmi-edit td { padding: 3px 6px; border-bottom: 1px solid #eef2f3; text-align: left; }
+.dmi-edit th { color: #566d78; font-size: 10px; }
+.dmi-edit input { box-sizing: border-box; width: 100%; height: 28px; padding: 0 8px; border: 1px solid #d9e2e5; border-radius: 5px; font: inherit; }
+.dmi-edit td:nth-child(2) { width: 150px; }
+.dmi-edit .num, .dmi-edit input.num { text-align: right; font-variant-numeric: tabular-nums; }
+.dmi-edit tfoot td { font-weight: 700; border-bottom: 0; }
+.dmi-remove { width: 26px; height: 26px; border: 1px solid #e3c6c6; border-radius: 5px; background: #fff; color: #a43d3d; cursor: pointer; }
+.dmi-line-tools, .dmi-actions { display: flex; gap: 8px; margin-top: 8px; }
+.dmi-actions { justify-content: flex-end; }
+.dmi-summary { max-width: 420px; margin-left: auto; }
+.dmi-notice { margin: 0; color: #1b7369; font-weight: 700; }
+
+.dmi-sheet { max-width: 760px; margin: 0 auto; font-size: 14px; }
+.dmi-who p { margin: 0 0 3px; font-weight: 700; text-decoration: underline; }
+.dmi-who p u { text-decoration: none; }
+.dmi-title { margin: 6px 0 10px; text-align: center; font-style: italic; font-weight: 700; text-decoration: underline; }
+.dmi-title p { margin: 0; }
+.dmi-sheet h3 { margin: 14px 0 2px; font-size: 14px; font-style: italic; }
+.dmi-table { width: 100%; border-collapse: collapse; }
+.dmi-table th, .dmi-table td { padding: 2px 8px; border: 1px solid #222; }
+.dmi-table th { font-style: italic; font-weight: 400; }
+.dmi-table td.num { text-align: right; }
+.dmi-table tfoot td { background: #ccc; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.dmi-table tfoot td.dmi-blank { background: none; border: 0; }
+.dmi-recap-title span { margin-left: 50px; }
+.dmi-recap { width: 60%; border: 2px solid #222; }
+.dmi-recap th { font-weight: 700; text-align: center; }
+.dmi-recap tfoot td { background: #ccc; }
