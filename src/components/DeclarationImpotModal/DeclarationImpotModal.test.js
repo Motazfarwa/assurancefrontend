@@ -36,3 +36,13 @@ test('fills the chiffre d’affaires from the feuilles de caisse and saves the m
   expect(saveTaxDeclaration).toHaveBeenCalledWith('token', expect.objectContaining({ salaire_brut: 4954.464, irpp: 445.614, lignes: null }));
   expect(await screen.findByRole('status')).toHaveTextContent('enregistrée');
 });
+
+test('a month not saved yet keeps the déclarant and the salaires of the last month saved', async () => {
+  getTaxDeclaration.mockResolvedValue({ declaration: null, feuilles: [],
+    declarant: { declarant: 'M. DÉCLARANT', matricule_fiscal: '123', adresse: 'RUE', salaire_brut: 4954.464, salaire_imposable: 4474.872, irpp: 445.614, css: 19.247 } });
+  render(<DeclarationImpotModal moduleId="405" onClose={() => {}} />);
+  expect(await screen.findByDisplayValue('M. DÉCLARANT')).toBeInTheDocument();
+  expect(screen.getByLabelText('Salaire brut')).toHaveValue('4.954,464');
+  expect(screen.getByLabelText('Contribution Sociale de Solidarité')).toHaveValue('19,247');
+  expect(screen.getByText(/repris du dernier mois enregistré/)).toBeInTheDocument();
+});

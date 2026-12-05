@@ -93,6 +93,7 @@ export default function DeclarationImpotModal({ moduleId, onClose }) {
   const [form, setForm] = useState(null); // { declarant, matricule_fiscal, adresse, salaire_brut…, lignes: [{ libelle, montant (text) }] }
   const [feuilles, setFeuilles] = useState([]);
   const [saved, setSaved] = useState(null);
+  const [previousSaved, setPreviousSaved] = useState(false);
   const [state, setState] = useState({ loading: false, saving: false, error: '', notice: '' });
   const [report, setReport] = useState(null);
 
@@ -113,9 +114,10 @@ export default function DeclarationImpotModal({ moduleId, onClose }) {
         const who = kept || body.declarant || {};
         setFeuilles(body.feuilles || []);
         setSaved(kept);
+        setPreviousSaved(!kept && Boolean(body.declarant));
         setForm({
           declarant: who.declarant || '', matricule_fiscal: who.matricule_fiscal || '', adresse: who.adresse || '',
-          ...Object.fromEntries(SALARY_FIELDS.map(([key]) => [key, kept ? formatAmount(kept[key]) : ''])),
+          ...Object.fromEntries(SALARY_FIELDS.map(([key]) => [key, who[key] != null ? formatAmount(who[key]) : ''])),
           lignes: kept?.lignes ? kept.lignes.map((line) => ({ libelle: line.libelle, montant: formatAmount(line.montant) })) : fromFeuilles(body.feuilles || []),
         });
         setState({ loading: false, saving: false, error: '', notice: '' });
@@ -167,7 +169,7 @@ export default function DeclarationImpotModal({ moduleId, onClose }) {
         <div className="unpaid-filter-form acompte-filters">
           <label className="acompte-field jrn-date"><span>Mois</span><input type="month" value={mois} onChange={(event) => setMois(event.target.value)} autoFocus /></label>
           {saved?.update_date && <p className="jrn-hint">Enregistrée le {saved.update_date.replace('T', ' à ')} par {saved.update_user}.</p>}
-          {form && !saved && <p className="jrn-hint">Pas encore enregistrée pour ce mois.</p>}
+          {form && !saved && <p className="jrn-hint">Pas encore enregistrée pour ce mois{previousSaved ? ' : déclarant et salaires repris du dernier mois enregistré' : ''}.</p>}
         </div>
         {state.loading && <p className="jrn-hint">Chargement des feuilles de caisse du mois…</p>}
         {form && !state.loading && <>
