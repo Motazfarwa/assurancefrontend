@@ -1286,7 +1286,6 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                 )}
 
                 <div className="pf-grid">
-                    {field("Heure effet", "heure_effet", "time")}
                     {/* TPolice.etat holds a 2-letter code (AN, RE, SS, RV) */}
                     <label className="pf-field" key="etat">
                         <span>État{isCreate ? " *" : ""}</span>
