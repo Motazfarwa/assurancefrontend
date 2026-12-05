@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import PolicyForm from './PolicyForm';
 
 jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 't', user: { name: 'x', isAdmin: true } }) }));
@@ -32,14 +32,11 @@ test('« Créer la police » stores the police, then its quittances with their c
   fireEvent.change(number, { target: { value: '2026011444444' } });
   await screen.findByDisplayValue('AUTO PARTICULIER', {}, { timeout: 4000 });
   await waitFor(() => expect(screen.getByRole('combobox', { name: /Compagnie/ }).value).toBe('9'));
-  // the durée does not move the échéance; Terme oui by default; no IND conducteur
+  // the durée does not move the échéance; Terme oui by default (no field); no IND conducteur
   const echeance = screen.getByPlaceholderText('jj/mm');
   const before = echeance.value;
   fireEvent.change(screen.getByRole('combobox', { name: 'Durée' }), { target: { value: '6M' } });
   expect(screen.getByPlaceholderText('jj/mm').value).toBe(before);
-  const terme = screen.getByRole('group', { name: 'Terme' });
-  expect(within(terme).getByRole('checkbox', { name: 'Oui' })).toBeChecked();
-  expect(within(terme).getByRole('checkbox', { name: 'Non' })).not.toBeChecked();
   expect(screen.queryByText('IND conducteur')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Créer la police' }));
   await waitFor(() => expect(posts).toHaveLength(1));

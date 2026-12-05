@@ -1216,19 +1216,6 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                         />
                         {err("expiration")}
                     </label>
-                    <div className="pf-field pf-field-terme" role="group" aria-label="Terme">
-                        <span>Terme</span>
-                        <div className="pf-check-row pf-check-yesno-row">
-                            <label className="pf-check pf-check-yesno">
-                                <input type="checkbox" checked={values.terme === true} onChange={() => update("terme", true)} />
-                                Oui
-                            </label>
-                            <label className="pf-check pf-check-yesno">
-                                <input type="checkbox" checked={values.terme === false} onChange={() => update("terme", false)} />
-                                Non
-                            </label>
-                        </div>
-                    </div>
                 </div>
 
                 <div className="pf-check-row">
