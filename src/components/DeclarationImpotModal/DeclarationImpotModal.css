@@ -17,7 +17,7 @@
 .dmi-summary { max-width: 420px; margin-left: auto; }
 .dmi-notice { margin: 0; color: #1b7369; font-weight: 700; }
 
-.dmi-edit .dmi-company-head th { padding: 10px 6px 4px; color: #1b7369; font-size: 11px; text-align: left; border-bottom: 1px solid #cfe3de; }
+.dmi-edit .dmi-company-head th { padding: 10px 6px 4px; color: #000; font-size: 12px; font-weight: 800; text-align: left; border-bottom: 1px solid #cfe3de; }
 .dmi-edit .dmi-company-head small { margin-left: 6px; color: #7b8f97; font-weight: 500; }
 .dmi-edit .dmi-subtotal td { color: #1b7369; font-weight: 700; background: #f4faf8; }
 .dmi-edit .dmi-subtotal td:first-child { text-align: right; }
