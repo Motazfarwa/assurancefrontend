@@ -29,7 +29,7 @@ function typeDraft(current, key, value) {
   return next;
 }
 const GRID = [
-  ['num_police', 'N° Police (num_int)'], ['code_client', 'Code Clt'], ['nom_client', 'Nom Client'], ['echeance', 'Échéance', 'date'],
+  ['num_police', 'N° Police'], ['code_client', 'Code Clt'], ['nom_client', 'Nom Client'], ['echeance', 'Échéance', 'date'],
   ['num_quittance', 'N° Quit.'], ['prime_net', 'P.Net+C.Q.', 'money'], ['commission', 'Com.', 'money'], ['prime_total', 'Prime Total', 'money'],
 ];
 
@@ -630,6 +630,12 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
                 </tr>
               )}
             </tbody>
+            {visibleLines.length > 0 && (
+              <tfoot><tr><td colSpan={GRID.findIndex(([, , type]) => type === 'money') + 1}>Total ({visibleLines.length})</td>
+                {GRID.filter(([, , type]) => type === 'money').map(([key]) => <td key={key} className="is-number">{money(visibleLines.reduce((sum, { line }) => sum + Number(line[key] || 0), 0))}</td>)}
+                {fromQuittances && <td />}
+              </tr></tfoot>
+            )}
           </table>
         </div>
 

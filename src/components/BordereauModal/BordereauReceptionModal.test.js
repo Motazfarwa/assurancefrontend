@@ -92,7 +92,7 @@ test('terme entered by hand: the Total is typed at the top and each line takes i
   fireEvent.blur(totalBox);
   expect(screen.getByLabelText('Solde')).toHaveValue((10000).toLocaleString('fr-TN', { minimumFractionDigits: 3 }));
   fireEvent.click(screen.getByRole('button', { name: 'Ajouter une nouvelle ligne' }));
-  fireEvent.change(screen.getByLabelText('N° Police (num_int)'), { target: { value: '1777' } });
+  fireEvent.change(screen.getByLabelText('N° Police'), { target: { value: '1777' } });
   fireEvent.change(screen.getByLabelText('Prime Total'), { target: { value: '5600' } });
   fireEvent.click(screen.getByRole('button', { name: 'Ajouter la ligne (Entrée)' }));
   // 10 000 - 5 600, as the legacy
@@ -159,7 +159,7 @@ test('terme entered by hand: the P.Net+C.Q. typed is the Prime Total of the line
   fireEvent.change(totalBox, { target: { value: '100000' } });
   fireEvent.blur(totalBox);
   fireEvent.click(screen.getByRole('button', { name: 'Ajouter une nouvelle ligne' }));
-  fireEvent.change(screen.getByLabelText('N° Police (num_int)'), { target: { value: '1777' } });
+  fireEvent.change(screen.getByLabelText('N° Police'), { target: { value: '1777' } });
   fireEvent.change(screen.getByLabelText('P.Net+C.Q.'), { target: { value: '145200' } });
   expect(screen.getByLabelText('Prime Total')).toHaveValue(145200);
   fireEvent.click(screen.getByRole('button', { name: 'Ajouter la ligne (Entrée)' }));

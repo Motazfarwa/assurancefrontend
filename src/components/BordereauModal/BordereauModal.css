@@ -41,6 +41,7 @@
 .bd-grid th { position: sticky; top: 0; z-index: 1; padding: 8px 10px; background: #eef4f6; color: #1d4f7a; text-align: left; font-weight: 700; border-bottom: 1px solid #cfdde3; }
 .bd-grid td { padding: 7px 10px; border-top: 1px solid #edf1f2; }
 .bd-grid td.is-number { text-align: right; font-variant-numeric: tabular-nums; }
+.bd-grid tfoot td { position: sticky; bottom: 0; z-index: 1; padding: 8px 10px; background: #eef4f6; color: #1d4f7a; font-weight: 700; border-top: 1px solid #cfdde3; }
 .bd-grid tbody tr { cursor: default; }
 .bd-grid tbody tr:hover { background: #f4faf8; }
 .bd-grid tr.is-selected { background: #173247 !important; color: #fff; }
