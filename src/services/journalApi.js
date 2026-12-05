@@ -86,4 +86,6 @@ export const getTechnicalExpenses = (token, params) => request(`/api/journaux/de
 // depenses, montant_depenses, utilisateur, date_saisie } }. Validating declares on that day the encaissements and the
 // dépenses still to declare (quittances / depenses: the lines chosen in a journal; omitted: all of them).
 export const getCashValidation = (token, params) => request(`/api/journaux/feuille/validation?${query(params)}`, token);
+// The agency bank accounts of a company, offered when its feuille de caisse is validated: { items: [{ code_banque, nom_banque, num_compte }] }.
+export const getCompanyAccounts = (token, compagnie) => request(`/api/journaux/feuille/banques?${query({ compagnie })}`, token);
 export const validateCashSheet = (token, payload) => request('/api/journaux/feuille/valider', token, { method: 'POST', body: JSON.stringify(payload) });

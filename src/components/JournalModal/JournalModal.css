@@ -236,6 +236,9 @@
 .jrn-cash-validated small { color: #6c7f87; font-size: 10.5px; font-weight: 600; }
 .jrn-cash-error { color: #b42318; font-size: 11.5px; font-weight: 600; }
 .jrn-cash-warn { margin: 8px 0 0; padding: 7px 10px; border: 1px solid #f1c27d; border-radius: 8px; background: #fff6e8; color: #8a5a10; font-size: 11.5px; }
+.jrn-cash-payment { display: grid; gap: 8px; margin: 10px 0 0; }
+.jrn-cash-payment label { display: grid; gap: 4px; color: #566d78; font-size: 11px; font-weight: 700; }
+.jrn-cash-payment select, .jrn-cash-payment input { box-sizing: border-box; width: 100%; height: 34px; padding: 0 9px; border: 1px solid #d9e2e5; border-radius: 6px; background: #fff; color: #294553; font: inherit; font-weight: 500; }
 .jrn-sheet-tools .jrn-cash-validated { margin-right: auto; }
 .jrn-cash-lines { margin-top: 14px; }
 .jrn-cash-lines h4 { display: flex; align-items: baseline; gap: 10px; margin: 14px 0 6px; color: #173247; font-size: 13px; }

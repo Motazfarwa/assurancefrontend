@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import {
-  getCashAdjustment, getCashSheet, getCashValidation, getExpensesJournal, getReceiptsJournal, listJournalCompanies, saveCashAdjustment, validateCashSheet,
+  getCashAdjustment, getCashSheet, getCashValidation, getCompanyAccounts, listJournalCompanies, saveCashAdjustment, validateCashSheet,
 } from '../../services/journalApi';
 import NewWindow, { openReportWindow } from '../NewWindow/NewWindow';
 import '../ExpertManagementModal/ExpertManagementModal.css';
@@ -195,6 +195,23 @@ export function CashValidation({ company, jour, selection, summary, onValidated 
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [accounts, setAccounts] = useState(undefined); // the company's bank accounts (undefined: loading)
+  const [payment, setPayment] = useState({ code_banque: '', num_cheque: '' });
+
+  useEffect(() => {
+    if (!asking) return undefined;
+    let active = true;
+    setAccounts(undefined);
+    getCompanyAccounts(accessToken, company.code_compagnie)
+      .then((body) => {
+        if (!active) return;
+        const items = body.items || [];
+        setAccounts(items);
+        setPayment((current) => ({ ...current, code_banque: items.some((item) => item.code_banque === current.code_banque) ? current.code_banque : items[0]?.code_banque || '' }));
+      })
+      .catch((requestError) => { if (active) { setAccounts([]); setError(requestError.message); } });
+    return () => { active = false; };
+  }, [accessToken, asking, company.code_compagnie]);
 
   useEffect(() => {
     let active = true;
@@ -208,7 +225,7 @@ export function CashValidation({ company, jour, selection, summary, onValidated 
   async function validate() {
     setBusy(true); setError('');
     try {
-      const body = await validateCashSheet(accessToken, { compagnie: company.code_compagnie, jour, ...(selection || {}) });
+      const body = await validateCashSheet(accessToken, { compagnie: company.code_compagnie, jour, ...(selection || {}), code_banque: payment.code_banque, num_cheque: payment.num_cheque.trim() });
       setValidation(body.validation);
       setAsking(false);
       onValidated?.(body.validation);
@@ -222,6 +239,7 @@ export function CashValidation({ company, jour, selection, summary, onValidated 
 
   if (validation) {
     return <span className="jrn-cash-validated" role="status">✓ Feuille validée le {formatDate(validation.date_saisie)}{validation.utilisateur ? ` par ${validation.utilisateur}` : ''}
+      {validation.num_cheque && <small>Chèque N° {validation.num_cheque} · compte {validation.code_banque}</small>}
       <small>{validation.quittances} encaissement{validation.quittances > 1 ? 's' : ''} ({fmt(validation.encaissements)}) · {validation.depenses} dépense{validation.depenses > 1 ? 's' : ''} ({fmt(validation.montant_depenses)})</small></span>;
   }
   const chosen = selection?.quittances || selection?.depenses;
@@ -239,10 +257,20 @@ export function CashValidation({ company, jour, selection, summary, onValidated 
           <div><dt>Encaissements de la feuille</dt><dd>{summary.quittances} · {fmt(summary.encaissements)} TND</dd></div>
           <div><dt>Dépenses de la feuille</dt><dd>{summary.depenses} · {fmt(summary.montant_depenses)} TND</dd></div>
         </dl>}
+        <div className="jrn-cash-payment">
+          <label><span>Compte bancaire de {company.nom_compagnie}</span>
+            <select value={payment.code_banque} onChange={(event) => setPayment({ ...payment, code_banque: event.target.value })} disabled={!accounts?.length || busy}>
+              {accounts === undefined ? <option value="">Chargement des comptes…</option> : !accounts.length ? <option value="">Aucun compte pour cette compagnie</option>
+                : accounts.map((item) => <option key={item.code_banque} value={item.code_banque}>{item.code_banque} — {item.nom_banque}{item.num_compte ? ` · ${item.num_compte}` : ''}</option>)}
+            </select>
+          </label>
+          <label><span>N° du chèque</span><input value={payment.num_cheque} maxLength={30} onChange={(event) => setPayment({ ...payment, num_cheque: event.target.value })} disabled={busy} /></label>
+          {accounts && !accounts.length && <p className="jrn-cash-warn">Aucun compte bancaire n’est rattaché à {company.nom_compagnie} : ajoutez-le dans « Gestion des banques » (module 740).</p>}
+        </div>
         {!isJournalDay(jour) && <p className="jrn-cash-warn">Attention : le {formatDate(jour)} n’est ni le 15 ni le dernier jour du mois.</p>}
         <footer>
           <button type="button" className="jrn-confirm-cancel" onClick={() => setAsking(false)} disabled={busy}>Annuler</button>
-          <button type="button" className="jrn-confirm-ok" onClick={validate} disabled={busy} autoFocus>{busy ? 'Validation…' : 'Oui, valider'}</button>
+          <button type="button" className="jrn-confirm-ok" onClick={validate} disabled={busy || !payment.code_banque || !payment.num_cheque.trim()}>{busy ? 'Validation…' : 'Oui, valider'}</button>
         </footer>
       </section>
     </div>}
@@ -321,34 +349,7 @@ export function CashSheet({ company, date, debut = date, fin = date, selection, 
   </div>;
 }
 
-// "Lister": the lines of the feuille of the company on the day, those still to declare and those declared in its period.
-function CashLines({ lines }) {
-  const pendingReceipts = lines.receipts.filter((row) => !row.comptabilise);
-  const declarable = pendingReceipts.filter((row) => row.paye || row.a_s === 'A');
-  const pendingExpenses = lines.expenses.filter((row) => !row.comptabilise);
-  const state = (row) => (row.comptabilise ? `Déclarée le ${formatDate(row.date_comptabilise)}` : row.paye || row.a_s === 'A' ? 'À déclarer' : 'Reste dû (non déclaré)');
-  return <div className="jrn-cash-lines">
-    <h4>Encaissements <small>{declarable.length} à déclarer · {fmt(sum(declarable, 'montant'))} TND</small></h4>
-    {lines.receipts.length === 0 ? <p className="jrn-hint">Aucun encaissement.</p> : <div className="unpaid-table-scroll cqi-scroll"><table className="unpaid-table jrn-table">
-      <thead><tr><th>N° quittance</th><th>Échéance</th><th>N° contrat</th><th>Assuré</th><th>A/S</th><th className="cqi-number">Montant</th><th className="cqi-number">Réglé</th><th>Dernier règlement</th><th>État</th></tr></thead>
-      <tbody>{lines.receipts.map((row) => <tr key={row.num_quittance} className={`${row.comptabilise ? 'is-done' : ''}${isJournalDay(row.comptabilise ? row.date_comptabilise : lines.jour) ? '' : ' is-offday'}`}>
-        <td><strong>{row.num_quittance}</strong></td><td>{formatDate(row.echeance)}</td><td>{row.num_police}</td><td>{row.assure}</td><td>{row.a_s}</td>
-        <td className="cqi-number">{fmt(row.montant)}</td><td className="cqi-number">{fmt(row.regle)}</td><td>{formatDate(row.date_reglement)}</td><td>{state(row)}</td>
-      </tr>)}</tbody>
-    </table></div>}
-    <h4>Dépenses (sinistres et ristournes) <small>{pendingExpenses.length} à comptabiliser · {fmt(sum(pendingExpenses, 'montant'))} TND</small></h4>
-    {lines.expenses.length === 0 ? <p className="jrn-hint">Aucune dépense.</p> : <div className="unpaid-table-scroll cqi-scroll"><table className="unpaid-table jrn-table">
-      <thead><tr><th>N° sinistre / ristourne</th><th>Type</th><th>Date</th><th>N° contrat</th><th>Assuré</th><th className="cqi-number">Montant</th><th>Chèque</th><th>État</th></tr></thead>
-      <tbody>{lines.expenses.map((row) => <tr key={row.num_dep} className={row.comptabilise ? 'is-done' : ''}>
-        <td><strong>{row.numero}</strong></td><td>{row.nature === 'R' ? 'Ristourne' : 'Sinistre'}</td><td>{formatDate(row.date_dep)}</td><td>{row.num_police}</td><td>{row.assure}</td>
-        <td className="cqi-number">{fmt(row.montant)}</td><td>{row.num_cheq}</td><td>{row.comptabilise ? `Comptabilisée le ${formatDate(row.date_comptabilise)}` : 'À comptabiliser'}</td>
-      </tr>)}</tbody>
-    </table></div>}
-  </div>;
-}
-
-// Module "Feuille de caisse": the company and one day (the 15th or the end of the month by default); "Lister" shows its
-// lines, "Aperçu" the printable feuille (with "Valider" in its toolbar, after a confirmation).
+// Module "Feuille de caisse": the company and one day (the 15th or the end of the month by default); "Aperçu" the printable feuille (with "Valider" in its toolbar, after a confirmation).
 export default function FeuilleCaisseModal({ moduleId, onClose }) {
   const { accessToken } = useAuth();
   const [companies, setCompanies] = useState([]);
@@ -356,27 +357,6 @@ export default function FeuilleCaisseModal({ moduleId, onClose }) {
   const [jour, setJour] = useState(() => journalDay());
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
-  const [lines, setLines] = useState(null); // { compagnie, jour, receipts, expenses } once listed
-  const [listing, setListing] = useState(false);
-
-  useEffect(() => { setLines(null); }, [compagnie, jour]);
-
-  const list = useCallback(async () => {
-    setListing(true); setError('');
-    try {
-      const params = { compagnie, date: jour, comptabilises: true };
-      const [receipts, expenses] = await Promise.all([
-        getReceiptsJournal(accessToken, { ...params, regles: true, periode: true }),
-        getExpensesJournal(accessToken, params),
-      ]);
-      setLines({ compagnie, jour, receipts: receipts.items || [], expenses: expenses.items || [] });
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setListing(false);
-    }
-  }, [accessToken, compagnie, jour]);
-
   useEffect(() => {
     let active = true;
     listJournalCompanies(accessToken).then((rows) => { if (active) setCompanies(rows || []); }).catch((requestError) => { if (active) setError(requestError.message); });
@@ -391,7 +371,7 @@ export default function FeuilleCaisseModal({ moduleId, onClose }) {
 
   const company = companies.find((item) => String(item.code_compagnie) === String(compagnie));
   return <div className="expert-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !open) onClose(); }}>
-    <section className={`unpaid-modal ${lines ? 'jrn-modal' : 'jrn-small'}`} role="dialog" aria-modal="true" aria-labelledby="fc-title">
+    <section className="unpaid-modal jrn-small" role="dialog" aria-modal="true" aria-labelledby="fc-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali</small></span></div><div className="expert-title"><span>COMPTABILITÉ · MODULE {moduleId}</span><h2 id="fc-title">Feuille de caisse</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       <div className="unpaid-content">
         <div className="unpaid-filter-form acompte-filters">
@@ -402,15 +382,13 @@ export default function FeuilleCaisseModal({ moduleId, onClose }) {
             </select>
           </label>
           <label className="acompte-field jrn-date"><span>Date</span><input type="date" value={jour} onChange={(event) => setJour(event.target.value)} /></label>
-          <button type="button" className="expert-cancel jrn-open" onClick={list} disabled={!company || !jour || listing}>{listing ? 'Chargement…' : 'Lister'}</button>
           <button type="button" className="expert-submit jrn-open" onClick={() => setOpen(true)} disabled={!company || !jour}>Aperçu</button>
         </div>
         {error && <div className="expert-error unpaid-error" role="alert">{error}</div>}
         {jour && !isJournalDay(jour) && <p className="jrn-cash-warn">Le {formatDate(jour)} n’est ni le 15 ni le dernier jour du mois.</p>}
-        {lines && <CashLines lines={lines} />}
         <p className="jrn-hint">La feuille reprend ce qui est déclaré à cette date dans le journal d’encaissement (montants réglés par les clients, commission des quittances soldées) et dans le journal de dépense (sinistres et ristournes), quel que soit le jour du paiement. « Détails » ouvre la page A4, où le solde et le montant à déclarer peuvent être arrondis de 1 DT au plus.</p>
       </div>
     </section>
-    {open && company && <CashSheet company={company} date={jour} onValidated={() => { if (lines) list(); }} onClose={() => setOpen(false)} />}
+    {open && company && <CashSheet company={company} date={jour} onClose={() => setOpen(false)} />}
   </div>;
 }

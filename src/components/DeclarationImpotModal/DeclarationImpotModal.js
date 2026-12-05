@@ -45,41 +45,103 @@ export function computeDeclaration({ salaireBrut, irpp, css, lignes }) {
 }
 
 const SALARY_FIELDS = [['salaire_brut', 'Salaire brut'], ['salaire_imposable', 'Salaire imposable'], ['irpp', 'IRPP'], ['css', 'Contribution Sociale de Solidarité']];
-const fromFeuilles = (feuilles) => feuilles.map((line) => ({ libelle: feuilleLabel(line), montant: formatAmount(line.montant) }));
+const fromFeuilles = (feuilles) => [...feuilles].sort((a, b) => a.compagnie.localeCompare(b.compagnie, 'fr') || a.jour.localeCompare(b.jour))
+  .map((line) => ({ libelle: feuilleLabel(line), montant: formatAmount(line.montant) }));
 
-// The printed return, laid out as the paper one.
-function DeclarationSheet({ mois, header, salary, lignes, totals, onClose }) {
-  const table = (head, rows, foot) => <table className="dmi-table">
-    <thead><tr>{head.map((cell, index) => <th key={index}>{cell}</th>)}</tr></thead>
-    <tbody>{rows.map((row, index) => <tr key={index}>{row.map((cell, cellIndex) => <td key={cellIndex} className={cellIndex === 0 && head.length === 2 ? '' : 'num'}>{cell}</td>)}</tr>)}</tbody>
-    {foot && <tfoot><tr>{foot.map((cell, index) => <td key={index} className={cell === '' ? 'dmi-blank' : 'num'}>{cell}</td>)}</tr></tfoot>}
-  </table>;
+// The chiffre d'affaires lines by company (the name between quotes at the end of the libellé), companies in alphabetical
+// order, the lines without one last: [{ compagnie, items: [{ line, index }] }].
+export function groupByCompany(lignes) {
+  const groups = new Map();
+  lignes.forEach((line, index) => {
+    const compagnie = /"([^"]+)"\s*$/.exec(line.libelle)?.[1]?.trim() || '';
+    if (!groups.has(compagnie)) groups.set(compagnie, []);
+    groups.get(compagnie).push({ line, index });
+  });
+  return [...groups.entries()].map(([compagnie, items]) => ({ compagnie, items }))
+    .sort((a, b) => (!a.compagnie) - (!b.compagnie) || a.compagnie.localeCompare(b.compagnie, 'fr'));
+}
+const groupTotal = (items, amount) => round3(items.reduce((total, { line }) => total + (Number(amount(line)) || 0), 0));
+
+// The date of a feuille in its libellé ("Feuille de caisse 15-11-2026 …" -> "15/11/2026"); else the libellé itself.
+const feuilleDate = (libelle) => { const found = /(\d{2})-(\d{2})-(\d{4})/.exec(libelle); return found ? `${found[1]}/${found[2]}/${found[3]}` : libelle; };
+const todayText = () => new Date().toLocaleDateString('fr-FR');
+
+// The printed return on one A4 page: the déclarant and the month, then numbered sections (salaires, taxes on the
+// salaires, chiffre d'affaires by company with the TCL) and the récapitulatif of what is to pay, with the signature.
+export function DeclarationSheet({ mois, header, salary, lignes, totals, onClose }) {
+  const groups = groupByCompany(lignes);
+  const recap = [['IRPP', 'Retenue à la source sur salaires', salary.irpp], ['TFP', 'Taxe de formation professionnelle', totals.tfp],
+    ['FOPROLOS', 'Fonds de promotion des logements sociaux', totals.foprolos], ['TCL', 'Taxe sur les collectivités locales', totals.tcl],
+    ['CSS', 'Contribution Sociale de Solidarité', salary.css]];
   return <div className="jrn-page">
     <div className="jrn-sheet-frame">
       <div className="jrn-sheet-tools"><button type="button" className="expert-submit" onClick={(event) => event.currentTarget.ownerDocument.defaultView.print()}>Imprimer</button><button type="button" className="expert-cancel" onClick={onClose}>Fermer</button></div>
       <article className="jrn-sheet dmi-sheet">
-        <div className="dmi-who">
-          {header.declarant && <p>{header.declarant}</p>}
-          {header.matricule_fiscal && <p><u>Mat Fiscal:</u> {header.matricule_fiscal}</p>}
-          {header.adresse && <p><u>Adresse:</u> {header.adresse}</p>}
-        </div>
-        <div className="dmi-title"><p>Déclaration mensuelle d&apos;impôt</p><p>Mois de {monthTitle(mois)}</p></div>
-        <h3>** R/S /Salaire</h3>
-        {table(['Salaire Brut', 'Salaire imposable', 'IRPP'], [[formatAmount(salary.salaire_brut), formatAmount(salary.salaire_imposable), formatAmount(salary.irpp)]], [formatAmount(salary.salaire_brut), '', formatAmount(salary.irpp)])}
-        <h3>** TFP</h3>
-        {table(['Assiette', 'Taux', 'Montant'], [[formatAmount(salary.salaire_brut), '2%', formatAmount(totals.tfp)]], [formatAmount(salary.salaire_brut), '', formatAmount(totals.tfp)])}
-        <h3>** FOPROLOS</h3>
-        {table(['Assiette', 'Taux', 'Montant'], [[formatAmount(salary.salaire_brut), '1%', formatAmount(totals.foprolos)]], [formatAmount(salary.salaire_brut), '', formatAmount(totals.foprolos)])}
-        <h3>** Chiffres d&apos;affaires</h3>
-        {table(['Chiffres d\'affaires', 'Montant'], lignes.map((line) => [line.libelle, formatAmount(line.montant)]), ['', formatAmount(totals.ca)])}
-        <h3>** TCL</h3>
-        {table(['CA', 'Taux', 'Montant'], [[formatAmount(totals.ca), '0,2%', formatAmount(totals.tcl)]], [formatAmount(totals.ca), '', formatAmount(totals.tcl)])}
-        <h3 className="dmi-recap-title">Récup d&apos;impôt à payer en <span>Mois de {monthTitle(mois)}</span></h3>
-        <table className="dmi-table dmi-recap">
-          <thead><tr><th>Désignation</th><th>Montant</th></tr></thead>
-          <tbody>{[['IRPP', salary.irpp], ['TFP', totals.tfp], ['FOPROLOS', totals.foprolos], ['TCL', totals.tcl], ['Contribution Sociale de Solidarité', salary.css]].map(([label, value]) => <tr key={label}><th>{label}</th><td className="num">{formatAmount(value)}</td></tr>)}</tbody>
-          <tfoot><tr><th>Total à payer</th><td className="num">{formatAmount(totals.total)}</td></tr></tfoot>
-        </table>
+        <header className="dmi-head">
+          <div className="dmi-who">
+            <strong>{header.declarant || '—'}</strong>
+            <span><b>Matricule fiscal :</b> {header.matricule_fiscal || '—'}</span>
+            <span><b>Adresse :</b> {header.adresse || '—'}</span>
+          </div>
+          <div className="dmi-title">
+            <h1>Déclaration mensuelle d&apos;impôt</h1>
+            <p>Mois de {monthTitle(mois)}</p>
+          </div>
+        </header>
+
+        <section className="dmi-section">
+          <h2><span>1</span>Retenue à la source sur salaires</h2>
+          <table className="dmi-table">
+            <thead><tr><th>Salaire brut</th><th>Salaire imposable</th><th>IRPP retenu</th></tr></thead>
+            <tbody><tr><td className="num">{formatAmount(salary.salaire_brut)}</td><td className="num">{formatAmount(salary.salaire_imposable)}</td><td className="num dmi-strong">{formatAmount(salary.irpp)}</td></tr></tbody>
+          </table>
+        </section>
+
+        <section className="dmi-section">
+          <h2><span>2</span>Taxes sur salaires</h2>
+          <table className="dmi-table">
+            <thead><tr><th className="dmi-label">Taxe</th><th>Assiette (salaire brut)</th><th className="dmi-rate">Taux</th><th>Montant</th></tr></thead>
+            <tbody>
+              <tr><td>TFP</td><td className="num">{formatAmount(salary.salaire_brut)}</td><td className="dmi-rate">2 %</td><td className="num">{formatAmount(totals.tfp)}</td></tr>
+              <tr><td>FOPROLOS</td><td className="num">{formatAmount(salary.salaire_brut)}</td><td className="dmi-rate">1 %</td><td className="num">{formatAmount(totals.foprolos)}</td></tr>
+            </tbody>
+            <tfoot><tr><td colSpan={3}>Total taxes sur salaires</td><td className="num">{formatAmount(totals.tfp + totals.foprolos)}</td></tr></tfoot>
+          </table>
+        </section>
+
+        <section className="dmi-section">
+          <h2><span>3</span>Chiffre d&apos;affaires (feuilles de caisse)</h2>
+          <table className="dmi-table">
+            <thead><tr><th className="dmi-label">Compagnie</th><th className="dmi-label">Feuille de caisse du</th><th>Montant</th></tr></thead>
+            {groups.map(({ compagnie, items }) => <tbody key={compagnie || '-'} className="dmi-company">
+              {items.map(({ line, index }, at) => <tr key={index}>
+                {at === 0 && <td rowSpan={items.length + (items.length > 1 ? 1 : 0)} className="dmi-company-name">{compagnie || 'Autres'}</td>}
+                <td>{compagnie ? feuilleDate(line.libelle) : line.libelle}</td><td className="num">{formatAmount(line.montant)}</td>
+              </tr>)}
+              {items.length > 1 && <tr className="dmi-subtotal"><td>Sous-total</td><td className="num">{formatAmount(groupTotal(items, (line) => line.montant))}</td></tr>}
+            </tbody>)}
+            {!lignes.length && <tbody><tr><td colSpan={3} className="dmi-empty">Aucune feuille de caisse ce mois.</td></tr></tbody>}
+            <tfoot><tr><td colSpan={2}>Total chiffre d&apos;affaires</td><td className="num">{formatAmount(totals.ca)}</td></tr></tfoot>
+          </table>
+          <table className="dmi-table dmi-tcl">
+            <thead><tr><th className="dmi-label">Taxe</th><th>Assiette (chiffre d&apos;affaires)</th><th className="dmi-rate">Taux</th><th>Montant</th></tr></thead>
+            <tbody><tr><td>TCL</td><td className="num">{formatAmount(totals.ca)}</td><td className="dmi-rate">0,2 %</td><td className="num dmi-strong">{formatAmount(totals.tcl)}</td></tr></tbody>
+          </table>
+        </section>
+
+        <section className="dmi-section dmi-recap">
+          <h2><span>4</span>Récapitulatif de l&apos;impôt à payer — {monthTitle(mois)}</h2>
+          <table className="dmi-table">
+            <thead><tr><th className="dmi-label">Désignation</th><th className="dmi-label">Libellé</th><th>Montant</th></tr></thead>
+            <tbody>{recap.map(([code, label, value]) => <tr key={code}><td><b>{code}</b></td><td>{label}</td><td className="num">{formatAmount(value)}</td></tr>)}</tbody>
+            <tfoot><tr className="dmi-total"><td colSpan={2}>TOTAL À PAYER</td><td className="num">{formatAmount(totals.total)} DT</td></tr></tfoot>
+          </table>
+        </section>
+
+        <footer className="dmi-foot">
+          <span>Édité le {todayText()}</span>
+          <div className="dmi-sign"><span>Signature</span></div>
+        </footer>
       </article>
     </div>
   </div>;
@@ -184,14 +246,16 @@ export default function DeclarationImpotModal({ moduleId, onClose }) {
           <fieldset className="dmi-group dmi-lines"><legend>Chiffres d&apos;affaires (feuilles de caisse du mois)</legend>
             <table className="dmi-edit">
               <thead><tr><th>Libellé</th><th>Montant</th><th aria-label="Retirer" /></tr></thead>
-              <tbody>
-                {form.lignes.map((line, index) => <tr key={index}>
+              {groupByCompany(form.lignes).map(({ compagnie, items }) => <tbody key={compagnie || '-'} className="dmi-company">
+                <tr className="dmi-company-head"><th colSpan={3}>{compagnie || 'Autres lignes'} <small>{items.length} feuille{items.length > 1 ? 's' : ''}</small></th></tr>
+                {items.map(({ line, index }) => <tr key={index}>
                   <td><input value={line.libelle} maxLength={150} aria-label={`Libellé ligne ${index + 1}`} onChange={(event) => setLine(index, 'libelle', event.target.value)} /></td>
                   <td><input className="num" value={line.montant} inputMode="decimal" aria-label={`Montant ligne ${index + 1}`} onChange={(event) => setLine(index, 'montant', event.target.value)} /></td>
                   <td><button type="button" className="dmi-remove" aria-label={`Retirer la ligne ${index + 1}`} onClick={() => setForm({ ...form, lignes: form.lignes.filter((_, at) => at !== index) })}>×</button></td>
                 </tr>)}
-                {!form.lignes.length && <tr><td colSpan={3} className="jrn-sheet-state">Aucune feuille de caisse ce mois.</td></tr>}
-              </tbody>
+                <tr className="dmi-subtotal"><td>Total {compagnie || 'autres lignes'}</td><td className="num">{formatAmount(groupTotal(items, (line) => parseAmount(line.montant)))}</td><td /></tr>
+              </tbody>)}
+              {!form.lignes.length && <tbody><tr><td colSpan={3} className="jrn-sheet-state">Aucune feuille de caisse ce mois.</td></tr></tbody>}
               <tfoot><tr><td>Total</td><td className="num">{totals ? formatAmount(totals.ca) : '—'}</td><td /></tr></tfoot>
             </table>
             <div className="dmi-line-tools">
