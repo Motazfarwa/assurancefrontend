@@ -48,7 +48,7 @@ const blankValues = {
     date_creation: "",
     renouvelable: true,
     terme: true, // « Terme » oui / non (dbo."TPoliceTerme"): oui by default on a new police
-    duree: "12",
+    duree: "1A",
     effet: "",
     heure_effet: "00:00",
     echeance: "",
@@ -123,7 +123,34 @@ const GARANTIES = [
     ["g_vol", "Vol"], ["g_incendie", "Incendie"], ["g_bdg", "BDG"],
     ["g_personnes", "Personnes transportées"], ["g_remarquage", "Remorquage"]
 ];
-const TERMS = [{ value: "1", label: "1 mois" }, { value: "3", label: "3 mois" }, { value: "6", label: "6 mois" }, { value: "12", label: "1 année" }];
+// The durée is a number and a unit, as in the legacy software (TPolice.duree + Unite: A années, M mois, J jours): kept in
+// the form as one code ("1A" = 1 année, "6M" = 6 mois, "8J" = 8 jours). A police of the app saved without unit: its durée
+// is in months (12 = 1 année).
+// État of a police (TPolice.etat), as the legacy list: AN affaire nouvelle, RV remise en vigueur, RE résiliée, SS suspendue.
+const ETATS = ["AN", "RV", "RE", "SS"];
+const TERMS = [{ value: "1M", label: "1 mois" }, { value: "3M", label: "3 mois" }, { value: "6M", label: "6 mois" }, { value: "1A", label: "1 année" }];
+export function dureeCode(duree, unite) {
+    const n = Number(duree);
+    if (duree == null || duree === "" || !Number.isFinite(n) || n <= 0) return "";
+    const unit = String(unite || "").trim().toUpperCase();
+    if (["A", "M", "J"].includes(unit)) return `${n}${unit}`;
+    return n % 12 === 0 ? `${n / 12}A` : `${n}M`;
+}
+export function dureeParts(code) {
+    const found = /^(\d+)([AMJ])$/.exec(String(code || ""));
+    return found ? { duree: Number(found[1]), unite: found[2] } : { duree: null, unite: null };
+}
+export function dureeLabel(code) {
+    const { duree, unite } = dureeParts(code);
+    if (!duree) return "";
+    if (unite === "A") return duree > 1 ? `${duree} années` : "1 année";
+    if (unite === "J") return duree > 1 ? `${duree} jours` : "1 jour";
+    return `${duree} mois`;
+}
+function addDays(iso, days) {
+    const [y, m, d] = iso.split("-").map(Number);
+    return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
 
 // effet + months, keeping the day when the target month is shorter (31 Aug + 6 months -> 28/29 Feb).
 function addMonths(iso, months) {
@@ -140,9 +167,14 @@ const maskEcheance = (text) => {
     const digits = text.replace(/\D/g, "").slice(0, 4);
     return digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits;
 };
-const termDates = (effet, duree, noExpiration = false) => {
+const termDates = (effet, code, noExpiration = false) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(effet || "")) return {};
-    const months = Number(duree) || 12;
+    const { duree, unite } = dureeParts(code);
+    if (unite === "J") {
+        const end = addDays(effet, duree);
+        return { expiration: noExpiration ? "" : end, echeance: dateToEcheance(end) };
+    }
+    const months = duree ? (unite === "A" ? duree * 12 : duree) : 12;
     return { expiration: noExpiration ? "" : addMonths(effet, months), echeance: dateToEcheance(addMonths(effet, Math.min(months, 12))) };
 };
 
@@ -206,7 +238,7 @@ function fromDetail({ police: p = {}, quittance: q = {} }) {
         date_creation: asDate(p.date_creation),
         renouvelable: asFlag(p.renouv_an),
         terme: p.terme == null ? null : Boolean(p.terme), // not recorded yet: neither oui nor non
-        duree: asText(p.duree),
+        duree: dureeCode(p.duree, p.unite),
         effet: asDate(p.effet),
         heure_effet: asTime(p.heure_effet),
         echeance: asDate(p.echeance),
@@ -463,7 +495,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
         num_imat: form.num_imat || null,
         renouvelable: Boolean(form.renouvelable),
         terme: form.terme == null ? null : Boolean(form.terme),
-        duree: numberOrNull(form.duree),
+        ...dureeParts(form.duree),
         echeance: form.echeance || null,
         effet: toTimestamp(form.effet),
         expiration: toTimestamp(form.expiration),
@@ -669,7 +701,8 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             let converted = value === "" ? null : value;
             if (DATE_FIELDS.includes(key)) converted = toTimestamp(value);
             if (MONEY_FIELDS.includes(key) && value !== "") converted = Number(value);
-            if (["code_compagnie", "duree"].includes(key) && value !== "") converted = Number(value);
+            if (key === "code_compagnie" && value !== "") converted = Number(value);
+            if (key === "duree") { const parts = dureeParts(value); police.unite = parts.unite; converted = parts.duree; }
             if (key === "franchise") converted = (values.tous_risque || values.dommages_cumules) && value !== "" ? Math.round(Number(value)) || 0 : null;
 
             if (POLICE_FIELDS.includes(key)) police[key] = converted;
@@ -1146,7 +1179,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                             })}
                         >
                             {!TERMS.some(t => t.value === String(values.duree)) && values.duree !== "" && (
-                                <option value={values.duree}>{values.duree} mois</option>
+                                <option value={values.duree}>{dureeLabel(values.duree)}</option>
                             )}
                             {TERMS.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
                         </select>
@@ -1257,7 +1290,11 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                     {/* TPolice.etat holds a 2-letter code (AN, RE, SS, RV) */}
                     <label className="pf-field" key="etat">
                         <span>État{isCreate ? " *" : ""}</span>
-                        <input type="text" maxLength={2} value={values.etat} onChange={e => update("etat", e.target.value.toUpperCase())} />
+                        <select value={String(values.etat || "").trim().toUpperCase()} onChange={e => update("etat", e.target.value)}>
+                            <option value="">—</option>
+                            {ETATS.map(code => <option key={code} value={code}>{code}</option>)}
+                            {values.etat && !ETATS.includes(String(values.etat).trim().toUpperCase()) && <option value={String(values.etat).trim().toUpperCase()}>{String(values.etat).trim().toUpperCase()}</option>}
+                        </select>
                         {err("etat")}
                     </label>
                     {field("Date mouvement", "date_mvt", "date")}

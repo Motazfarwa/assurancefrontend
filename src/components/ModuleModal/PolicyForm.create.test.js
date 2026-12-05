@@ -35,7 +35,7 @@ test('« Créer la police » stores the police, then its quittances with their c
   // the durée does not move the échéance; Terme oui by default; no IND conducteur
   const echeance = screen.getByPlaceholderText('jj/mm');
   const before = echeance.value;
-  fireEvent.change(screen.getByRole('combobox', { name: 'Durée' }), { target: { value: '6' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Durée' }), { target: { value: '6M' } });
   expect(screen.getByPlaceholderText('jj/mm').value).toBe(before);
   const terme = screen.getByRole('group', { name: 'Terme' });
   expect(within(terme).getByRole('checkbox', { name: 'Oui' })).toBeChecked();
@@ -47,6 +47,7 @@ test('« Créer la police » stores the police, then its quittances with their c
   expect(posts[0].body.police.expiration).toBeNull();
   expect(posts[0].body.police.terme).toBe(true);
   expect(posts[0].body.police.duree).toBe(6);
+  expect(posts[0].body.police.unite).toBe('M');
   // the quittance window of that police, the commission computed from the prime nette (9 % for this branch)
   const prime = await screen.findByLabelText('Prime nette');
   fireEvent.change(prime, { target: { value: '1000' } });

@@ -30,7 +30,7 @@ test('nouvelle police: a new number to type (no existing police loaded), the cli
   expect(screen.queryByRole('button', { name: /Suivant : quittance/ })).not.toBeInTheDocument();
   // renouvelable for one year by default: no expiration
   expect(screen.getByRole('checkbox', { name: 'Renouvelable' })).toBeChecked();
-  expect(screen.getByRole('combobox', { name: 'Durée' }).value).toBe('12');
+  expect(screen.getByRole('combobox', { name: 'Durée' }).value).toBe('1A');
   // the client's polices: a list, the branch read from the number
   fireEvent.click(screen.getByRole('button', { name: '← Polices du client' }));
   const select = await screen.findByRole('combobox', { name: 'N° Police' });
