@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { API_BASE_URL } from '../../services/apiBase';
-import { createQuittance } from '../../services/clientRecordsApi';
+import { createQuittance, searchRecords } from '../../services/clientRecordsApi';
 import { ClientPickDialog } from '../ModuleLinks/ModuleLinks';
 import { showToast } from '../../services/toast';
 
@@ -108,7 +108,19 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
         stored.push(result.num_quittance);
         pending = pending.slice(1);
       }
-      showToast(`Quittance ${stored.join(', ')} créée avec succès.`);
+      // read back from the server: the quittances just stored must be among those of the police (what « Quittances de
+      // la police » lists). When one is not, the window stays open and says it, with what the server answered.
+      let found = null;
+      try {
+        found = (await searchRecords(accessToken, 'receipts', { num_int: values.num_int })).map((item) => String(item.num_quittance || '').trim());
+      } catch { found = null; } // the list could not be read: nothing is concluded
+      const missing = found ? stored.filter((number) => !found.includes(String(number).trim())) : [];
+      if (missing.length) {
+        setRows([]);
+        setState({ busy: false, error: `Le serveur a accepté la quittance ${missing.join(', ')} mais elle n’apparaît pas sur la police ${values.num_int} (${found.length} quittance(s) trouvée(s)). Notez ce message et transmettez-le.` });
+        return;
+      }
+      showToast(`Quittance ${stored.join(', ')} créée avec succès sur la police ${values.num_int}.`);
       onSaved(stored.join(', '), client, stored);
     } catch (error) {
       setRows(pending);
@@ -144,7 +156,7 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
       {state.error && <p className="module-links-error" role="alert">{state.error}</p>}
       <footer className="module-links-footer">
         <button type="button" className="module-links-action" onClick={() => (initialClient ? onClose() : setClient(null))} disabled={state.busy}>← Retour</button>
-        <button type="submit" className="module-links-action is-primary" disabled={state.busy || !polices?.length}>{state.busy ? 'Enregistrement…' : rows.length > 1 ? `Enregistrer les ${rows.length} quittances` : 'Enregistrer la quittance'}</button>
+        <button type="submit" className="module-links-action is-primary" disabled={state.busy || !polices?.length || !rows.length}>{state.busy ? 'Enregistrement…' : rows.length > 1 ? `Enregistrer les ${rows.length} quittances` : 'Enregistrer la quittance'}</button>
       </footer>
     </form>
   </div>;

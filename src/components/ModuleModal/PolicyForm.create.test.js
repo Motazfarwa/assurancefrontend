@@ -16,6 +16,8 @@ beforeEach(() => {
       if (u.endsWith('/api/polices')) { created = true; return ok({ num_int: '2026011444444', num_police: '2026011444444', num_quittance: null }, 201); }
       return ok({ num_quittance: `Q${posts.length}` }, 201);
     }
+    // the quittances of the police, read back after a quittance is stored
+    if (u.includes('/api/records/receipts')) return ok({ items: posts.map((post, index) => ({ num_quittance: `Q${index + 1}` })) });
     if (u.includes('/api/polices/compagnies')) return ok([{ code_compagnie: 9, nom_compagnie: 'GAT', nbr_chiffre_code: 3 }]);
     if (u.includes('/api/polices/client/')) return ok(created ? [{ num_int: '2026011444444', num_police: '2026011444444', code_compagnie: 9, nom_compagnie: 'GAT', etat: 'AN', expiration: null }] : []);
     if (u.includes('/api/polices/numero-branche')) return ok({ candidates: [{ code_compagnie: 9, nom_compagnie: 'GAT', code_branche: '011', nom_branche: 'AUTO PARTICULIER', taux_comm: 0.09, forme: 'annee' }] });
