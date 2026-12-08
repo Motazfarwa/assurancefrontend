@@ -42,7 +42,18 @@ test('« Créer la police » stores the police, then its quittances with their c
   expect(screen.queryByText('IND conducteur')).not.toBeInTheDocument();
   // the observation of the police, typed at its creation
   // eslint-disable-next-line testing-library/no-node-access
-  fireEvent.change(screen.getByRole('heading', { name: 'Observation' }).parentElement.querySelector('textarea'), { target: { value: 'GARAGE FERME' } });
+  fireEvent.change(screen.getByRole('heading', { name: 'Observation *' }).parentElement.querySelector('textarea'), { target: { value: 'GARAGE FERME' } });
+  // Tous risques ticks Revalorisation, its date today
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Tous risques' }));
+  expect(screen.getByRole('checkbox', { name: 'Revalorisation' })).toBeChecked();
+  const now = new Date();
+  expect(screen.getByLabelText('Date de revalorisation').value).toBe(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
+  // immatriculation, risque and observation are required
+  fireEvent.click(screen.getByRole('button', { name: 'Créer la police' }));
+  expect(await screen.findByText(/Corrigez les 2 champs signalés/)).toBeInTheDocument();
+  expect(posts).toHaveLength(0);
+  fireEvent.change(screen.getByLabelText(/^Immatriculation */), { target: { value: '123TU4567' } });
+  fireEvent.change(screen.getByLabelText(/^Risque */), { target: { value: 'VOITURE' } });
   fireEvent.click(screen.getByRole('button', { name: 'Créer la police' }));
   await waitFor(() => expect(posts).toHaveLength(1));
   expect(posts[0].body.quittance).toBeNull();

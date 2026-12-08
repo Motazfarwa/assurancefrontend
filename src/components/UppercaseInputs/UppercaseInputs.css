@@ -10,3 +10,6 @@ body:not([data-keep-case]) input::placeholder,
 body:not([data-keep-case]) textarea::placeholder {
   text-transform: none;
 }
+
+/* a window marked data-keep-case (messages, emails): its fields are shown as typed */
+body [data-keep-case] input, body [data-keep-case] textarea { text-transform: none !important; }

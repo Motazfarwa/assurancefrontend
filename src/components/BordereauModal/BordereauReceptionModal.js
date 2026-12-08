@@ -125,6 +125,7 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
   const requestedClients = useRef(new Set());
   const [lines, setLines] = useState([]);
   const [savedId, setSavedId] = useState(null);
+  const [fused, setFused] = useState(false); // the bordereau shown is fusionné: it is not deleted from here
   const [fromQuittances, setFromQuittances] = useState(false); // the lines are the quittances of TQuittance
   const [fichier, setFichier] = useState('');
   // The files imported ({ name, info }), each read with its own columns; sourceAt: the one shown (-1: all of them).
@@ -267,6 +268,7 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
         setAnnounced(null);
         setFromQuittances(Boolean(quittances));
         setSavedId(result ? result.bordereau.id_bordereau : null);
+        setFused(result?.bordereau.fusionne === 'O');
         setFichier(result?.bordereau.fichier || '');
         setSources([]);
         setSourceAt(-1);
@@ -432,6 +434,7 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
       setSources([]); // saved: one bordereau, its lines as stored
       setSourceAt(-1);
       setSavedId(result.id_bordereau);
+      setFused(stored.bordereau?.fusionne === 'O');
       setFromQuittances(false);
       setDirty(false);
       // a bordereau already fused stays fused: the quittances of its new lines are added at once (état des impayés)
@@ -450,7 +453,7 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
     setBusy(true);
     try {
       await deleteBordereau(accessToken, savedId);
-      setLines([]); setSavedId(null); setSources([]); setSourceAt(-1); setDirty(false); setSelected(-1); setFichier(''); setAnnounced(null);
+      setLines([]); setSavedId(null); setFused(false); setSources([]); setSourceAt(-1); setDirty(false); setSelected(-1); setFichier(''); setAnnounced(null);
       setNotice('Bordereau supprimé.');
     } catch (deleteError) {
       setError(deleteError.message);
@@ -518,7 +521,7 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
           <input ref={fileInput} type="file" accept=".xls,.xlsx,.csv,.txt" multiple hidden aria-label="Fichiers du siège" onChange={chooseFile} />
           <button type="button" className="bd-import" onClick={() => fileInput.current?.click()} disabled={busy} title="Un ou plusieurs fichiers du siège">{kind.importLabel}</button>
           {!kind.quittances && <button type="button" className="bd-import" onClick={() => setConfronting(true)} disabled={busy} title="Confronter le bordereau de la compagnie et de la période avec les quittances de l’agence">Confrontation</button>}
-          {savedId && <button type="button" className="bd-danger" onClick={removeBordereau} disabled={busy}>Supprimer le bordereau</button>}
+          {savedId && !fused && <button type="button" className="bd-danger" onClick={removeBordereau} disabled={busy}>Supprimer le bordereau</button>}
           <button type="button" className="bd-save" onClick={save} disabled={busy || !lines.length || (fromQuittances && !dirty)}>{busy ? 'Patientez…' : dirty ? 'Enregistrer le bordereau' : fromQuittances ? 'Quittances' : 'Enregistré'}</button>
         </div>
 

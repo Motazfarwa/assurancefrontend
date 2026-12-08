@@ -264,6 +264,9 @@ const plateKey = (value) => String(value || "").replace(/\s/g, "").toUpperCase()
 // anything; the last step stores everything through saveRef. beforeSave runs first (it creates the client). saveRef.current()
 // resolves to the stored result, with `fleet` when a fleet window opened, or to null with the error shown on the receipt.
 
+// today as yyyy-mm-dd, in the local time
+const todayIso = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
+
 export default function PolicyForm({ clientCode = "", prefill = null, onStepChange, onClose, initialClient = "", embedded = false, beforeSave, onReceiptReady, saveRef, fleetRetryRef, finalLabel = "Soumettre", clientName = "" }) {
     const { accessToken, user } = useAuth();
     // Opened from a client file: a new policy (then its receipt) is entered for that client.
@@ -1147,7 +1150,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                         />
                         {err("date_creation")}
                     </label>
-                    {field("Immatriculation", "num_imat")}
+                    {field(isCreate && !values.flotte ? "Immatriculation *" : "Immatriculation", "num_imat")}
                 </div>
             </section>
             )}
@@ -1291,7 +1294,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                     </label>
                     {field("Date mouvement", "date_mvt", "date")}
                     <label className="pf-field pf-risque">
-                        <span>Risque</span>
+                        <span>Risque{isCreate ? " *" : ""}</span>
                         <textarea rows={3} maxLength={isCreate ? undefined : 50} value={values.risque} onChange={e => update("risque", e.target.value)} />
                         {err("risque")}
                     </label>
@@ -1300,13 +1303,14 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             {/* the observation of the police (TPolice.obser); the quittance step of a new police has its own below */}
             {!(isCreate && step === 2) && (
             <section className="pf-section pf-observation-section pf-observation-side">
-                <h3>Observation</h3>
+                <h3>Observation{isCreate ? " *" : ""}</h3>
                 <textarea
                     className="pf-observation"
                     value={values.observation}
                     onChange={e => update("observation", e.target.value)}
                     maxLength={500}
                 />
+                {err("observation")}
             </section>
             )}
             </fieldset>
@@ -1317,11 +1321,11 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             <div className="pf-tousrisque">
                 {/* Tous risques and Dommages cumulés are two kinds of cover: one or the other. Ticking one ticks Revalorisation. */}
                 <label className="pf-check">
-                    <input type="checkbox" checked={values.tous_risque} onChange={e => { const on = e.target.checked; setValues(prev => ({ ...prev, tous_risque: on, dommages_cumules: on ? false : prev.dommages_cumules, revalorisation: on && !fixed ? true : prev.revalorisation })); }} />
+                    <input type="checkbox" checked={values.tous_risque} onChange={e => { const on = e.target.checked; setValues(prev => ({ ...prev, tous_risque: on, dommages_cumules: on ? false : prev.dommages_cumules, revalorisation: on && !fixed ? true : prev.revalorisation, ...(on && !fixed && !prev.date_revalorisation ? { date_revalorisation: todayIso() } : {}) })); }} />
                     Tous risques
                 </label>
                 <label className="pf-check">
-                    <input type="checkbox" checked={values.dommages_cumules} disabled={fixed} onChange={e => { const on = e.target.checked; setValues(prev => ({ ...prev, dommages_cumules: on, tous_risque: on ? false : prev.tous_risque, revalorisation: on ? true : prev.revalorisation })); }} />
+                    <input type="checkbox" checked={values.dommages_cumules} disabled={fixed} onChange={e => { const on = e.target.checked; setValues(prev => ({ ...prev, dommages_cumules: on, tous_risque: on ? false : prev.tous_risque, revalorisation: on ? true : prev.revalorisation, ...(on && !prev.date_revalorisation ? { date_revalorisation: todayIso() } : {}) })); }} />
                     Dommages cumulés
                 </label>
                 {(values.tous_risque || values.dommages_cumules) && (

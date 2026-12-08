@@ -1,6 +1,6 @@
 import { policeErrors, quittanceErrors } from './policyValidation';
 
-const police = { code_compagnie: '9', code_branche: '011', num_police: '2026011589', date_creation: '2026-11-08', effet: '2026-11-09', heure_effet: '00:00', echeance: '09/11', expiration: '2027-11-09', etat: 'AN' };
+const police = { code_compagnie: '9', code_branche: '011', num_police: '2026011589', date_creation: '2026-11-08', effet: '2026-11-09', heure_effet: '00:00', echeance: '09/11', expiration: '2027-11-09', etat: 'AN', num_imat: '123TU4567', risque: 'VOITURE', observation: 'RAS' };
 
 test('a N° police is the year, the code branche of the company length, then any digits', () => {
   expect(policeErrors(police, [], 3)).toEqual({});
@@ -22,4 +22,11 @@ test('the période is asked only once its box is ticked', () => {
   expect(quittanceErrors({ ...quittance, with_periode: true }).periode).toBe('Ce champ est obligatoire.');
   expect(quittanceErrors({ ...quittance, with_periode: true, periode: '13/2026' }).periode).toMatch(/invalide/);
   expect(quittanceErrors(quittance).periode).toBe('Ce champ est obligatoire.'); // police fictive: always asked
+});
+
+test('immatriculation, risque and observation are required; a police flotte has no immatriculation of its own', () => {
+  expect(policeErrors({ ...police, num_imat: '', risque: ' ', observation: '' })).toMatchObject({ num_imat: 'Ce champ est obligatoire.', risque: 'Ce champ est obligatoire.', observation: 'Ce champ est obligatoire.' });
+  expect(policeErrors({ ...police, num_imat: '', flotte: true }).num_imat).toBeUndefined();
+  expect(policeErrors({ ...police, expiration: '' }).expiration).toBe('Ce champ est obligatoire.');
+  expect(policeErrors({ ...police, expiration: '', renouvelable: true }).expiration).toBeUndefined();
 });

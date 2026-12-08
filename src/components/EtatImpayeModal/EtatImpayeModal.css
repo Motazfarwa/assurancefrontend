@@ -188,3 +188,5 @@
 .eti-name-matches li { padding: 7px 12px; color: #173247; font-size: 12.5px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .eti-name-matches li b { margin-right: 6px; }
 .eti-name-matches li:hover, .eti-name-matches li.is-active { background: #e9f5f2; }
+.eti-bulk-checks { display: flex; gap: 18px; font-size: 12px; font-weight: 600; color: #344f5e; }
+.eti-bulk-checks label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }

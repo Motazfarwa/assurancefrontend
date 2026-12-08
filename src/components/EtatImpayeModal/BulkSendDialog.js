@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
-import { getMemoireContacts, sendMemoire } from '../../services/unpaidApi';
+import { getMemoireContacts, getMemoireSendings, sendMemoire } from '../../services/unpaidApi';
 import { getMessageType } from '../../services/fraisApi';
 import { DEFAULT_MEMOIRE_MESSAGE, DEFAULT_MEMOIRE_SUBJECT, fillMemoire } from '../../data/messageTemplates';
 
@@ -8,6 +8,8 @@ const money = new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 3, maximum
 const total = (rows) => rows.reduce((sum, row) => sum + Number(row.solde || 0), 0);
 const formatDate = (value) => (value ? String(value).slice(0, 10).split('-').reverse().join('/') : '');
 const today = () => new Date().toISOString().slice(0, 10);
+// 09/12/2026 14:05
+const formatSent = (value) => { const at = value ? new Date(value) : null; return at && !Number.isNaN(at.getTime()) ? `${at.toLocaleDateString('fr-FR')} ${at.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : ''; };
 const valuesOf = (client) => ({ client: (client.nom_client || client.code_client || '').trim(), date: formatDate(today()), nombre: client.rows.length, total: money.format(total(client.rows)) });
 
 // Runs task(item) on every item, a few at a time.
@@ -18,7 +20,7 @@ async function eachLimited(items, limit, task) {
 }
 
 const STATUS = {
-  pending: 'À envoyer', sending: 'Envoi…', sent: 'Envoyé', manual: 'À envoyer dans WhatsApp', failed: 'Échec', none: 'Aucun contact',
+  pending: '', sending: 'Envoi…', sent: '', manual: 'À envoyer dans WhatsApp', failed: 'Échec', none: 'Aucun contact',
 };
 
 // « Envoyer à tous par email / WhatsApp » of the Etat des impayés détaillé: the mémoire de règlement of every client
@@ -34,6 +36,7 @@ export default function BulkSendDialog({ channel, clients, criteria, onClose }) 
   const [message, setMessage] = useState(DEFAULT_MEMOIRE_MESSAGE);
   const [phase, setPhase] = useState('ready'); // ready | confirm | sending | done
   const stopped = useRef(false);
+  const [sentAt, setSentAt] = useState({}); // { code_client: date of the last mémoire sent by this canal }
   const update = (code, change) => setLines((current) => ({ ...current, [code]: { ...current[code], ...change } }));
 
   useEffect(() => {
@@ -41,6 +44,7 @@ export default function BulkSendDialog({ channel, clients, criteria, onClose }) 
     getMessageType(accessToken, 'memoire')
       .then((body) => { if (!active) return; if (body?.message) setMessage(body.message); if (body?.sujet) setSubject(body.sujet); })
       .catch(() => {});
+    getMemoireSendings(accessToken, channel).then((body) => { if (active) setSentAt((current) => ({ ...(body?.envois || {}), ...current })); }).catch(() => {});
     // the email / phone numbers of each client's file
     eachLimited(clients, 6, async (client) => {
       let options = [];
@@ -57,6 +61,11 @@ export default function BulkSendDialog({ channel, clients, criteria, onClose }) 
   const list = clients.map((client) => ({ client, ...lines[client.code_client] }));
   const loading = list.some((line) => line.status === 'loading');
   const chosen = list.filter((line) => line.selected && line.to.trim());
+  // « Tout cocher » / « Tout décocher »: the clients with a contact on their file
+  const selectable = list.filter((line) => line.options?.length);
+  const allSelected = selectable.length > 0 && selectable.every((line) => line.selected);
+  const noneSelected = !selectable.some((line) => line.selected);
+  const selectAll = (selected) => setLines((current) => Object.fromEntries(Object.entries(current).map(([code, line]) => [code, line.options?.length ? { ...line, selected } : line])));
   const counts = list.reduce((sum, line) => ({ ...sum, [line.status]: (sum[line.status] || 0) + 1 }), {});
 
   async function sendAll() {
@@ -69,6 +78,7 @@ export default function BulkSendDialog({ channel, clients, criteria, onClose }) 
       const values = valuesOf(line.client);
       try {
         const result = await sendMemoire(accessToken, code, { canal: channel, destinataire: line.to.trim(), sujet: fillMemoire(subject, values), message: fillMemoire(message, values), ...criteria });
+        if (result.envoye) setSentAt((current) => ({ ...current, [code]: result.date_envoi || new Date().toISOString() }));
         update(code, result.envoye
           ? { status: 'sent', detail: result.destinataire }
           : { status: 'manual', detail: result.avertissement || 'Robot WhatsApp non connecté : ouvrez la discussion et joignez le PDF.', lien: result.lien });
@@ -99,9 +109,13 @@ export default function BulkSendDialog({ channel, clients, criteria, onClose }) 
         </>}
       </div>
 
+      <div className="eti-bulk-checks">
+        <label><input type="checkbox" checked={allSelected} disabled={loading || phase !== 'ready' || !selectable.length} onChange={() => selectAll(true)} /> Tout cocher</label>
+        <label><input type="checkbox" checked={!loading && selectable.length > 0 && noneSelected} disabled={loading || phase !== 'ready' || !selectable.length} onChange={() => selectAll(false)} /> Tout décocher</label>
+      </div>
       <div className="eti-bulk-scroll">
         <table className="eti-bulk-table">
-          <thead><tr><th aria-label="Envoyer" /><th>Client</th><th className="eti-num">Impayé</th><th>{email ? 'Email' : 'Numéro WhatsApp'}</th><th>État</th></tr></thead>
+          <thead><tr><th aria-label="Envoyer" /><th>Client</th><th className="eti-num">Impayé</th><th>{email ? 'Email' : 'Numéro WhatsApp'}</th><th>Date envoi</th></tr></thead>
           <tbody>{list.map(({ client, to, options, selected, status, detail, lien }) => <tr key={client.code_client} className={`is-${status}`}>
             <td><input type="checkbox" checked={selected} disabled={!options.length || phase !== 'ready'} onChange={(event) => update(client.code_client, { selected: event.target.checked })} aria-label={`Envoyer à ${client.code_client}`} /></td>
             <td><b>{client.code_client}</b> {client.nom_client}</td>
@@ -109,7 +123,7 @@ export default function BulkSendDialog({ channel, clients, criteria, onClose }) 
             <td>{options.length > 1 && phase === 'ready'
               ? <select value={to} onChange={(event) => update(client.code_client, { to: event.target.value })} aria-label={`Contact de ${client.code_client}`}>{options.map((value) => <option key={value} value={value}>{value}</option>)}</select>
               : to || '—'}</td>
-            <td>{status === 'loading' ? '…' : STATUS[status]}{detail && status !== 'sent' ? <small> · {detail}</small> : null}
+            <td>{formatSent(sentAt[client.code_client]) || '—'}{status === 'loading' ? ' …' : STATUS[status] ? <> · <small>{STATUS[status]}</small></> : null}{detail && status !== 'sent' ? <small> · {detail}</small> : null}
               {lien && <> · <a href={lien} target="_blank" rel="noreferrer">Ouvrir la discussion</a></>}</td>
           </tr>)}</tbody>
         </table>
