@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { API_BASE_URL } from '../../services/apiBase';
 import { createQuittance, searchRecords } from '../../services/clientRecordsApi';
@@ -128,7 +129,8 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
     }
   }
 
-  return <div className="module-links-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !state.busy) onClose(); }}>
+  // In document.body: opened from Gestion des polices it would otherwise be a form inside the police's form
+  return createPortal(<div className="module-links-backdrop" role="presentation" onSubmit={(event) => event.stopPropagation()} onMouseDown={(event) => { if (event.target === event.currentTarget && !state.busy) onClose(); }}>
     <form className="module-links-dialog" role="dialog" aria-modal="true" aria-labelledby="new-quittance-title" onSubmit={submit} noValidate>
       <header><div><span>MODULE {moduleId} · NOUVELLE QUITTANCE</span><h3 id="new-quittance-title">Client {client.code} {client.nom}</h3></div><button type="button" onClick={onClose} aria-label="Fermer">×</button></header>
       {polices === null ? <p className="module-links-hint">Chargement des polices du client…</p>
@@ -159,5 +161,5 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
         <button type="submit" className="module-links-action is-primary" disabled={state.busy || !polices?.length || !rows.length}>{state.busy ? 'Enregistrement…' : rows.length > 1 ? `Enregistrer les ${rows.length} quittances` : 'Enregistrer la quittance'}</button>
       </footer>
     </form>
-  </div>;
+  </div>, document.body);
 }
