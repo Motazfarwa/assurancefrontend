@@ -3,18 +3,11 @@ import { useAuth } from '../../auth/AuthContext';
 import { API_BASE_URL } from '../../services/apiBase';
 import { createQuittance } from '../../services/clientRecordsApi';
 import { ClientPickDialog } from '../ModuleLinks/ModuleLinks';
+import { showToast } from '../../services/toast';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const num = (value) => (value === '' || value == null ? null : Number(value));
 const at = (day) => (day ? `${day}T00:00:00` : null);
-// the same day one month later (31/01 -> 28/02): the échéance proposed for the next quittance
-const nextMonth = (day) => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day || '')) return today();
-  const [y, m, d] = day.split('-').map(Number);
-  const last = new Date(y, m + 1, 0).getDate();
-  const next = new Date(y, m, Math.min(d, last));
-  return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}`;
-};
 const blankRow = (echeance) => ({ num_quittance: '', echeance, tc: 'C', prime_net: '', prime_total: '', commission: '' });
 // A police en vigueur: état AN (affaire nouvelle) or RV (remise en vigueur), and not expired (as in Gestion des polices).
 export const inForce = (police) => ['AN', 'RV'].includes(String(police.etat || '').trim().toUpperCase())
@@ -31,8 +24,8 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
   const [allPolices, setAllPolices] = useState(false); // also the polices not in force
   // the police and the date d'émission are common; several quittances of that police can be entered at once (rows)
   const [values, setValues] = useState({ num_int: '', date_emission: today() });
-  // a police « à terme » (Terme oui): its quittances TC T by default, otherwise C (comptant)
-  const [rows, setRows] = useState(() => [{ ...blankRow(initialPolice?.effet || today()), tc: initialPolice?.terme ? 'T' : 'C' }]);
+  // TC: C (comptant) by default, whatever the police
+  const [rows, setRows] = useState(() => [blankRow(initialPolice?.effet || today())]);
   const [state, setState] = useState({ busy: false, error: '' });
   const set = (key, value) => setValues((current) => ({ ...current, [key]: value }));
   // the commission rate of the police's branch (TBranche taux_comm, 0.09 = 9 %): commission = prime nette × taux, as the
@@ -41,8 +34,6 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
   const commissionOf = (primeNette) => (primeNette === '' || taux == null ? '' : String(Math.round(Number(primeNette) * taux * 1000) / 1000));
   const setRow = (index, key, value) => setRows((current) => current.map((row, i) => (i !== index ? row
     : { ...row, [key]: value, ...(key === 'prime_net' && taux != null ? { commission: commissionOf(value) } : {}) })));
-  // another quittance: as the last one (TC, primes), its échéance one month later, its number automatic
-  const addRow = () => setRows((current) => { const last = current[current.length - 1]; return [...current, { ...last, num_quittance: '', echeance: nextMonth(last.echeance) }]; });
   const removeRow = (index) => setRows((current) => current.filter((_, i) => i !== index));
 
   useEffect(() => {
@@ -117,6 +108,7 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
         stored.push(result.num_quittance);
         pending = pending.slice(1);
       }
+      showToast(`Quittance ${stored.join(', ')} créée avec succès.`);
       onSaved(stored.join(', '), client, stored);
     } catch (error) {
       setRows(pending);
@@ -148,11 +140,10 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
                 <label className="module-links-field"><span>{taux == null ? 'Commission' : `Commission (${Math.round(taux * 10000) / 100} % de la prime nette)`}</span><input type="number" step="0.001" value={row.commission} onChange={(event) => setRow(index, 'commission', event.target.value)} /></label>
               </div>
             </fieldset>)}
-            <button type="button" className="module-links-action module-links-add" onClick={addRow} disabled={state.busy}>＋ Ajouter une quittance</button>
           </>}
       {state.error && <p className="module-links-error" role="alert">{state.error}</p>}
       <footer className="module-links-footer">
-        <button type="button" className="module-links-action" onClick={() => setClient(null)} disabled={state.busy}>← Autre client</button>
+        <button type="button" className="module-links-action" onClick={() => (initialClient ? onClose() : setClient(null))} disabled={state.busy}>← Retour</button>
         <button type="submit" className="module-links-action is-primary" disabled={state.busy || !polices?.length}>{state.busy ? 'Enregistrement…' : rows.length > 1 ? `Enregistrer les ${rows.length} quittances` : 'Enregistrer la quittance'}</button>
       </footer>
     </form>

@@ -3,7 +3,7 @@
 // listed here prints its name and address from the database.
 //   lines: the company's name, as printed (one entry per line); adresse, contact: the lines under it;
 //   agence: the agency's name printed in AGENCE; categorie: printed in CATEGORIE;
-//   logo: an image in public/logos/compagnies/ (when the file is missing, the brand is written in text).
+//   brand: the company's name written in colour when its logo (COMPANY_LOGOS) cannot be loaded.
 export const COMPANY_PRINT = {
   GAT: {
     lines: ['GROUPE DES ASSURANCES DE', 'TUNISIE'],
@@ -11,9 +11,20 @@ export const COMPANY_PRINT = {
     contact: 'Tél: 71 843 900 Fax:71 783 607',
     agence: 'JEMMALI WALID',
     categorie: '0',
-    logo: 'gat.png',
     brand: { text: 'GAT', sub: 'ASSURANCES', color: [0.45, 0.13, 0.45], subColor: [0.85, 0.2, 0.25] },
   },
 };
 
+// The companies' logos (public/logos/compagnies/), printed on their quittances. By the company's name in the database
+// (TCompagnie.nom_compagnie); a company without a logo prints its name.
+export const COMPANY_LOGOS = {
+  GAT: 'gat.jpg',
+  LLOYD: 'lloyd.jpg',
+  MAGHREBIA: 'maghrebia.jpg',
+  CARTE: 'carte.jpg',
+  ASTREE: 'astree.jpg',
+  'BH ASSURANCES': 'bh.jpg',
+};
+
+export const companyLogo = (name) => COMPANY_LOGOS[String(name || '').trim().toUpperCase()] || null;
 export const companyPrint = (name) => COMPANY_PRINT[String(name || '').trim().toUpperCase()] || null;

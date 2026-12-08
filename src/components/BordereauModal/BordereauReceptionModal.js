@@ -147,6 +147,7 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
   const [notice, setNotice] = useState('');
   const [validating, setValidating] = useState(''); // num_quittance being validated
   const [search, setSearch] = useState(''); // code or name of the client
+  const [nature, setNature] = useState('tous'); // Réception comptant: tous, prime or ristourne (quittances of type R)
   const [confronting, setConfronting] = useState(false); // the confrontation of the company / period, over this window
   const periode = monthToPeriode(form.month);
   const loadPeriode = kind.quittances ? '' : periode; // comptant: the list never depends on the month
@@ -170,11 +171,12 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
     const term = search.trim().toLowerCase();
     const inFile = sources.length > 1 && sourceAt >= 0;
     const indexed = shownLines.map((line, index) => ({ line, index }))
-      .filter(({ line }) => !inFile || line.source === undefined || line.source === sourceAt);
+      .filter(({ line }) => !inFile || line.source === undefined || line.source === sourceAt)
+      .filter(({ line }) => nature === 'tous' || Boolean(line.ristourne) === (nature === 'ristourne'));
     if (!term) return indexed;
     return indexed.filter(({ line }) => String(line.code_client || '').trim().toLowerCase().startsWith(term)
       || String(line.nom_client || '').toLowerCase().includes(term));
-  }, [shownLines, search, sources.length, sourceAt]);
+  }, [shownLines, search, sources.length, sourceAt, nature]);
   const linesTotal = useMemo(() => lines.reduce((sum, line) => sum + Number(line.prime_total || 0), 0), [lines]);
   // Terme, as the legacy: the Total is the company's (typed at the top, or the file's total when imported) and the Solde is
   // that Total less the Prime Total of the lines, each line entered takes its prime off the Solde (an imported file: 0).
@@ -538,6 +540,9 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
             </span>
           </label>
           {kind.quittances && (
+            <label>Nature<select value={nature} onChange={(event) => setNature(event.target.value)}><option value="tous">Tous</option><option value="prime">Prime</option><option value="ristourne">Ristourne</option></select></label>
+          )}
+          {kind.quittances && (
             <label>Année échéance<input className="bd-year" type="number" min="1990" max="2100" value={form.annee} onChange={(event) => changeForm({ annee: event.target.value })} /></label>
           )}
           {kind.quittances ? (
@@ -553,7 +558,7 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
           )}
           <div className="bd-total"><span>Lignes</span><strong>{lines.length}</strong></div>
           {fromQuittances && <div className="bd-total"><span>Validées</span><strong>{validated}</strong></div>}
-          {search.trim() && <div className="bd-total"><span>Affichées</span><strong>{visibleLines.length}</strong></div>}
+          {(search.trim() || nature !== 'tous') && <div className="bd-total"><span>Affichées</span><strong>{visibleLines.length}</strong></div>}
         </div>
 
         {error && <p className="bd-error" role="alert">{error}</p>}

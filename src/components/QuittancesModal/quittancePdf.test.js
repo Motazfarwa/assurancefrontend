@@ -33,3 +33,14 @@ test('a company without its printed header prints its name from the database', (
   expect(pdf).toContain('(Square Avenue de Paris)');
   expect(pdf).not.toContain('JEMMALI WALID');
 });
+
+test('each company prints its own logo, a file of public/logos/compagnies', () => {
+  // eslint-disable-next-line global-require
+  const { COMPANY_LOGOS, companyLogo } = require('../../data/companyPrint');
+  // eslint-disable-next-line global-require
+  const fs = require('fs');
+  expect(Object.keys(COMPANY_LOGOS).sort()).toEqual(['ASTREE', 'BH ASSURANCES', 'CARTE', 'GAT', 'LLOYD', 'MAGHREBIA']);
+  Object.values(COMPANY_LOGOS).forEach((file) => expect(fs.existsSync(`public/logos/compagnies/${file}`)).toBe(true));
+  expect(companyLogo(' bh assurances ')).toBe('bh.jpg');
+  expect(companyLogo('STAR')).toBeNull();
+});

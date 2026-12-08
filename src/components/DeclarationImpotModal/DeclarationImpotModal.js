@@ -90,7 +90,7 @@ export function DeclarationSheet({ mois, header, salary, lignes, totals, onClose
         </header>
 
         <section className="dmi-section">
-          <h2><span>1</span>Retenue à la source sur salaires</h2>
+          <h2>Retenue à la source sur salaires</h2>
           <table className="dmi-table">
             <thead><tr><th>Salaire brut</th><th>Salaire imposable</th><th>IRPP retenu</th></tr></thead>
             <tbody><tr><td className="num">{formatAmount(salary.salaire_brut)}</td><td className="num">{formatAmount(salary.salaire_imposable)}</td><td className="num dmi-strong">{formatAmount(salary.irpp)}</td></tr></tbody>
@@ -98,7 +98,7 @@ export function DeclarationSheet({ mois, header, salary, lignes, totals, onClose
         </section>
 
         <section className="dmi-section">
-          <h2><span>2</span>Taxes sur salaires</h2>
+          <h2>Taxes sur salaires</h2>
           <table className="dmi-table">
             <thead><tr><th className="dmi-label">Taxe</th><th>Assiette (salaire brut)</th><th className="dmi-rate">Taux</th><th>Montant</th></tr></thead>
             <tbody>
@@ -110,7 +110,7 @@ export function DeclarationSheet({ mois, header, salary, lignes, totals, onClose
         </section>
 
         <section className="dmi-section">
-          <h2><span>3</span>Chiffre d&apos;affaires (feuilles de caisse)</h2>
+          <h2>Chiffre d&apos;affaires (feuilles de caisse)</h2>
           <table className="dmi-table">
             <thead><tr><th className="dmi-label">Compagnie</th><th className="dmi-label">Feuille de caisse du</th><th>Montant</th></tr></thead>
             {groups.map(({ compagnie, items }) => <tbody key={compagnie || '-'} className="dmi-company">
@@ -130,7 +130,7 @@ export function DeclarationSheet({ mois, header, salary, lignes, totals, onClose
         </section>
 
         <section className="dmi-section dmi-recap">
-          <h2><span>4</span>Récapitulatif de l&apos;impôt à payer — {monthTitle(mois)}</h2>
+          <h2>Récapitulatif de l&apos;impôt à payer — {monthTitle(mois)}</h2>
           <table className="dmi-table">
             <thead><tr><th className="dmi-label">Désignation</th><th className="dmi-label">Libellé</th><th>Montant</th></tr></thead>
             <tbody>{recap.map(([code, label, value]) => <tr key={code}><td><b>{code}</b></td><td>{label}</td><td className="num">{formatAmount(value)}</td></tr>)}</tbody>

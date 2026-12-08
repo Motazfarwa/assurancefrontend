@@ -40,6 +40,22 @@ test('comptant: the lines are filtered by code or name of the client', async () 
   expect(screen.queryByText('CRK MAROQUINERIE')).not.toBeInTheDocument();
 });
 
+test('comptant: the quittances are filtered by nature (prime / ristourne / tous)', async () => {
+  listQuittances.mockResolvedValue([{ ...QUITTANCES[0], ristourne: false }, { ...QUITTANCES[1], ristourne: true }]);
+  render(<BordereauReceptionModal tc="C" onClose={() => {}} />);
+  expect(await screen.findByText('MANUTENTION SYSTEM')).toBeInTheDocument();
+  const nature = screen.getByLabelText('Nature');
+  expect(nature).toHaveValue('tous');
+  fireEvent.change(nature, { target: { value: 'ristourne' } });
+  expect(screen.queryByText('MANUTENTION SYSTEM')).not.toBeInTheDocument();
+  expect(screen.getByText('CRK MAROQUINERIE')).toBeInTheDocument();
+  fireEvent.change(nature, { target: { value: 'prime' } });
+  expect(screen.getByText('MANUTENTION SYSTEM')).toBeInTheDocument();
+  expect(screen.queryByText('CRK MAROQUINERIE')).not.toBeInTheDocument();
+  fireEvent.change(nature, { target: { value: 'tous' } });
+  expect(screen.getByText('CRK MAROQUINERIE')).toBeInTheDocument();
+});
+
 test('comptant: the N° quittance and the Prime Total are corrected in the grid', async () => {
   updateQuittanceLine
     .mockResolvedValueOnce({ num_quittance: '630399', prime_total: 31.696, solde_quittance: 31.696 })

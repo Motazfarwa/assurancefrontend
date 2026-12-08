@@ -1,5 +1,5 @@
 import { AGENCY_INFO } from '../../data/agencyInfo';
-import { companyPrint } from '../../data/companyPrint';
+import { companyLogo, companyPrint } from '../../data/companyPrint';
 import { API_BASE_URL } from '../../services/apiBase';
 import { getMySignature } from '../../services/signatureApi';
 import { loadJpeg, PdfDocument } from '../../services/pdfWriter';
@@ -140,9 +140,9 @@ export async function loadQuittancePrint(accessToken, record, signature) {
 
 // The quittance as a PDF file (Blob), with its logo and signature.
 export async function quittancePdfBlob(data, signature) {
-  const header = companyPrint(data.compagnie.nom);
+  const file = companyLogo(data.compagnie.nom);
   const [logo, signed] = await Promise.all([
-    header?.logo ? loadJpeg(`${process.env.PUBLIC_URL || ''}/logos/compagnies/${header.logo}`) : null,
+    file ? loadJpeg(`${process.env.PUBLIC_URL || ''}/logos/compagnies/${file}`) : null,
     signature ? loadJpeg(signature) : null,
   ]);
   return new Blob([drawQuittance(data, { logo, signature: signed })], { type: 'application/pdf' });

@@ -1308,13 +1308,13 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             {!(isCreate && step === 2) && (
             <fieldset className="pf-right-column pf-lockable" disabled={locked}>
             <div className="pf-tousrisque">
-                {/* Tous risques and Dommages cumulés are two kinds of cover: one or the other. */}
+                {/* Tous risques and Dommages cumulés are two kinds of cover: one or the other. Ticking one ticks Revalorisation. */}
                 <label className="pf-check">
-                    <input type="checkbox" checked={values.tous_risque} onChange={e => { const on = e.target.checked; setValues(prev => ({ ...prev, tous_risque: on, dommages_cumules: on ? false : prev.dommages_cumules })); }} />
+                    <input type="checkbox" checked={values.tous_risque} onChange={e => { const on = e.target.checked; setValues(prev => ({ ...prev, tous_risque: on, dommages_cumules: on ? false : prev.dommages_cumules, revalorisation: on && !fixed ? true : prev.revalorisation })); }} />
                     Tous risques
                 </label>
                 <label className="pf-check">
-                    <input type="checkbox" checked={values.dommages_cumules} disabled={fixed} onChange={e => { const on = e.target.checked; setValues(prev => ({ ...prev, dommages_cumules: on, tous_risque: on ? false : prev.tous_risque })); }} />
+                    <input type="checkbox" checked={values.dommages_cumules} disabled={fixed} onChange={e => { const on = e.target.checked; setValues(prev => ({ ...prev, dommages_cumules: on, tous_risque: on ? false : prev.tous_risque, revalorisation: on ? true : prev.revalorisation })); }} />
                     Dommages cumulés
                 </label>
                 {(values.tous_risque || values.dommages_cumules) && (

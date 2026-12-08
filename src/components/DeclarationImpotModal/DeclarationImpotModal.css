@@ -23,37 +23,36 @@
 .dmi-edit .dmi-subtotal td:first-child { text-align: right; }
 
 /* The printed return (A4) */
-.dmi-sheet { box-sizing: border-box; width: 210mm; max-width: 100%; margin: 0 auto; padding: 14mm 14mm 12mm; color: #1a1a1a; font-family: Arial, Helvetica, sans-serif; font-size: 11.5px; }
-.dmi-head { display: flex; justify-content: space-between; align-items: stretch; gap: 16px; padding-bottom: 10px; border-bottom: 2px solid #1b4f5c; }
+.dmi-sheet { box-sizing: border-box; width: 210mm; max-width: 100%; margin: 0 auto; padding: 14mm 14mm 12mm; color: #000; font-family: Arial, Helvetica, sans-serif; font-size: 11.5px; }
+.dmi-head { display: flex; justify-content: space-between; align-items: stretch; gap: 16px; padding-bottom: 10px; border-bottom: 2px solid #000; }
 .dmi-who { display: grid; align-content: center; gap: 3px; }
 .dmi-who strong { font-size: 14px; letter-spacing: .3px; }
-.dmi-who b { color: #444; font-weight: 700; }
-.dmi-title { display: grid; align-content: center; min-width: 46%; padding: 8px 14px; border: 1.5px solid #1b4f5c; border-radius: 4px; text-align: center; }
-.dmi-title h1 { margin: 0; color: #1b4f5c; font-size: 16px; text-transform: uppercase; letter-spacing: .6px; }
+.dmi-who b { color: #000; font-weight: 700; }
+.dmi-title { display: grid; align-content: center; min-width: 46%; padding: 8px 14px; border: 1.5px solid #000; border-radius: 4px; text-align: center; }
+.dmi-title h1 { margin: 0; color: #000; font-size: 16px; text-transform: uppercase; letter-spacing: .6px; }
 .dmi-title p { margin: 4px 0 0; font-size: 13px; font-weight: 700; }
 .dmi-section { margin-top: 14px; break-inside: avoid; }
-.dmi-section h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; color: #1b4f5c; font-size: 12.5px; text-transform: uppercase; letter-spacing: .4px; }
-.dmi-section h2 span { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #1b4f5c; color: #fff; font-size: 10.5px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.dmi-section h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; color: #000; font-size: 12.5px; text-transform: uppercase; letter-spacing: .4px; }
 .dmi-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .dmi-table + .dmi-table { margin-top: 8px; }
-.dmi-table th, .dmi-table td { padding: 4px 8px; border: 1px solid #9aa7ad; }
-.dmi-table thead th { background: #e8eff1; color: #1b4f5c; font-size: 10.5px; font-weight: 700; text-align: right; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.dmi-table th, .dmi-table td { padding: 4px 8px; border: 1px solid #000; }
+.dmi-table thead th { color: #000; font-size: 10.5px; font-weight: 700; text-align: right; }
 .dmi-table thead th.dmi-label { text-align: left; }
 .dmi-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dmi-table .dmi-rate { width: 70px; text-align: center; }
 .dmi-table .dmi-strong { font-weight: 700; }
-.dmi-table tfoot td { background: #f1f4f5; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.dmi-table tfoot td { font-weight: 700; border-top: 1.5px solid #000; }
 .dmi-table tfoot td:first-child { text-align: right; }
 .dmi-company-name { width: 28%; font-weight: 700; vertical-align: top; }
-.dmi-table .dmi-subtotal td { color: #444; font-style: italic; font-weight: 700; }
+.dmi-table .dmi-subtotal td { color: #000; font-style: italic; font-weight: 700; }
 .dmi-table .dmi-subtotal td:first-child { text-align: right; }
-.dmi-table tbody.dmi-company { border-top: 1.5px solid #6d7d84; }
-.dmi-empty { color: #777; text-align: center; }
+.dmi-table tbody.dmi-company { border-top: 1.5px solid #000; }
+.dmi-empty { color: #000; text-align: center; }
 .dmi-recap .dmi-table { width: 100%; }
 .dmi-recap .dmi-table td:first-child, .dmi-recap .dmi-table th:first-child { width: 22%; }
-.dmi-recap .dmi-total td { padding: 7px 8px; background: #1b4f5c; color: #fff; font-size: 13px; letter-spacing: .4px; border-color: #1b4f5c; }
-.dmi-foot { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 22px; color: #555; font-size: 10.5px; break-inside: avoid; }
-.dmi-sign { width: 200px; height: 70px; padding: 4px 8px; border: 1px dashed #9aa7ad; border-radius: 4px; text-align: center; }
+.dmi-recap .dmi-total td { padding: 7px 8px; color: #000; font-size: 13px; font-weight: 800; letter-spacing: .4px; border: 2px solid #000; }
+.dmi-foot { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 22px; color: #000; font-size: 10.5px; break-inside: avoid; }
+.dmi-sign { width: 200px; height: 70px; padding: 4px 8px; border: 1px dashed #000; border-radius: 4px; text-align: center; }
 @media print {
   @page { size: A4; margin: 0; }
   .dmi-sheet { width: 210mm; padding: 12mm 13mm; }
