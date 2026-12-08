@@ -49,10 +49,11 @@ test('« Créer la police » stores the police, then its quittances with their c
   expect(posts[0].body.police.duree).toBe(6);
   expect(posts[0].body.police.unite).toBe('M');
   expect(posts[0].body.police.obser).toBe('GARAGE FERME');
-  // the police is created alone: no quittance window until « Saisir sa quittance » is asked for
-  const ask = await screen.findByRole('button', { name: 'Saisir sa quittance' });
+  // the quittance window opens at once; closed without a quittance, « Saisir sa quittance » opens it again
+  await screen.findByLabelText('Prime totale *');
+  fireEvent.click(screen.getByRole('button', { name: '← Retour' }));
   expect(screen.queryByLabelText('Prime totale *')).not.toBeInTheDocument();
-  fireEvent.click(ask);
+  fireEvent.click(screen.getByRole('button', { name: 'Saisir sa quittance' }));
   // the quittance window of that police, the commission computed from the prime nette (9 % for this branch)
   const prime = await screen.findByLabelText('Prime nette');
   fireEvent.change(prime, { target: { value: '1000' } });

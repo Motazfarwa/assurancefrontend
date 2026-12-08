@@ -754,9 +754,12 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             }
             setSaved(true);
             setMessage(result.num_quittance ? `Police ${result.num_police} enregistrée. Quittance : ${result.num_quittance}` : values.flotte ? `Police flotte ${result.num_police} enregistrée.` : `Police ${result.num_police} créée.`);
-            // « Créer la police »: the police alone; its quittance is entered only when asked (« Saisir sa quittance »)
+            // « Créer la police »: straight to the quittance window of that police; closed without a quittance, the police
+            // stays created and « Saisir sa quittance » opens the window again
             if (policeOnly && result.num_int) {
-                setCreatedPolice({ client: { code: values.code_client.trim(), nom: clientName || nomClient }, police: { num_int: String(result.num_int), effet: values.effet, terme: values.terme } });
+                const created = { client: { code: values.code_client.trim(), nom: clientName || nomClient }, police: { num_int: String(result.num_int), effet: values.effet, terme: values.terme } };
+                setQuittanceFor(created);
+                setCreatedPolice(created);
             }
             // The polices fictives follow their police. A refused one never undoes it: it stays in the list, to try again.
             if (!values.flotte || !result.num_int) return result;
