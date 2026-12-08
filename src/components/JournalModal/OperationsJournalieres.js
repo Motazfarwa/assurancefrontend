@@ -122,7 +122,7 @@ export function OperationsSheet({ family, type, debut: from, fin: to, onClose })
     try {
       const result = await importDailyFinancial(accessToken, { type, items, apply: true });
       setUnsaved(result.lignes.filter((line) => line.statut === 'ignore').map((line) => ({ ...items[line.index], unsaved: line.detail })));
-      setSavedNote(`${name} : ${result.nouveau} ligne(s) ajoutée(s) dans la base${result.existe ? ` · ${result.existe} déjà présente(s)` : ''}${result.ignore ? ` · ${result.ignore} non enregistrée(s) (en orange)` : ''}.`);
+      setSavedNote(`${name} : ${result.nouveau} ligne(s) ajoutée(s) dans la base${result.corrige ? ` · ${result.corrige} corrigée(s) (N° police retrouvé)` : ''}${result.existe ? ` · ${result.existe} déjà présente(s)` : ''}${result.ignore ? ` · ${result.ignore} non enregistrée(s) (en orange)` : ''}.`);
       setState((current) => ({ ...current, loading: true }));
       setReload((value) => value + 1);
     } catch (saveError) {
