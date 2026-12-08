@@ -5,6 +5,9 @@ import { createUser, deleteUser, listUsers, resetUserDevices, updateUser } from 
 import WhatsAppRobotPanel from '../../components/WhatsAppRobot/WhatsAppRobotPanel';
 import './AdminUsersPage.css';
 
+// The agencies: a user's lieu says which WhatsApp number and email its mémoires de règlement are sent from.
+const AGENCES = ['Tunis', 'Hammamet'];
+const agenceOf = (lieu) => (String(lieu || '').toLowerCase().includes('hammamet') ? 'Hammamet' : 'Tunis');
 const EMPTY_FORM = { username: '', password: '', lieu: 'Tunis', codeDepot: '01', email: '' };
 
 export default function AdminUsersPage() {
@@ -46,7 +49,7 @@ export default function AdminUsersPage() {
 
   function startEdit(item) {
     setEditing(item.username);
-    setForm({ username: item.username, password: '', lieu: 'Tunis', codeDepot: item.code_depot ?? '01', email: item.email ?? '' });
+    setForm({ username: item.username, password: '', lieu: agenceOf(item.lieu), codeDepot: item.code_depot ?? '01', email: item.email ?? '' });
     setNotice('');
     setError('');
     setDialogOpen(true);
@@ -65,12 +68,12 @@ export default function AdminUsersPage() {
     setNotice('');
     try {
       if (editing) {
-        const changes = { lieu: 'Tunis', email: form.email.trim() };
+        const changes = { lieu: form.lieu, email: form.email.trim() };
         if (form.password) changes.password = form.password;
         await updateUser(accessToken, editing, changes);
         setNotice(`Utilisateur « ${editing} » modifié.`);
       } else {
-        await createUser(accessToken, { username: form.username.trim(), password: form.password, lieu: 'Tunis', codeDepot: form.codeDepot.trim(), email: form.email.trim() });
+        await createUser(accessToken, { username: form.username.trim(), password: form.password, lieu: form.lieu, codeDepot: form.codeDepot.trim(), email: form.email.trim() });
         setNotice(`Utilisateur « ${form.username.trim()} » créé.`);
       }
       closeDialog();
@@ -177,7 +180,7 @@ export default function AdminUsersPage() {
           {loading ? <p className="admin-users-empty">Chargement…</p> : visible.length === 0 ? <p className="admin-users-empty">Aucun utilisateur trouvé.</p> : (
             <div className="admin-users-table-wrap">
               <table>
-                <thead><tr><th>Utilisateur</th><th>Lieu</th><th>Email (code de connexion)</th><th>Navigateurs</th><th aria-label="Actions" /></tr></thead>
+                <thead><tr><th>Utilisateur</th><th>Agence</th><th>Email (code de connexion)</th><th>Navigateurs</th><th aria-label="Actions" /></tr></thead>
                 <tbody>
                   {visible.map((item) => {
                     const isAdminAccount = item.username.toLocaleLowerCase() === 'admin';
@@ -203,7 +206,9 @@ export default function AdminUsersPage() {
             </div>
           )}
         </section>
-        <WhatsAppRobotPanel />
+        {/* one WhatsApp number per agency: the mémoires of its users are sent from it */}
+        <WhatsAppRobotPanel agence="tunis" nom="Tunis" />
+        <WhatsAppRobotPanel agence="hammamet" nom="Hammamet" />
       </section>
 
       {confirming && (
@@ -232,7 +237,7 @@ export default function AdminUsersPage() {
             <h2 id="admin-user-title">{editing ? `Modifier « ${editing} »` : 'Créer un compte'}</h2>
             <label><span>Nom d’utilisateur</span><input value={form.username} maxLength={25} required disabled={Boolean(editing)} autoFocus={!editing} onChange={(e) => setForm({ ...form, username: e.target.value })} /></label>
             <label><span>{editing ? 'Nouveau mot de passe (facultatif)' : 'Mot de passe'}</span><input type="password" value={form.password} required={!editing} autoComplete="new-password" autoFocus={Boolean(editing)} onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>
-            <label><span>Lieu (agence)</span><input value="Tunis" readOnly disabled /></label>
+            <label><span>Agence</span><select value={form.lieu} onChange={(event) => setForm((current) => ({ ...current, lieu: event.target.value }))} title="Les mémoires de règlement de l’utilisateur partent du WhatsApp et de l’email de son agence">{AGENCES.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
             {editing?.toLocaleLowerCase() === 'admin'
               ? <p className="admin-users-hint">Le code de connexion de l’administrateur est envoyé à l’email du module « Journal du jour ».</p>
               : <label><span>Email (le code de connexion y est envoyé)</span><input type="email" value={form.email} maxLength={254} autoComplete="off" placeholder="nom@exemple.com" onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>}

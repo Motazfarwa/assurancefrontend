@@ -15,9 +15,10 @@ const LABELS = {
 };
 const formatNumber = (digits) => (digits ? `+${digits}` : '');
 
-// Administration → WhatsApp: the agency's WhatsApp number linked to the server (like WhatsApp Web). Once linked, the
-// "Envoyer" of a mémoire de règlement sends the PDF and the message directly to the client's WhatsApp.
-export default function WhatsAppRobotPanel() {
+// Administration → WhatsApp: an agency's WhatsApp number linked to the server (like WhatsApp Web). Once linked, the
+// "Envoyer" of a mémoire de règlement by a user of that agency sends the PDF and the message directly to the client's
+// WhatsApp, from that number. agence: 'tunis' | 'hammamet'; nom: its name.
+export default function WhatsAppRobotPanel({ agence = 'tunis', nom = 'Tunis' }) {
   const { accessToken } = useAuth();
   const [robot, setRobot] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -26,7 +27,7 @@ export default function WhatsAppRobotPanel() {
   const [code, setCode] = useState('');
   const [confirmLogout, setConfirmLogout] = useState(false);
 
-  const refresh = useCallback(() => getRobotStatus(accessToken).then((body) => { setRobot(body); setError(''); }).catch((failure) => setError(failure.message)), [accessToken]);
+  const refresh = useCallback(() => getRobotStatus(accessToken, agence).then((body) => { setRobot(body); setError(''); }).catch((failure) => setError(failure.message)), [accessToken, agence]);
   useEffect(() => { refresh(); }, [refresh]);
   // While linking, the QR code changes every ~20 s: the panel follows it.
   const waiting = robot && ['qr', 'demarrage', 'reconnexion'].includes(robot.statut);
@@ -50,22 +51,27 @@ export default function WhatsAppRobotPanel() {
   }
   const askCode = (event) => {
     event.preventDefault();
-    act(async () => { const body = await robotPairCode(accessToken, phone); setCode(body.code || ''); return body; });
+    act(async () => { const body = await robotPairCode(accessToken, agence, phone); setCode(body.code || ''); return body; });
   };
 
   const status = robot?.statut || 'arrete';
   const connected = status === 'connecte';
-  return <section className="wa-robot" aria-labelledby="wa-robot-title">
+  const titleId = `wa-robot-title-${agence}`;
+  // the number linked is not the agency's own: said, the administrator decides
+  const expected = robot?.numero_agence || '';
+  const wrongNumber = connected && expected && robot.numero && robot.numero !== expected;
+  return <section className="wa-robot" aria-labelledby={titleId}>
     <header>
       <div>
-        <h2 id="wa-robot-title">WhatsApp de l’agence</h2>
-        <p>Le numéro connecté ici envoie directement les mémoires de règlement aux clients (bouton « Envoyer par WhatsApp »).</p>
+        <h2 id={titleId}>WhatsApp de l’agence de {nom}</h2>
+        <p>Le numéro connecté ici envoie directement les mémoires de règlement des utilisateurs de l’agence de {nom} (bouton « Envoyer par WhatsApp »){expected ? <> — numéro de l’agence : <b>{formatNumber(expected)}</b></> : null}.</p>
       </div>
       <span className={`wa-robot-badge is-${connected ? 'ok' : ['erreur', 'indisponible'].includes(status) ? 'ko' : 'wait'}`}>{robot ? LABELS[status] || status : 'Chargement…'}</span>
     </header>
 
     {connected && <div className="wa-robot-body">
-      <p>Numéro connecté : <b>{formatNumber(robot.numero) || 'numéro de l’agence'}</b>. Les mémoires partent de ce numéro.</p>
+      <p>Numéro connecté : <b>{formatNumber(robot.numero) || 'numéro de l’agence'}</b>. Les mémoires de l’agence de {nom} partent de ce numéro.</p>
+      {wrongNumber && <p className="wa-robot-error" role="alert">Ce n’est pas le numéro de l’agence de {nom} ({formatNumber(expected)}) : déconnectez-le et connectez le bon numéro.</p>}
       <button type="button" className="wa-robot-danger" disabled={busy} onClick={() => setConfirmLogout(true)}>Déconnecter ce numéro</button>
     </div>}
 
@@ -73,7 +79,7 @@ export default function WhatsAppRobotPanel() {
       <div className="wa-robot-qr">
         {robot.qr_image && !robot.qr_expire ? <img src={robot.qr_image} alt="QR code à scanner avec WhatsApp" />
           : <p>{robot.qr_expire ? 'Le QR code a expiré.' : 'QR code en préparation…'}</p>}
-        <button type="button" className="wa-robot-secondary" disabled={busy} onClick={() => act(() => newRobotQr(accessToken))}>Nouveau QR code</button>
+        <button type="button" className="wa-robot-secondary" disabled={busy} onClick={() => act(() => newRobotQr(accessToken, agence))}>Nouveau QR code</button>
       </div>
       <ol>
         <li>Sur le téléphone du numéro de l’agence, ouvrez <b>WhatsApp</b>.</li>
@@ -91,9 +97,9 @@ export default function WhatsAppRobotPanel() {
     {!connected && status !== 'qr' && <div className="wa-robot-body">
       {['demarrage', 'reconnexion'].includes(status)
         ? <p>Connexion à WhatsApp en cours…</p>
-        : <p>Aucun numéro n’est connecté : les mémoires « Envoyer par WhatsApp » passent par le partage manuel. Connectez le numéro de l’agence (de préférence un numéro réservé à cet usage).</p>}
+        : <p>Aucun numéro n’est connecté pour l’agence de {nom} : ses mémoires « Envoyer par WhatsApp » passent par le partage manuel. Connectez le numéro de l’agence{expected ? ` (${formatNumber(expected)})` : ''}.</p>}
       {robot?.erreur && <p className="wa-robot-error">{robot.erreur}</p>}
-      {!['demarrage', 'reconnexion', 'indisponible'].includes(status) && <button type="button" className="wa-robot-primary" disabled={busy} onClick={() => act(() => connectRobot(accessToken))}>{busy ? 'Démarrage…' : 'Connecter un numéro WhatsApp'}</button>}
+      {!['demarrage', 'reconnexion', 'indisponible'].includes(status) && <button type="button" className="wa-robot-primary" disabled={busy} onClick={() => act(() => connectRobot(accessToken, agence))}>{busy ? 'Démarrage…' : 'Connecter un numéro WhatsApp'}</button>}
     </div>}
 
     {error && <p className="wa-robot-error" role="alert">{error}</p>}
@@ -105,7 +111,7 @@ export default function WhatsAppRobotPanel() {
         <p>Les mémoires ne seront plus envoyés directement par WhatsApp jusqu’à ce qu’un numéro soit de nouveau connecté.</p>
         <footer>
           <button type="button" className="wa-robot-secondary" onClick={() => setConfirmLogout(false)} disabled={busy} autoFocus>Annuler</button>
-          <button type="button" className="wa-robot-danger" disabled={busy} onClick={async () => { await act(() => disconnectRobot(accessToken)); setConfirmLogout(false); }}>{busy ? 'Déconnexion…' : 'Déconnecter'}</button>
+          <button type="button" className="wa-robot-danger" disabled={busy} onClick={async () => { await act(() => disconnectRobot(accessToken, agence)); setConfirmLogout(false); }}>{busy ? 'Déconnexion…' : 'Déconnecter'}</button>
         </footer>
       </section>
     </div>}

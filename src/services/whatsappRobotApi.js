@@ -1,6 +1,6 @@
 import { API_BASE_URL } from './apiBase';
 
-// Administration → WhatsApp: the robot that sends the mémoires de règlement from the agency's WhatsApp number.
+// Administration → WhatsApp: the robots that send the mémoires de règlement, one per agency, from its WhatsApp number.
 async function request(accessToken, path = '', options = {}) {
   let response;
   try {
@@ -16,8 +16,10 @@ async function request(accessToken, path = '', options = {}) {
   return body;
 }
 
-export const getRobotStatus = (accessToken) => request(accessToken);
-export const connectRobot = (accessToken) => request(accessToken, '/connecter', { method: 'POST' });
-export const newRobotQr = (accessToken) => request(accessToken, '/nouveau-qr', { method: 'POST' });
-export const robotPairCode = (accessToken, telephone) => request(accessToken, '/code', { method: 'POST', body: JSON.stringify({ telephone }) });
-export const disconnectRobot = (accessToken) => request(accessToken, '/deconnecter', { method: 'POST' });
+// agence: 'tunis' or 'hammamet' (each agency has its own number)
+const of = (agence) => `?agence=${encodeURIComponent(agence || 'tunis')}`;
+export const getRobotStatus = (accessToken, agence) => request(accessToken, of(agence));
+export const connectRobot = (accessToken, agence) => request(accessToken, `/connecter${of(agence)}`, { method: 'POST' });
+export const newRobotQr = (accessToken, agence) => request(accessToken, `/nouveau-qr${of(agence)}`, { method: 'POST' });
+export const robotPairCode = (accessToken, agence, telephone) => request(accessToken, `/code${of(agence)}`, { method: 'POST', body: JSON.stringify({ telephone }) });
+export const disconnectRobot = (accessToken, agence) => request(accessToken, `/deconnecter${of(agence)}`, { method: 'POST' });

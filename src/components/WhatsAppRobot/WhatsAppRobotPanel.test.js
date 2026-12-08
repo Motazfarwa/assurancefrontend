@@ -21,3 +21,11 @@ test('while linking, the QR code to scan is shown', async () => {
   expect(await screen.findByAltText('QR code à scanner avec WhatsApp')).toHaveAttribute('src', 'data:image/svg+xml,abc');
   expect(screen.getByRole('button', { name: 'Obtenir un code' })).toBeDisabled();
 });
+
+test('each agency has its own number: the panel reads and links the agency given, and says when the number is another', async () => {
+  getRobotStatus.mockResolvedValue({ statut: 'connecte', numero: '21693893000', numero_agence: '21626746572' });
+  render(<WhatsAppRobotPanel agence="hammamet" nom="Hammamet" />);
+  expect(await screen.findByRole('heading', { name: 'WhatsApp de l’agence de Hammamet' })).toBeInTheDocument();
+  expect(getRobotStatus).toHaveBeenLastCalledWith('token', 'hammamet');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Ce n’est pas le numéro de l’agence de Hammamet (+21626746572)');
+});
