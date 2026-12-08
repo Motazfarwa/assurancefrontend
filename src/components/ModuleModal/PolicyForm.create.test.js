@@ -38,6 +38,9 @@ test('« Créer la police » stores the police, then its quittances with their c
   fireEvent.change(screen.getByRole('combobox', { name: 'Durée' }), { target: { value: '6M' } });
   expect(screen.getByPlaceholderText('jj/mm').value).toBe(before);
   expect(screen.queryByText('IND conducteur')).not.toBeInTheDocument();
+  // the observation of the police, typed at its creation
+  // eslint-disable-next-line testing-library/no-node-access
+  fireEvent.change(screen.getByRole('heading', { name: 'Observation' }).parentElement.querySelector('textarea'), { target: { value: 'GARAGE FERME' } });
   fireEvent.click(screen.getByRole('button', { name: 'Créer la police' }));
   await waitFor(() => expect(posts).toHaveLength(1));
   expect(posts[0].body.quittance).toBeNull();
@@ -45,6 +48,11 @@ test('« Créer la police » stores the police, then its quittances with their c
   expect(posts[0].body.police.terme).toBe(true);
   expect(posts[0].body.police.duree).toBe(6);
   expect(posts[0].body.police.unite).toBe('M');
+  expect(posts[0].body.police.obser).toBe('GARAGE FERME');
+  // the police is created alone: no quittance window until « Saisir sa quittance » is asked for
+  const ask = await screen.findByRole('button', { name: 'Saisir sa quittance' });
+  expect(screen.queryByLabelText('Prime totale *')).not.toBeInTheDocument();
+  fireEvent.click(ask);
   // the quittance window of that police, the commission computed from the prime nette (9 % for this branch)
   const prime = await screen.findByLabelText('Prime nette');
   fireEvent.change(prime, { target: { value: '1000' } });

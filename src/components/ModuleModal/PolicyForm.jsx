@@ -278,7 +278,8 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
     const [fleetEditor, setFleetEditor] = useState(null); // their window: { index } (-1: a new one)
     const [triedSteps, setTriedSteps] = useState({}); // a step whose "Suivant" was clicked shows its input errors
     const [cvOpen, setCvOpen] = useState(false); // the "Carte verte" popup
-    const [quittanceFor, setQuittanceFor] = useState(null); // the police just created alone: its quittance window
+    const [quittanceFor, setQuittanceFor] = useState(null); // the quittance window of the police just created (opened when asked)
+    const [createdPolice, setCreatedPolice] = useState(null); // the police just created alone, still without quittance
     // "Police flotte" ticked on a new police: its number is the next one of the flotte prefix (flotteAuto, until retyped).
     const [flottePrefix, setFlottePrefix] = useState("555");
     const [flotteAuto, setFlotteAuto] = useState(false);
@@ -708,6 +709,8 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             if (POLICE_FIELDS.includes(key)) police[key] = converted;
             else quittance[key] = converted;
         }
+        // the observation typed on the police's page is the police's own (TPolice.obser), with or without quittance
+        if (!police.obser && values.observation) police.obser = values.observation;
 
         const amount = (value) => (value === "" ? null : Number(value));
         const garanties = {
@@ -751,9 +754,9 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             }
             setSaved(true);
             setMessage(result.num_quittance ? `Police ${result.num_police} enregistrée. Quittance : ${result.num_quittance}` : values.flotte ? `Police flotte ${result.num_police} enregistrée.` : `Police ${result.num_police} créée.`);
-            // « Créer la police »: straight to the quittance of that police
+            // « Créer la police »: the police alone; its quittance is entered only when asked (« Saisir sa quittance »)
             if (policeOnly && result.num_int) {
-                setQuittanceFor({ client: { code: values.code_client.trim(), nom: clientName || nomClient }, police: { num_int: String(result.num_int), effet: values.effet, terme: values.terme } });
+                setCreatedPolice({ client: { code: values.code_client.trim(), nom: clientName || nomClient }, police: { num_int: String(result.num_int), effet: values.effet, terme: values.terme } });
             }
             // The polices fictives follow their police. A refused one never undoes it: it stays in the list, to try again.
             if (!values.flotte || !result.num_int) return result;
@@ -1291,7 +1294,8 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                     </label>
                 </div>
             </section>
-            {!isCreate && (
+            {/* the observation of the police (TPolice.obser); the quittance step of a new police has its own below */}
+            {!(isCreate && step === 2) && (
             <section className="pf-section pf-observation-section pf-observation-side">
                 <h3>Observation</h3>
                 <textarea
@@ -1498,10 +1502,10 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             {errorCount > 0 && <div className="pf-error" role="alert">Corrigez {errorCount > 1 ? `les ${errorCount} champs signalés` : "le champ signalé"} pour continuer.</div>}
             {error && <div className="pf-error" role="alert" ref={node => node?.scrollIntoView?.({ block: "nearest" })}>{error}</div>}
             {saved && !embedded && fleetDrafts.length > 0 && <div className="pf-error"><button type="button" className="pf-link-button" disabled={saving} onClick={retryFleet}>Réessayer les polices fictives refusées</button></div>}
-            {message && <div className="pf-success">{message}{saved && values.flotte && fleetNumInt && <> · <button type="button" className="pf-link-button" onClick={() => setFleetOpen(true)}>Véhicules de la flotte</button></>}</div>}
+            {message && <div className="pf-success">{message}{saved && values.flotte && fleetNumInt && <> · <button type="button" className="pf-link-button" onClick={() => setFleetOpen(true)}>Véhicules de la flotte</button></>}{createdPolice && !quittanceFor && <> · <button type="button" className="pf-link-button" onClick={() => setQuittanceFor(createdPolice)}>Saisir sa quittance</button></>}</div>}
             {quittanceFor && <NewQuittanceDialog moduleId="120" initialClient={quittanceFor.client} initialPolice={quittanceFor.police}
-                onClose={() => { setQuittanceFor(null); setMessage(current => `${current} Sa quittance n’est pas encore saisie (Gestion des quittances).`); }}
-                onSaved={(number, client, numbers = [number]) => { setQuittanceFor(null); setMessage(current => `${current} ${numbers.length > 1 ? `Quittances ${number} enregistrées` : `Quittance ${number} enregistrée`}.`); }} />}
+                onClose={() => setQuittanceFor(null)}
+                onSaved={(number, client, numbers = [number]) => { setQuittanceFor(null); setCreatedPolice(null); setMessage(current => `${current} ${numbers.length > 1 ? `Quittances ${number} enregistrées` : `Quittance ${number} enregistrée`}.`); }} />}
             {fleetNumInt && fleetOpen && <FlotteDialog key={fleetNumInt} numInt={fleetNumInt} onClose={() => setFleetOpen(false)} />}
 
             {loading && <div className="pf-success">Recherche en cours…</div>}
