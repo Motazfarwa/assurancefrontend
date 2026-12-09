@@ -73,6 +73,9 @@ export const getRecetteTechnique = (token, params) => request(`/api/journaux/rec
 export const listReturns = (token, params) => request(`/api/journaux/retours?${query(params)}`, token);
 export const setReturn = (token, payload) => request('/api/journaux/retours/quittance', token, { method: 'PUT', body: JSON.stringify(payload) });
 // Feuille de caisse of a company over a period (no dates: every day): the JEQ of each journal day and the claims and rebates.
+// "Lister" of the feuille de caisse: { items: [{ jour, debut, quinzaine, encaissements, montant_encaissements, depenses,
+// montant_depenses, validation }] }, the feuilles of the company from the one of the date back.
+export const getCashPeriods = (token, params) => request(`/api/journaux/feuille/periodes?${query(params)}`, token);
 export const getCashSheet = (token, params) => request(`/api/journaux/feuille?${query(params)}`, token);
 // The solde and montant à déclarer kept for the feuille of a company on a day (± 1 DT of the computed ones, with a remarque).
 export const getCashAdjustment = (token, params) => request(`/api/journaux/feuille/ajustement?${query(params)}`, token);

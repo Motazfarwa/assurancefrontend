@@ -22,10 +22,9 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
   const { accessToken } = useAuth();
   const [client, setClient] = useState(initialClient);
   const [polices, setPolices] = useState(null);
-  const [allPolices, setAllPolices] = useState(false); // also the polices not in force
   // the police and the date d'émission are common; several quittances of that police can be entered at once (rows)
   const [values, setValues] = useState({ num_int: '', date_emission: today() });
-  // TC: C (comptant) by default, whatever the police
+  // TC: always C (comptant)
   const [rows, setRows] = useState(() => [blankRow(initialPolice?.effet || today())]);
   const [state, setState] = useState({ busy: false, error: '' });
   const set = (key, value) => setValues((current) => ({ ...current, [key]: value }));
@@ -82,8 +81,8 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taux]);
 
-  // The quittance is for a police en vigueur; the others only when asked for.
-  const shownPolices = (polices || []).filter((police) => allPolices || inForce(police) || String(police.num_int).trim() === values.num_int);
+  // The quittance is for a police en vigueur (or the police it was opened for).
+  const shownPolices = (polices || []).filter((police) => inForce(police) || String(police.num_int).trim() === values.num_int);
   const label = (police) => `${police.num_police || police.num_int} · ${police.nom_compagnie || ''}${police.risque ? ` · ${police.risque}` : ''}${inForce(police) ? '' : ` · ${String(police.etat || '').trim() || '?'}${police.expiration ? `, expirée le ${String(police.expiration).slice(0, 10).split('-').reverse().join('/')}` : ''}`}`;
 
   if (!client) return <ClientPickDialog kicker={`MODULE ${moduleId} · NOUVELLE QUITTANCE`} title="Pour quel client ?" onPick={setClient} onClose={onClose} />;
@@ -141,13 +140,12 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
                 {!values.num_int && <option value="">{shownPolices.length ? 'Choisir une police…' : 'Aucune police en vigueur'}</option>}
                 {shownPolices.map((police) => <option key={police.num_int} value={String(police.num_int).trim()}>{label(police)}</option>)}
               </select></label>
-            {polices.some((police) => !inForce(police)) && <label className="module-links-check"><input type="checkbox" checked={allPolices} onChange={(event) => setAllPolices(event.target.checked)} /> Voir aussi les polices non en vigueur</label>}
             <label className="module-links-field"><span>Date émission</span><input type="date" value={values.date_emission} onChange={(event) => set('date_emission', event.target.value)} /></label>
             {rows.map((row, index) => <fieldset key={index} className="module-links-quittance">
               {rows.length > 1 && <legend>Quittance {index + 1}{!state.busy && <button type="button" className="module-links-remove" onClick={() => removeRow(index)} aria-label={`Retirer la quittance ${index + 1}`}>×</button>}</legend>}
               <div className="module-links-grid">
                 <label className="module-links-field"><span>N° quittance</span><input value={row.num_quittance} maxLength={15} onChange={(event) => setRow(index, 'num_quittance', event.target.value)} placeholder="Automatique si vide" /></label>
-                <label className="module-links-field"><span>TC</span><select value={row.tc} onChange={(event) => setRow(index, 'tc', event.target.value)}><option value="C">C · comptant</option><option value="T">T · terme</option></select></label>
+                <label className="module-links-field"><span>TC</span><select value={row.tc} onChange={(event) => setRow(index, 'tc', event.target.value)}><option value="C">C · comptant</option></select></label>
                 <label className="module-links-field"><span>Échéance</span><input type="date" value={row.echeance} onChange={(event) => setRow(index, 'echeance', event.target.value)} /></label>
                 <label className="module-links-field"><span>Prime nette</span><input type="number" step="0.001" value={row.prime_net} onChange={(event) => setRow(index, 'prime_net', event.target.value)} /></label>
                 <label className="module-links-field"><span>Prime totale *</span><input type="number" step="0.001" value={row.prime_total} onChange={(event) => setRow(index, 'prime_total', event.target.value)} /></label>

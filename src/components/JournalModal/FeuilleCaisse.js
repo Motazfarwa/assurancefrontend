@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import {
-  getCashAdjustment, getCashSheet, getCashValidation, getCompanyAccounts, getExpensesJournal, getReceiptsJournal, listJournalCompanies, saveCashAdjustment, validateCashSheet,
+  getCashAdjustment, getCashPeriods, getCashSheet, getCashValidation, getCompanyAccounts, getExpensesJournal, getReceiptsJournal, listJournalCompanies, saveCashAdjustment, validateCashSheet,
 } from '../../services/journalApi';
 import NewWindow, { openReportWindow } from '../NewWindow/NewWindow';
+import { pageDate } from './JournalPeriods';
 import '../ExpertManagementModal/ExpertManagementModal.css';
 import '../AgencyUnpaidModal/AgencyUnpaidModal.css';
 import '../AcompteModal/AcompteModal.css';
@@ -375,21 +376,75 @@ function CashLines({ lines }) {
   </div>;
 }
 
-// Module "Feuille de caisse": the company and one day (the 15th or the end of the month by default); "Lister" shows its
-// lines, "Aperçu" the printable feuille (with "Valider" in its toolbar, after a confirmation).
+const PAGE = 12; // feuilles per page (6 months)
+const shortDate = (value) => formatDate(value).slice(0, 5);
+const stamp = (value) => (value ? `${formatDate(value)} à ${String(value).slice(11, 16)}` : '');
+
+// "Lister": one line per feuille de caisse of the company, as the journals' "Lister": the half months (the 15th, the last
+// day of the month) from the one of the date back, 6 months per page, and the other days lines were declared on.
+// "Détails" shows the lines of that feuille.
+function CashPeriods({ accessToken, company, date, reloadKey, onOpen }) {
+  const [page, setPage] = useState(1);
+  const [state, setState] = useState({ loading: true, error: '', items: [] });
+  useEffect(() => { setPage(1); }, [date, company.code_compagnie, reloadKey]);
+  useEffect(() => {
+    let active = true;
+    setState((current) => ({ ...current, loading: true, error: '' }));
+    getCashPeriods(accessToken, { compagnie: company.code_compagnie, date: pageDate(date, page), nombre: PAGE })
+      .then((body) => { if (active) setState({ loading: false, error: '', items: body.items || [] }); })
+      .catch((requestError) => { if (active) setState({ loading: false, error: requestError.message, items: [] }); });
+    return () => { active = false; };
+  }, [accessToken, company.code_compagnie, date, page, reloadKey]);
+
+  return <section className="unpaid-results jrn-periods" aria-label="Feuilles de caisse par quinzaine">
+    <div className="unpaid-results-heading">
+      <div><span>UNE FEUILLE PAR QUINZAINE (LE 15 ET LE DERNIER JOUR DU MOIS) ET PAR AUTRE DATE DE DÉCLARATION · {company.nom_compagnie}</span>
+        <h3>{state.loading && !state.items.length ? 'Chargement…' : `${state.items.length} feuille${state.items.length > 1 ? 's' : ''} de caisse`}</h3></div>
+    </div>
+    {state.error && <div className="expert-error unpaid-error" role="alert">{state.error}</div>}
+    <div className="unpaid-table-scroll cqi-scroll jrn-scroll"><table className="unpaid-table jrn-table jrn-period-table">
+      <thead><tr><th>Feuille de caisse</th><th className="cqi-number">Encaissements</th><th className="cqi-number">Total encaissements</th><th className="cqi-number">Dépenses</th><th className="cqi-number">Total dépenses</th><th>État</th><th /></tr></thead>
+      <tbody>{state.items.map((item) => <tr key={item.jour} className={item.validation ? '' : 'is-open'}>
+        <td><button type="button" className="jrn-period-name" onClick={() => onOpen(item.jour)}>Feuille de caisse du {formatDate(item.jour)}</button><small>{item.quinzaine === false ? `déclaré le ${shortDate(item.jour)}` : `du ${shortDate(item.debut)} au ${shortDate(item.jour)}`}</small></td>
+        <td className="cqi-number">{item.encaissements}</td>
+        <td className="cqi-number"><b>{fmt(item.montant_encaissements)}</b></td>
+        <td className="cqi-number">{item.depenses}</td>
+        <td className="cqi-number"><b>{fmt(item.montant_depenses)}</b></td>
+        <td>{item.validation ? <span className="jrn-period-state is-done" title={`Validée le ${stamp(item.validation.date_saisie)}${item.validation.utilisateur ? ` par ${item.validation.utilisateur}` : ''}`}>Validée</span>
+          : <span className="jrn-period-state">Non validée</span>}</td>
+        <td className="jrn-period-actions"><button type="button" className="expert-cancel" onClick={() => onOpen(item.jour)}>Détails</button></td>
+      </tr>)}</tbody>
+    </table></div>
+    <nav className="jrn-period-more jrn-pagination" aria-label="Pages des feuilles de caisse">
+      <button type="button" className="expert-cancel" onClick={() => setPage((value) => value - 1)} disabled={state.loading || page <= 1} aria-label="Page précédente">‹ Précédent</button>
+      {Array.from({ length: page + (state.items.length ? 1 : 0) }, (_, index) => index + 1).slice(Math.max(0, page - 4)).map((number) => (
+        <button type="button" key={number} className={`expert-cancel${number === page ? ' is-current' : ''}`} onClick={() => setPage(number)} disabled={state.loading} aria-current={number === page ? 'page' : undefined}>{number}</button>
+      ))}
+      <button type="button" className="expert-cancel" onClick={() => setPage((value) => value + 1)} disabled={state.loading || !state.items.length} aria-label="Page suivante">Suivant ›</button>
+    </nav>
+  </section>;
+}
+
+// Module "Feuille de caisse": the company and one day (the 15th or the end of the month by default); "Lister" opens the
+// list of the company's feuilles (several months), whose "Détails" shows the lines of one; "Aperçu" the printable
+// feuille (with "Valider" in its toolbar, after a confirmation).
 export default function FeuilleCaisseModal({ moduleId, onClose }) {
   const { accessToken } = useAuth();
   const [companies, setCompanies] = useState([]);
   const [compagnie, setCompagnie] = useState('');
   const [jour, setJour] = useState(() => journalDay());
+  const currentJour = jour;
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
   const [lines, setLines] = useState(null); // { compagnie, jour, receipts, expenses } once listed
   const [listing, setListing] = useState(false);
+  const [periods, setPeriods] = useState(null); // the "Lister" window: { key }
+  const [wanted, setWanted] = useState(null); // the feuille whose "Détails" was asked: its lines are listed
 
   useEffect(() => { setLines(null); }, [compagnie, jour]);
 
-  const list = useCallback(async () => {
+  const list = useCallback(async (day) => {
+    const jour = typeof day === 'string' ? day : currentJour;
     setListing(true); setError('');
     try {
       const params = { compagnie, date: jour, comptabilises: true };
@@ -403,7 +458,10 @@ export default function FeuilleCaisseModal({ moduleId, onClose }) {
     } finally {
       setListing(false);
     }
-  }, [accessToken, compagnie, jour]);
+  }, [accessToken, compagnie, currentJour]);
+  // "Détails" of a feuille of the list: its date becomes the one of the module and its lines are shown
+  const openSheet = (day) => { setPeriods(null); setJour(day); setWanted(day); };
+  useEffect(() => { if (wanted && wanted === jour) { setWanted(null); list(wanted); } }, [wanted, jour, list]);
 
   useEffect(() => {
     let active = true;
@@ -412,10 +470,10 @@ export default function FeuilleCaisseModal({ moduleId, onClose }) {
   }, [accessToken]);
 
   useEffect(() => {
-    const onKey = (event) => { if (event.key === 'Escape') { if (open) setOpen(false); else onClose(); } };
+    const onKey = (event) => { if (event.key === 'Escape') { if (open) setOpen(false); else if (periods) setPeriods(null); else onClose(); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, periods, onClose]);
 
   const company = companies.find((item) => String(item.code_compagnie) === String(compagnie));
   return <div className="expert-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !open) onClose(); }}>
@@ -430,15 +488,21 @@ export default function FeuilleCaisseModal({ moduleId, onClose }) {
             </select>
           </label>
           <label className="acompte-field jrn-date"><span>Date</span><input type="date" value={jour} onChange={(event) => setJour(event.target.value)} /></label>
-          <button type="button" className="expert-cancel jrn-open" onClick={list} disabled={!company || !jour || listing}>{listing ? 'Chargement…' : 'Lister'}</button>
+          <button type="button" className="expert-cancel jrn-open" onClick={() => setPeriods({ key: Date.now() })} disabled={!company || !jour || listing}>{listing ? 'Chargement…' : 'Lister'}</button>
           <button type="button" className="expert-submit jrn-open" onClick={() => setOpen(true)} disabled={!company || !jour}>Aperçu</button>
         </div>
         {error && <div className="expert-error unpaid-error" role="alert">{error}</div>}
         {jour && !isJournalDay(jour) && <p className="jrn-cash-warn">Le {formatDate(jour)} n’est ni le 15 ni le dernier jour du mois.</p>}
         {lines && <CashLines lines={lines} />}
-        <p className="jrn-hint">La feuille reprend ce qui est déclaré à cette date dans le journal d’encaissement (montants réglés par les clients, commission des quittances soldées) et dans le journal de dépense (sinistres et ristournes), quel que soit le jour du paiement. « Détails » ouvre la page A4, où le solde et le montant à déclarer peuvent être arrondis de 1 DT au plus.</p>
+        <p className="jrn-hint">La feuille reprend ce qui est déclaré à cette date dans le journal d’encaissement (montants réglés par les clients, commission des quittances soldées) et dans le journal de dépense (sinistres et ristournes), quel que soit le jour du paiement. « Lister » affiche les feuilles de caisse de la compagnie sur plusieurs mois ; « Détails » d’une feuille en montre les lignes. Dans l’aperçu, « Détails » ouvre la page A4, où le solde et le montant à déclarer peuvent être arrondis de 1 DT au plus.</p>
       </div>
     </section>
+    {periods && company && <div className="jrn-periods-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPeriods(null); }}>
+      <section className="jrn-periods-window" role="dialog" aria-modal="true" aria-label="Feuilles de caisse par quinzaine">
+        <header><h3>Feuille de caisse · {company.nom_compagnie} · feuilles par quinzaine</h3><button type="button" className="expert-close" onClick={() => setPeriods(null)} aria-label="Fermer les feuilles">×</button></header>
+        <CashPeriods accessToken={accessToken} company={company} date={jour} reloadKey={periods.key} onOpen={openSheet} />
+      </section>
+    </div>}
     {open && company && <CashSheet company={company} date={jour} onValidated={() => { if (lines) list(); }} onClose={() => setOpen(false)} />}
   </div>;
 }
