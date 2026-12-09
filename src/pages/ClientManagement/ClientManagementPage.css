@@ -410,3 +410,4 @@ label:has(> .client-field-error) input, label:has(> .client-field-error) select,
   .client-page-modal .client-window-modal .client-contact-entry .client-field input { width: 100%; min-width: 0; height: 38px; font-size: 14px; }
   .client-page-modal .client-window-modal .client-contact-entry:has(.client-contact-label) { grid-template-columns: 1fr; }
 }
+.client-edit-form input[readonly] { background: #f2f5f6; color: #5d6f79; cursor: default; }

@@ -45,6 +45,9 @@ export const RECEIPT_FIELDS = [
   { key: 'cout_attestation', label: 'Coût attestation', type: 'number' }, { key: 'observation', label: 'Observation' },
 ];
 
+// « Modifier la quittance »: every field shown, only the commission can be changed.
+export const RECEIPT_EDIT_FIELDS = RECEIPT_FIELDS.map((field) => (field.key === 'commission' ? field : { ...field, readOnly: true }));
+
 const CLAIM_COLUMNS = [['Num_Sinistre_Agence', 'N° sinistre'], ['Date_Sinistre', 'Date sinistre'], ['Lieu_Sinistre', 'Lieu'], ['Type_Sinistre', 'Type'], ['Garantie', 'Garantie'], ['Montant_Reglement', 'Règlement'], ['Regle', 'Réglé'], ['Cloture', 'Clôturé'], ['Observation', 'Observation']];
 
 const formatValue = (value) => {
@@ -147,7 +150,7 @@ export function EditRecordDialog({ title, kicker, fields, record, onSave, onClos
     event.preventDefault();
     const changes = {};
     fields.forEach((field) => {
-      if (values[field.key] === initialValue(record, field)) return;
+      if (field.readOnly || values[field.key] === initialValue(record, field)) return;
       const raw = values[field.key];
       changes[field.key] = raw === '' ? null : field.type === 'number' ? Number(raw) : raw;
     });
@@ -166,7 +169,7 @@ export function EditRecordDialog({ title, kicker, fields, record, onSave, onClos
     <form className="client-records-dialog" style={{ width: 'min(100%, 640px)' }} onSubmit={submit} role="dialog" aria-modal="true" aria-label={title}>
       <header><div><span>{kicker}</span><h2>{title}</h2></div><button type="button" onClick={onClose} aria-label="Fermer">×</button></header>
       <div className="client-edit-form">
-        {fields.map((field) => <label key={field.key}><span>{field.label}</span><input type={field.type || 'text'} step={field.type === 'number' ? 'any' : undefined} value={values[field.key]} onChange={(event) => setValues({ ...values, [field.key]: event.target.value })} /></label>)}
+        {fields.map((field) => <label key={field.key}><span>{field.label}</span><input type={field.type || 'text'} step={field.type === 'number' ? 'any' : undefined} value={values[field.key]} readOnly={field.readOnly} onChange={(event) => setValues({ ...values, [field.key]: event.target.value })} /></label>)}
         {error && <p className="client-records-message is-error" role="alert">{error}</p>}
       </div>
       <footer><span /><div className="client-footer-actions"><button className="client-secondary-button" type="button" onClick={onClose}>Annuler</button><button className="client-primary-button" type="submit" disabled={saving}>{saving ? 'Enregistrement…' : 'Enregistrer'}</button></div></footer>
@@ -202,6 +205,7 @@ export default function ClientPreviewPage() {
   }, [accessToken, client.clientCode, client._persisted, setClient]);
   const canEdit = (record) => Boolean(user?.isAdmin) || hasCommission(record);
   const editFields = (fields) => (user?.isAdmin ? fields : fields.filter((field) => field.key === 'commission'));
+  const editingFields = (kind) => (kind === 'policies' ? editFields(POLICY_FIELDS) : RECEIPT_EDIT_FIELDS);
   const [policiesOpen, setPoliciesOpen] = useState(false);
   const [policiesState, setPoliciesState] = useState({ loading: false, error: '', records: [] });
   const [receiptsPolicy, setReceiptsPolicy] = useState(null);
@@ -400,7 +404,7 @@ export default function ClientPreviewPage() {
       {claimsPolicy && <RecordsDialog nested kicker={`POLICE ${claimsPolicy.num_police || claimsPolicy.num_int} · SINISTRES`} title="Sinistres de la police" columns={CLAIM_COLUMNS} {...claimsState} onClose={() => setClaimsPolicy(null)} />}
       {fleetPolicy && <FlotteDialog numInt={fleetPolicy.num_int} onChanged={fleetChanged} onClose={() => setFleetPolicy(null)} />}
       {receiptsPolicy && <RecordsDialog nested wide kicker="MODULE 130" title="Quittances de la police" subtitle={<>N° police : <b>{receiptsPolicy.num_police || receiptsPolicy.num_int}</b></>} columns={RECEIPT_COLUMNS} {...receiptsState} filters={[{ key: 'code_client', label: 'Code client', value: receiptFilters.code_client, placeholder: 'Tous', maxLength: 8 }, { key: 'nom_client', label: 'Nom client', value: receiptFilters.nom_client, placeholder: 'Nom ou prénom' }, { key: 'num_quittance', label: 'N° quittance', value: receiptFilters.num_quittance, placeholder: 'Ex : 2026…' }, { key: 'date_saisie', label: 'Date saisie', value: receiptFilters.date_saisie, type: 'date' }]} onFilterChange={(key, value) => { setReceiptsScoped(false); setReceiptFilters((current) => ({ ...current, [key]: value })); }} onClose={() => setReceiptsPolicy(null)} actions={(receipt) => canEdit(receipt) && <button type="button" onClick={() => setEditing({ kind: 'receipts', record: receipt })}>{user?.isAdmin ? 'Modifier' : 'Modifier la commission'}</button>} />}
-      {editing && <EditRecordDialog key={editing.record.num_quittance || editing.record.num_int} kicker={editing.kind === 'policies' ? 'MODULE 110' : 'MODULE 130'} title={editing.kind === 'policies' ? `Modifier la police ${editing.record.num_police || editing.record.num_int}` : `Modifier la quittance ${editing.record.num_quittance}`} fields={editFields(editing.kind === 'policies' ? POLICY_FIELDS : RECEIPT_FIELDS)} record={editing.record} onSave={saveEdit} onClose={() => setEditing(null)} />}
+      {editing && <EditRecordDialog key={editing.record.num_quittance || editing.record.num_int} kicker={editing.kind === 'policies' ? 'MODULE 110' : 'MODULE 130'} title={editing.kind === 'policies' ? `Modifier la police ${editing.record.num_police || editing.record.num_int}` : `Modifier la quittance ${editing.record.num_quittance}`} fields={editingFields(editing.kind)} record={editing.record} onSave={saveEdit} onClose={() => setEditing(null)} />}
     </main>
   );
 }
