@@ -1,4 +1,4 @@
-import { drawQuittance } from './quittancePdf';
+import { drawQuittance, paymentOf } from './quittancePdf';
 
 const DATA = {
   num_quittance: '20261001134371',
@@ -17,7 +17,7 @@ test('the quittance is a one-page PDF with the form of the company', () => {
   expect(pdf.startsWith('%PDF-1.4')).toBe(true);
   expect(pdf.trim().endsWith('%%EOF')).toBe(true);
   ['QUITTANCE DE PRIME', 'GROUPE DES ASSURANCES DE', 'TUNISIE', '92-94 Avenue H\xe9di Cheker-TUNIS', 'JEMMALI WALID', '(144)', '(202501239811)',
-    '(HYDRITEC SYSTEMS)', '(1.428,425)', '(40,000)', '(178,791)', '(3,000)', '(0,800)', '(1.651,016)', '(006063)', '(BIAT)', 'Pour la Compagnie',
+    '(HYDRITEC SYSTEMS)', '(1.428,425)', '(40,000)', '(178,791)', '(3,000)', '(0,800)', '(1.651,016)', '(006063)', 'Pour la Compagnie',
     'Quittance pay\xe9e le : 05/10/2026', '(01)', '(10)', '(2026)', '(31)', '(03)', '(2027)'].forEach((piece) => expect(pdf).toContain(piece));
   // the xref points at each object
   const xref = Number(pdf.match(/startxref\n(\d+)/)[1]);
@@ -43,4 +43,14 @@ test('each company prints its own logo, a file of public/logos/compagnies', () =
   Object.values(COMPANY_LOGOS).forEach((file) => expect(fs.existsSync(`public/logos/compagnies/${file}`)).toBe(true));
   expect(companyLogo(' bh assurances ')).toBe('bh.jpg');
   expect(companyLogo('STAR')).toBeNull();
+});
+
+test('the payment printed: chèque with its N° (no bank), carte bancaire, or the one chosen', () => {
+  expect(paymentOf(DATA)).toEqual({ mode: 'C', piece: '006063' });
+  expect(text(drawQuittance(DATA))).not.toContain('(BIAT)');
+  const card = text(drawQuittance(DATA, {}, { mode: 'B', piece: '' }));
+  expect(card).toContain('par Carte bancaire');
+  expect(card).not.toContain('(006063)');
+  expect(text(drawQuittance(DATA, {}, { mode: 'C', piece: '778899' }))).toContain('(778899)');
+  expect(paymentOf({ ...DATA, reglements: [{ mode: 'V', piece: '1' }] })).toEqual({ mode: '', piece: '' });
 });

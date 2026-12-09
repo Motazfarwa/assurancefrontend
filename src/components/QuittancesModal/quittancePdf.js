@@ -38,8 +38,17 @@ const X = (value) => 10 + (value - 60) * UNIT;
 const Y = (value) => 10 + (value - 30) * UNIT;
 const SIZE = (value) => value * UNIT * (72 / 25.4); // a text height of the form, in points
 
+// How the quittance is shown paid: { mode: 'E' espèces | 'C' chèque | 'B' carte bancaire | '' none ticked, piece: N° du
+// chèque }, by default from its last règlement (a virement or a traite: none ticked). Chosen again in the print window.
+export const PAYMENT_MODES = [['E', 'Espèces'], ['C', 'Chèque'], ['B', 'Carte bancaire']];
+export function paymentOf(data) {
+  const pay = data?.reglements?.[data.reglements.length - 1];
+  const mode = PAYMENT_MODES.some(([code]) => code === pay?.mode) ? pay.mode : '';
+  return { mode, piece: mode === 'C' ? String(pay.piece || '').trim() : '' };
+}
+
 // images: { logo, signature } already loaded as JPEG (or null).
-export function drawQuittance(data, images = {}) {
+export function drawQuittance(data, images = {}, payment = paymentOf(data)) {
   const pdf = new PdfDocument({ width: 297, height: 210 });
   const { compagnie, police, validite, client, montants } = data;
   const header = companyPrint(compagnie.nom);
@@ -113,17 +122,14 @@ export function drawQuittance(data, images = {}) {
 
   // how it was paid
   const pay = data.reglements[data.reglements.length - 1];
-  const especes = Boolean(pay && pay.mode === 'E');
-  const cheque = Boolean(pay && pay.mode === 'C');
-  const other = Boolean(pay && !especes && !cheque);
   const paidOn = montants.solde <= 0.0005 ? (data.date_reglement || pay?.date) : null;
   const check = (checked, top) => { box(308, top, 330, top + 16); bold(checked ? 'X' : '0', 319, top + 12, 11, 'center'); };
-  check(especes, 370); bold('Espèces', 335, 382);
+  // the bank of the cheque is not printed
+  check(payment.mode === 'E', 370); bold('Espèces', 335, 382);
   bold(`Quittance payée le : ${date(paidOn)}`, 62, 412);
-  check(cheque, 400); bold('par Chèque N°', 335, 412);
-  if (cheque) { bold(pay.piece, 468, 412); bold('SUR', 512, 412); bold(pay.banque, 588, 412); }
-  check(other, 430);
-  if (other) bold(`${pay.mode === 'V' ? 'Virement' : pay.mode === 'T' ? 'Traite' : 'Autre'} ${pay.piece || ''}${pay.banque ? ` SUR ${pay.banque}` : ''}`, 335, 442);
+  check(payment.mode === 'C', 400); bold('par Chèque N°', 335, 412);
+  if (payment.mode === 'C' && payment.piece) bold(payment.piece, 468, 412);
+  check(payment.mode === 'B', 430); bold('par Carte bancaire', 335, 442);
 
   return pdf.output({ title: `Quittance ${data.num_quittance}` });
 }
@@ -139,11 +145,11 @@ export async function loadQuittancePrint(accessToken, record, signature) {
 }
 
 // The quittance as a PDF file (Blob), with its logo and signature.
-export async function quittancePdfBlob(data, signature) {
+export async function quittancePdfBlob(data, signature, payment = paymentOf(data)) {
   const file = companyLogo(data.compagnie.nom);
   const [logo, signed] = await Promise.all([
     file ? loadJpeg(`${process.env.PUBLIC_URL || ''}/logos/compagnies/${file}`) : null,
     signature ? loadJpeg(signature) : null,
   ]);
-  return new Blob([drawQuittance(data, { logo, signature: signed })], { type: 'application/pdf' });
+  return new Blob([drawQuittance(data, { logo, signature: signed }, payment)], { type: 'application/pdf' });
 }
