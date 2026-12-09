@@ -1062,7 +1062,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                                 onKeyDown={suggestionKeys}
                                 onBlur={() => setTimeout(() => setSuggestions(current => ({ ...current, open: false })), 150)}
                                 autoComplete="off"
-                                placeholder={`${new Date().getFullYear()} + code branche + chiffres`}
+                                placeholder="Saisir le N° police"
                             />
                         )}
                         {suggestions.open && !editing && (
