@@ -54,6 +54,21 @@ test('"Quittances": every one by default, or only the comptant / the terme', asy
   expect(getUnpaidStatement).toHaveBeenLastCalledWith('t', expect.objectContaining({ tc: '' }));
 });
 
+test('the dates and the criteria chosen are printed at the top of the état', async () => {
+  render(<EtatImpayeModal onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('checkbox', { name: /Entre deux dates/ }));
+  fireEvent.change(screen.getByLabelText('Date début'), { target: { value: '2026-01-01' } });
+  fireEvent.change(screen.getByLabelText('Date fin'), { target: { value: '2026-11-30' } });
+  fireEvent.click(screen.getByRole('radio', { name: 'Terme' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  const line = await screen.findByLabelText('Critères');
+  expect(line).toHaveTextContent('Échéances : du 01/01/2026 au 30/11/2026');
+  expect(line).toHaveTextContent('Affichage : Global');
+  expect(line).toHaveTextContent('Pièce : Avec pièce');
+  expect(line).toHaveTextContent('Quittances : Terme');
+  expect(line).toHaveTextContent('Compagnie : Toutes');
+});
+
 test('"Comptant" reads the quittances au comptant only', async () => {
   render(<EtatImpayeModal onClose={() => {}} />);
   fireEvent.click(screen.getByRole('radio', { name: 'Comptant' }));

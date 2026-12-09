@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { downloadMemoirePdf, fetchMemoirePdf, getClientLinks, getMemoireContacts, getRecoveryRate, getUnpaidStatement, listStatementCompanies, saveFile, sendMemoire } from '../../services/unpaidApi';
 import { getClientReglements } from '../../services/reglementClientApi';
@@ -39,7 +39,14 @@ export const RecoveryRate = ({ rate }) => <div className="eti-recovery" aria-lab
   {rate.precedente && <em className="eti-recovery-before">Taux {rate.precedente.annee} : <b>{rate.precedente.taux == null ? '—' : `${percent.format(rate.precedente.taux)} %`}</b></em>}
 </div>;
 // summary: [label, amount] lines printed under the date (the mise en demeure totals, on its first page);
-// recovery: the taux de recouvrement of the statement's scope.
+// recovery: the taux de recouvrement of the statement's scope; filtres: [label, value] of the criteria chosen, printed
+// at the top of every page (the dates first).
+const FiltersContext = createContext([]);
+function CriteriaLine() {
+  const filtres = useContext(FiltersContext);
+  if (!filtres.length) return null;
+  return <p className="eti-criteria" aria-label="Critères">{filtres.map(([label, value]) => <span key={label}>{label} : <b>{value}</b></span>)}</p>;
+}
 const letterhead = (title, summary, recovery) => <div className="eti-letterhead">
   <address>{AGENCY.map((line) => <span key={line}>{line}</span>)}</address>
   <div className="eti-head-side">
@@ -47,6 +54,7 @@ const letterhead = (title, summary, recovery) => <div className="eti-letterhead"
     {recovery && <RecoveryRate rate={recovery} />}
     {summary && <table className="eti-summary"><tbody>{summary.map(([label, value], index) => <tr key={label} className={index === summary.length - 1 ? 'is-total' : ''}><td>{label}</td><td>{money.format(value)} TND</td></tr>)}</tbody></table>}
   </div>
+  <CriteriaLine />
   <h3>{title}</h3>
 </div>;
 // Rows (already sorted by code client, compagnie, échéance) grouped by client, then, for the mémoire, by compagnie.
@@ -165,8 +173,19 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
       const items = groups ? groups.flatMap((group) => group.rows) : body.items || [];
       // One client asked for by code: its mémoire de règlement, then those of its liens, each in its own dossier.
       const dossiers = !relance && filters.code_client.trim() ? await linkedDossiers(filters.code_client.trim(), items) : null;
+      const filtres = [
+        ['Échéances', params.date_debut && params.date_fin ? `du ${formatDate(params.date_debut)} au ${formatDate(params.date_fin)}`
+          : params.date_fin ? `jusqu’au ${formatDate(params.date_fin)}` : 'toutes'],
+        ...(filters.code_client.trim() ? [['Client', `${filters.code_client.trim()} ${filters.nom_client.trim()}`.trim()]]
+          : params.nom_client ? [['Client', params.nom_client]] : []),
+        ...(relance ? [['Mise en demeure', `${jours} jours (auto particuliers) · ${joursAutres} jours (autres)`]] : [['Affichage', filters.view === 'detail' ? 'Détaillé' : 'Global']]),
+        ['Pièce', filters.piece === 'sans' ? 'Sans pièce' : 'Avec pièce'],
+        ['Quittances', { C: 'Comptant', T: 'Terme' }[params.tc] || 'Tous'],
+        ['Compagnie', compagnie || 'Toutes'],
+        ...(params.type_client ? [['Type client', params.type_client === 'S' ? 'Société' : 'Particulier']] : []),
+      ];
       if (dossiers ? !dossiers.some((dossier) => dossier.items.length) : !items.length) setError('Aucune quittance impayée ne correspond aux critères.');
-      else setPreview({ items, limit: body.limit, detail: !relance && filters.view === 'detail', sans: filters.piece === 'sans', groups, dossiers, recovery, compagnie,
+      else setPreview({ filtres, items, limit: body.limit, detail: !relance && filters.view === 'detail', sans: filters.piece === 'sans', groups, dossiers, recovery, compagnie,
         criteria: { piece: params.piece, date_debut: params.date_debut, date_fin: params.date_fin, code_compagnie: params.code_compagnie, tc: params.tc } });
     } catch (requestError) {
       setError(requestError.message);
@@ -444,7 +463,7 @@ function SendMemoireDialog({ channel, client, rows, criteria, onClose }) {
   </div>;
 }
 
-function EtatImpayePreview({ items: allItems, limit, detail, sans, groups, dossiers, recovery, compagnie, criteria, onBack, onClose }) {
+function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans, groups, dossiers, recovery, compagnie, criteria, onBack, onClose }) {
   // A client searched by code: one dossier at a time (the client, then its liens), "◀ / ▶" to move between them.
   const [current, setCurrent] = useState(0);
   const dossier = dossiers ? dossiers[current] : null;
@@ -480,7 +499,7 @@ function EtatImpayePreview({ items: allItems, limit, detail, sans, groups, dossi
     return () => observer.disconnect();
   }, []);
 
-  return <div className="eti-preview" ref={previewRef} role="dialog" aria-modal="true" aria-label={heading}>
+  return <FiltersContext.Provider value={filtres}><div className="eti-preview" ref={previewRef} role="dialog" aria-modal="true" aria-label={heading}>
     <header className="eti-preview-bar" ref={barRef}>
       <button type="button" className="expert-cancel" onClick={onBack}>← Retour aux critères</button>
       <div className="eti-preview-title"><strong>{heading}</strong>
@@ -520,5 +539,5 @@ function EtatImpayePreview({ items: allItems, limit, detail, sans, groups, dossi
           : !detail ? <StatementPage title={compagnie ? `ETAT DES IMPAYÉES — ${compagnie}` : 'ETAT DES IMPAYÉES'} rows={items} sans={sans} recovery={recovery} />
             : clients.map((client) => <MemoirePage key={client.code_client} client={client} />)}
     </div>
-  </div>;
+  </div></FiltersContext.Provider>;
 }

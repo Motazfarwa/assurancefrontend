@@ -54,7 +54,7 @@ export default function CompanyManagementModal({ moduleId = '730', onClose }) {
       const shown = items.find((item) => String(item.code_compagnie) === String(preferredCode));
       if (shown) {
         setSelectedCode(String(shown.code_compagnie)); setCodeText(String(shown.code_compagnie)); setCompany(shown);
-        setEditing(false); setCreating(false);
+        setEditing(true); setCreating(false);
       } else {
         setSelectedCode(''); setCodeText(''); setCompany(blankCompany()); setEditing(true); setCreating(true);
       }
@@ -65,8 +65,9 @@ export default function CompanyManagementModal({ moduleId = '730', onClose }) {
   useEffect(() => { loadCompanies(''); }, [loadCompanies]);
 
   function show(item) {
+    // Every field of an existing company is editable straight away: Enregistrer saves them.
     setSelectedCode(String(item.code_compagnie)); setCodeText(String(item.code_compagnie)); setCompany(item);
-    setEditing(false); setCreating(false); setError(''); setNotice('');
+    setEditing(true); setCreating(false); setError(''); setNotice('');
   }
 
   function startBlank() {
@@ -136,9 +137,8 @@ export default function CompanyManagementModal({ moduleId = '730', onClose }) {
       {loading && !company ? <div className="catalog-empty">Chargement des compagnies…</div> : <form className="catalog-body" onSubmit={save}>
         <div className="catalog-toolbar cmp-toolbar">
           {creating ? <button type="submit" className="expert-submit" disabled={saving || !codeText}>{saving ? 'Enregistrement…' : 'Ajouter la compagnie'}</button>
-            : editing ? <><button type="submit" className="expert-submit" disabled={saving}>{saving ? 'Enregistrement…' : 'Enregistrer'}</button><button type="button" className="expert-cancel" onClick={cancelEdit} disabled={saving}>Annuler</button></>
-              : <><button type="button" className="expert-submit" onClick={() => { setEditing(true); setNotice(''); }} disabled={saving || !company}>Modifier</button><button type="button" className="expert-cancel" onClick={toggleArchive} disabled={saving || !company}>{company?.archive ? 'Désarchiver' : 'Archiver'}</button></>}
-          <button type="button" className="expert-cancel cmp-list-button" onClick={() => setListing(true)} disabled={saving || (editing && !creating)}>Lister</button>
+            : <><button type="submit" className="expert-submit" disabled={saving || !company}>{saving ? 'Enregistrement…' : 'Enregistrer'}</button><button type="button" className="expert-cancel" onClick={cancelEdit} disabled={saving}>Annuler</button><button type="button" className="expert-cancel" onClick={toggleArchive} disabled={saving || !company}>{company?.archive ? 'Désarchiver' : 'Archiver'}</button></>}
+          <button type="button" className="expert-cancel cmp-list-button" onClick={() => setListing(true)} disabled={saving}>Lister</button>
           <span className="catalog-count">{companies.length} compagnie{companies.length > 1 ? 's' : ''}</span>
         </div>
 
@@ -149,7 +149,7 @@ export default function CompanyManagementModal({ moduleId = '730', onClose }) {
           </div>
           <div className="cmp-grid">
             <label className="catalog-field cmp-span-2"><span>Code compagnie</span>
-              <input value={codeText} onChange={typeCode} inputMode="numeric" readOnly={editing && !creating} autoFocus autoComplete="off" required title="Tapez un code existant pour l’ouvrir, ou un nouveau code pour ajouter une compagnie" />
+              <input value={codeText} onChange={typeCode} inputMode="numeric" autoFocus autoComplete="off" required title="Tapez un code existant pour l’ouvrir, ou un nouveau code pour ajouter une compagnie" />
             </label>
             <label className="catalog-field cmp-span-4"><span>Libellé</span>
               <input name="nom_compagnie" value={company?.nom_compagnie ?? ''} onChange={changeField} readOnly={!editing} required maxLength={50} />
