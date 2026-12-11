@@ -32,7 +32,7 @@ export function policeErrors(values, dcKeys = [], branchLength = 3) {
   // a renouvelable police has no expiration
   // a police flotte has no vehicle of its own (each police fictive has its immatriculation)
   checkRequired(values, ['code_compagnie', 'num_police', 'date_creation', 'effet', 'heure_effet', 'echeance', ...(values.renouvelable ? [] : ['expiration']), 'etat',
-    ...(values.flotte ? [] : ['num_imat']), 'risque', 'observation'], errors);
+    'risque'], errors);
   const number = text(values.num_police);
   const branch = text(values.code_branche);
   if (number.length > 15) errors.num_police = '15 caractères au maximum.';

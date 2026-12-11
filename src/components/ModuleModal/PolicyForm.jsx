@@ -267,7 +267,9 @@ const plateKey = (value) => String(value || "").replace(/\s/g, "").toUpperCase()
 // today as yyyy-mm-dd, in the local time
 const todayIso = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
 
-export default function PolicyForm({ clientCode = "", prefill = null, onStepChange, onClose, initialClient = "", embedded = false, beforeSave, onReceiptReady, saveRef, fleetRetryRef, finalLabel = "Soumettre", clientName = "" }) {
+// onSaveHere(result, withQuittance): embedded only, « Enregistrer » of a step stores the client and the police (with its
+// quittance on the quittance step) without going on to the next step.
+export default function PolicyForm({ clientCode = "", prefill = null, onStepChange, onClose, initialClient = "", embedded = false, beforeSave, onReceiptReady, saveRef, fleetRetryRef, finalLabel = "Soumettre", clientName = "", onSaveHere }) {
     const { accessToken, user } = useAuth();
     // Opened from a client file: a new policy (then its receipt) is entered for that client.
     const isCreate = Boolean(clientCode);
@@ -688,9 +690,17 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
         setStep(2);
     }
 
-    async function save(e) {
+    // « Enregistrer » of the new-client flow: the police alone (step 1) or with its quittance (step 2), then the flow ends.
+    async function saveHere(withQuittance) {
+        setError("");
+        if (Object.keys(stepErrors).length) { showStepErrors(); return; }
+        const result = await save(undefined, !withQuittance);
+        if (result && onSaveHere) onSaveHere(result, withQuittance);
+    }
+
+    async function save(e, forcePoliceOnly = false) {
         e?.preventDefault();
-        const policeOnly = !embedded && !values.flotte && step === 1;
+        const policeOnly = !values.flotte && step === 1 && (forcePoliceOnly || !embedded);
         if (!isCreate || (step !== 2 && !values.flotte && !policeOnly) || saved) return null;
         setError("");
         setMessage("");
@@ -759,7 +769,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             setMessage(result.num_quittance ? `Police ${result.num_police} enregistrée. Quittance : ${result.num_quittance}` : values.flotte ? `Police flotte ${result.num_police} enregistrée.` : `Police ${result.num_police} créée.`);
             // « Créer la police »: straight to the quittance window of that police; closed without a quittance, the police
             // stays created and « Saisir sa quittance » opens the window again
-            if (policeOnly && result.num_int) {
+            if (policeOnly && !embedded && result.num_int) {
                 const created = { client: { code: values.code_client.trim(), nom: clientName || nomClient }, police: { num_int: String(result.num_int), effet: values.effet, terme: values.terme } };
                 setQuittanceFor(created);
                 setCreatedPolice(created);
@@ -1150,7 +1160,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                         />
                         {err("date_creation")}
                     </label>
-                    {field(isCreate && !values.flotte ? "Immatriculation *" : "Immatriculation", "num_imat")}
+                    {field("Immatriculation", "num_imat")}
                 </div>
             </section>
             )}
@@ -1303,7 +1313,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             {/* the observation of the police (TPolice.obser); the quittance step of a new police has its own below */}
             {!(isCreate && step === 2) && (
             <section className="pf-section pf-observation-section pf-observation-side">
-                <h3>Observation{isCreate ? " *" : ""}</h3>
+                <h3>Observation</h3>
                 <textarea
                     className="pf-observation"
                     value={values.observation}
@@ -1527,6 +1537,11 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                     )}
                     {step === 2 && !saved && (
                         <button type="button" onClick={() => setStep(1)}>← Précédent</button>
+                    )}
+                    {embedded && onSaveHere && !values.flotte && (
+                        <button type="button" onClick={() => saveHere(step === 2)} disabled={loadedExisting || saving || saved}>
+                            {saving ? "Enregistrement..." : step === 1 ? "Enregistrer client et police" : "Enregistrer client, police et quittance"}
+                        </button>
                     )}
                     {step === 1 ? (
                         <button type="button" className="pf-primary" onClick={goToReceipt} disabled={loadedExisting || saving || saved}>

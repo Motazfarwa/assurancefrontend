@@ -24,9 +24,11 @@ test('the période is asked only once its box is ticked', () => {
   expect(quittanceErrors(quittance).periode).toBe('Ce champ est obligatoire.'); // police fictive: always asked
 });
 
-test('immatriculation, risque and observation are required; a police flotte has no immatriculation of its own', () => {
-  expect(policeErrors({ ...police, num_imat: '', risque: ' ', observation: '' })).toMatchObject({ num_imat: 'Ce champ est obligatoire.', risque: 'Ce champ est obligatoire.', observation: 'Ce champ est obligatoire.' });
-  expect(policeErrors({ ...police, num_imat: '', flotte: true }).num_imat).toBeUndefined();
+test('risque is required; immatriculation and observation are optional', () => {
+  const errors = policeErrors({ ...police, num_imat: '', risque: ' ', observation: '' });
+  expect(errors.risque).toBe('Ce champ est obligatoire.');
+  expect(errors.num_imat).toBeUndefined();
+  expect(errors.observation).toBeUndefined();
   expect(policeErrors({ ...police, expiration: '' }).expiration).toBe('Ce champ est obligatoire.');
   expect(policeErrors({ ...police, expiration: '', renouvelable: true }).expiration).toBeUndefined();
 });

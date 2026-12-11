@@ -169,6 +169,41 @@ export default function ClientManagementPage({ modal = false }) {
     return false;
   }
 
+  // « Enregistrer » of Identité / Coordonnées: the client alone, both steps checked (the first one with an error is shown).
+  async function saveClientOnly() {
+    if (!client.clientCode.trim()) { setNotice('Le code client est en cours de chargement : réessayez dans un instant.'); return; }
+    const wrong = [1, 2].find((item) => Object.keys(clientStepErrors(client, item)).length);
+    if (wrong) {
+      const count = Object.keys(clientStepErrors(client, wrong)).length;
+      setTriedSteps((current) => ({ ...current, [wrong]: true }));
+      if (wrong !== step) changeStep(wrong);
+      setNotice(`Corrigez ${count > 1 ? `les ${count} champs signalés` : 'le champ signalé'} pour enregistrer le client.`);
+      return;
+    }
+    setSaving(true);
+    setNotice('');
+    try {
+      const existing = Boolean(client._persisted);
+      const saved = await saveClient(accessToken, client, existing);
+      const record = { ...saved, _persisted: true };
+      clientSavedRef.current = true;
+      setClient(record);
+      setClients((current) => [...current.filter((item) => item.clientCode !== record.clientCode), record]);
+      setSuccessToast(existing ? 'Modifications enregistrées avec succès.' : `Client ${record.clientCode} ajouté avec succès.`);
+    } catch (error) {
+      setNotice(error.message || 'Une erreur est survenue pendant l’enregistrement.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // « Enregistrer » of Saisir police / Saisir quittance: the client and its police (and quittance) are stored, the flow ends.
+  function policySavedHere(result, withQuittance) {
+    setSavedPolicy(result);
+    const what = withQuittance ? 'police et quittance' : 'police';
+    setSuccessToast(editingClient ? `Client modifié, ${what} enregistrée${withQuittance ? 's' : ''} avec succès.` : `Client et ${what} enregistrés avec succès.`);
+  }
+
   function goToNextStep() {
     if (step === 1 && !client.clientCode.trim()) {
       setNotice('Le code client est en cours de chargement : réessayez dans un instant.');
@@ -261,7 +296,7 @@ export default function ClientManagementPage({ modal = false }) {
           {step === 2 && <CoordinatesFields client={client} updateField={updateField} />}
           {notice && <p className="client-save-notice" role="status">{notice}</p>}
           {/* Distinct keys: React must not turn the clicked "Suivant" into the step-2 submit button (that submitted the form on the same click). */}
-          <div className="client-form-actions">{step === 1 ? <><button key="close" type="button" className="client-secondary-button" onClick={() => navigate('/workspace')}>Fermer</button><button key="next" type="button" className="client-primary-button" onClick={goToNextStep}>Suivant →</button></> : <><button key="back" type="button" className="client-secondary-button" onClick={() => changeStep(1)}>← Précédent</button>{!newFlow && <button key="save" type="submit" className="client-secondary-button" disabled={saving}>{saving ? 'Enregistrement…' : 'Enregistrer les modifications'}</button>}<button key="next-policy" type="button" className="client-primary-button" onClick={goToNextStep} disabled={saving}>Suivant : police →</button></>}</div>
+          <div className="client-form-actions">{step === 1 ? <><button key="close" type="button" className="client-secondary-button" onClick={() => navigate('/workspace')}>Fermer</button><button key="save-1" type="button" className="client-secondary-button" onClick={saveClientOnly} disabled={saving}>{saving ? 'Enregistrement…' : editingClient ? 'Enregistrer les modifications' : 'Enregistrer le client'}</button><button key="next" type="button" className="client-primary-button" onClick={goToNextStep} disabled={saving}>Suivant →</button></> : <><button key="back" type="button" className="client-secondary-button" onClick={() => changeStep(1)}>← Précédent</button><button key="save" type="button" className="client-secondary-button" onClick={saveClientOnly} disabled={saving}>{saving ? 'Enregistrement…' : editingClient ? 'Enregistrer les modifications' : 'Enregistrer le client'}</button><button key="next-policy" type="button" className="client-primary-button" onClick={goToNextStep} disabled={saving}>Suivant : police →</button></>}</div>
         </form></FieldErrors.Provider>}
         {client.clientCode && (
           <div className={`policy-modal-expanded client-policy-embedded${step === 3 ? '' : ' is-hidden'}`}>
@@ -278,6 +313,7 @@ export default function ClientManagementPage({ modal = false }) {
               onReceiptReady={() => changeStep(4)}
               finalLabel="Suivant : règlement →"
               clientName={clientDisplayName}
+              onSaveHere={policySavedHere}
             />
           </div>
         )}

@@ -42,17 +42,16 @@ test('« Créer la police » stores the police, then its quittances with their c
   expect(screen.queryByText('IND conducteur')).not.toBeInTheDocument();
   // the observation of the police, typed at its creation
   // eslint-disable-next-line testing-library/no-node-access
-  fireEvent.change(screen.getByRole('heading', { name: 'Observation *' }).parentElement.querySelector('textarea'), { target: { value: 'GARAGE FERME' } });
+  fireEvent.change(screen.getByRole('heading', { name: 'Observation' }).parentElement.querySelector('textarea'), { target: { value: 'GARAGE FERME' } });
   // Tous risques ticks Revalorisation, its date today
   fireEvent.click(screen.getByRole('checkbox', { name: 'Tous risques' }));
   expect(screen.getByRole('checkbox', { name: 'Revalorisation' })).toBeChecked();
   const now = new Date();
   expect(screen.getByLabelText('Date de revalorisation').value).toBe(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
-  // immatriculation, risque and observation are required
+  // risque is required; immatriculation and observation are optional
   fireEvent.click(screen.getByRole('button', { name: 'Créer la police' }));
-  expect(await screen.findByText(/Corrigez les 2 champs signalés/)).toBeInTheDocument();
+  expect(await screen.findByText(/Corrigez le champ signalé/)).toBeInTheDocument();
   expect(posts).toHaveLength(0);
-  fireEvent.change(screen.getByLabelText(/^Immatriculation */), { target: { value: '123TU4567' } });
   fireEvent.change(screen.getByLabelText(/^Risque */), { target: { value: 'VOITURE' } });
   fireEvent.click(screen.getByRole('button', { name: 'Créer la police' }));
   await waitFor(() => expect(posts).toHaveLength(1));
@@ -76,4 +75,22 @@ test('« Créer la police » stores the police, then its quittances with their c
   await waitFor(() => expect(posts).toHaveLength(2));
   expect(posts[1].body).toMatchObject({ num_int: '2026011444444', prime_net: 1000, commission: 90, prime_total: 1200 });
   expect(await screen.findByText(/Quittance Q2 enregistrée/)).toBeInTheDocument();
+});
+
+test('in the new-client flow, « Enregistrer client et police » stores the client then the police alone, and ends the flow', async () => {
+  const beforeSave = jest.fn(() => Promise.resolve());
+  const onSaveHere = jest.fn();
+  render(<div className="policy-modal-expanded"><PolicyForm embedded clientCode="2973" clientName="JEMMALI WALID" beforeSave={beforeSave} onSaveHere={onSaveHere} onReceiptReady={() => {}} /></div>);
+  const number = await screen.findByRole('textbox', { name: 'N° Police' });
+  fireEvent.change(number, { target: { value: '2026011444444' } });
+  await screen.findByDisplayValue('AUTO PARTICULIER', {}, { timeout: 4000 });
+  fireEvent.change(screen.getByLabelText(/^Risque */), { target: { value: 'VOITURE' } });
+  expect(screen.getByRole('button', { name: 'Suivant : quittance →' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer client et police' }));
+  await waitFor(() => expect(onSaveHere).toHaveBeenCalledWith(expect.objectContaining({ num_int: '2026011444444' }), false));
+  expect(beforeSave).toHaveBeenCalled();
+  expect(posts).toHaveLength(1);
+  expect(posts[0].body.quittance).toBeNull();
+  // no quittance window in the flow
+  expect(screen.queryByLabelText('Prime totale *')).not.toBeInTheDocument();
 });
