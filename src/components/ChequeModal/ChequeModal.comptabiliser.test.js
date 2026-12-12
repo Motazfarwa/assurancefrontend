@@ -33,18 +33,37 @@ test('"À verser": the quittances paid can be comptabilisées in the feuille de 
   // only offered for a piece "à verser"
   expect(screen.queryByLabelText(label)).not.toBeInTheDocument();
   fireEvent.click(screen.getByLabelText('À verser'));
-  fireEvent.click(screen.getByLabelText(label));
+  // FC ticked by default
+  expect(screen.getByLabelText(label)).toBeChecked();
   fireEvent.change(screen.getByPlaceholderText('Nouveau n° de pièce'), { target: { value: 'ESP1' } });
-  fireEvent.change(screen.getByLabelText('Montant'), { target: { value: '120' } });
   fireEvent.change(screen.getByLabelText('Compte de versement *'), { target: { value: 'ATB1' } });
   // nothing split over a quittance: nothing to comptabilise
+  fireEvent.change(document.querySelector('input.chq-amount'), { target: { value: '0' } });
   fireEvent.click(screen.getByRole('button', { name: 'Ajouter' }));
   expect(await screen.findByText('Pour comptabiliser dans la feuille de caisse, répartissez le montant sur au moins une quittance.')).toBeInTheDocument();
   expect(createPiece).not.toHaveBeenCalled();
 
-  fireEvent.change(document.querySelector('input.chq-amount'), { target: { value: '120' } });
+  // the montant typed is spread over the quittance: nothing left, no trop perçu
+  fireEvent.change(document.querySelector('input.chq-amount'), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Répartir automatiquement' }));
+  fireEvent.change(screen.getByLabelText('Montant'), { target: { value: '120' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Répartir automatiquement' }));
+  expect(document.querySelector('input.chq-amount')).toHaveValue(120);
+  expect(screen.getByLabelText('Solde')).toHaveValue('0,000');
+  expect(screen.queryByText('Trop perçu enregistré')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Ajouter' }));
   await waitFor(() => expect(createPiece).toHaveBeenCalledWith('t', expect.objectContaining({ a_verser: true, comptabiliser: true, allocations: [{ num_quittance: '20261001136712', montant: 120 }] })));
   // Date_Comptabiliser: the date saisie
   expect(await screen.findByText(/comptabilisées le 12\/11\/2026/)).toBeInTheDocument();
+});
+
+test('the montant typed is spread over the unpaid quittances at once: a montant covering them leaves a solde of 0', async () => {
+  render(<ChequeModal onClose={() => {}} />);
+  fireEvent.change(screen.getByPlaceholderText('Ex : 2973'), { target: { value: '2973' } });
+  await waitFor(() => expect(screen.getByPlaceholderText('Saisir un nom ou un prénom')).toHaveValue('BEN SALAH ALI'), { timeout: 2000 });
+  fireEvent.click(screen.getByLabelText('À verser'));
+  fireEvent.change(screen.getByLabelText('Montant'), { target: { value: '120' } });
+  expect(document.querySelector('input.chq-amount')).toHaveValue(120);
+  expect(screen.getByLabelText('Solde')).toHaveValue('0,000');
+  expect(screen.queryByText('Trop perçu enregistré')).not.toBeInTheDocument();
 });

@@ -14,7 +14,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const money = (value) => (value == null || value === '' ? '' : Number(value).toLocaleString('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 }));
 const shortDate = (value) => (value ? String(value).slice(0, 10).split('-').reverse().join('/') : '');
 const num = (value) => (value === '' || value == null ? 0 : Number(value) || 0);
-const blankForm = () => ({ nump: '', typep: 'C', datep: today(), montant: '', code_banque: '', a_verser: false, en_instance: false, compte_versement: '', comptabiliser: false });
+const blankForm = () => ({ nump: '', typep: 'C', datep: today(), montant: '', code_banque: '', a_verser: false, en_instance: false, compte_versement: '', comptabiliser: true }); // FC (feuille de caisse) ticked by default
 // A piece stored in TPiece is "en instance" until settled; ticking "À verser" then pays it in (it becomes a règlement in TRegCli).
 const storedStatus = (piece) => ({ a_verser: false, en_instance: piece.regle !== 'O', compte_versement: '' });
 
@@ -41,6 +41,8 @@ export default function ChequeModal({ onClose, initialClientCode = '' }) {
   const [pieces, setPieces] = useState([]);
   const [form, setForm] = useState(blankForm);
   const [alloc, setAlloc] = useState({});
+  // Until an amount is typed on a quittance, the montant of the piece is spread over the quittances as it is typed.
+  const manualAlloc = useRef(false);
   // Quittances whose rest is written off as a moins perçu (pièce à verser only, as the legacy)
   const [writeOff, setWriteOff] = useState({});
   const [editing, setEditing] = useState(false); // the typed piece number is a piece already stored
@@ -111,6 +113,7 @@ export default function ChequeModal({ onClose, initialClientCode = '' }) {
         setQuittances(overview.quittances);
         setPieces(overview.pieces);
         setAlloc(pendingImport.current ? importedAlloc(overview.quittances, pendingImport.current) : {});
+        manualAlloc.current = false;
         setWriteOff({});
         pendingImport.current = null;
         setEditing(false);
@@ -172,8 +175,8 @@ export default function ChequeModal({ onClose, initialClientCode = '' }) {
   }
 
   // Spreads the amount over the oldest receipts shown first.
-  function autoSpread() {
-    let left = num(form.montant);
+  function spread(amount) {
+    let left = num(amount);
     const next = {};
     shown.forEach((row) => {
       const available = Number(row.solde) - Number(row.instance);
@@ -181,7 +184,15 @@ export default function ChequeModal({ onClose, initialClientCode = '' }) {
       if (part > 0) next[row.num_quittance] = part.toFixed(3);
       left -= part;
     });
-    setAlloc(next);
+    return next;
+  }
+  function autoSpread() {
+    manualAlloc.current = false;
+    setAlloc(spread(form.montant));
+  }
+  function changeMontant(value) {
+    change({ montant: value });
+    if (!editing && !manualAlloc.current && client) setAlloc(spread(value));
   }
 
   function payload() {
@@ -220,6 +231,7 @@ export default function ChequeModal({ onClose, initialClientCode = '' }) {
       // The statut of a batch of cheques is kept for the next one.
       setForm((current) => (batchRef.current && action === 'create' ? { ...blankForm(), a_verser: current.a_verser, en_instance: current.en_instance, compte_versement: current.compte_versement, comptabiliser: current.comptabiliser } : blankForm()));
       setAlloc({});
+      manualAlloc.current = false;
       setWriteOff({});
       setEditing(false);
       await loadClient(client.code_client);
@@ -349,6 +361,7 @@ export default function ChequeModal({ onClose, initialClientCode = '' }) {
   fillRef.current = (item) => {
     setForm((current) => ({ ...blankForm(), a_verser: current.a_verser, en_instance: current.en_instance, compte_versement: current.compte_versement }));
     setAlloc({});
+    manualAlloc.current = false;
     setWriteOff({});
     setEditing(false);
     const position = `${batchRef.current.current + 1} / ${batchRef.current.items.length}`;
@@ -449,7 +462,7 @@ export default function ChequeModal({ onClose, initialClientCode = '' }) {
             </label>
             <label>Date échéance<input type="date" value={form.datep} onChange={(event) => change({ datep: event.target.value })} /></label>
             <label>Date saisie<input value={shortDate(today())} readOnly /></label>
-            <label>Montant<input type="number" step="any" min="0" value={form.montant} onChange={(event) => change({ montant: event.target.value })} /></label>
+            <label>Montant<input type="number" step="any" min="0" value={form.montant} onChange={(event) => changeMontant(event.target.value)} /></label>
             <label>Solde<input value={money(solde)} readOnly title={form.a_verser && solde > 0.0005 ? 'Non réparti : enregistré en trop perçu du client' : undefined} />{form.a_verser && solde > 0.0005 && <small className="chq-due-note">Trop perçu enregistré</small>}</label>
           </fieldset>
 
@@ -531,7 +544,7 @@ export default function ChequeModal({ onClose, initialClientCode = '' }) {
                       <td className="chq-number">{money(row.solde)}</td>
                       <td className="chq-number">{money(row.instance)}</td>
                       <td className={`chq-number${reste < -0.0005 ? ' is-over' : ''}`}>{money(reste)}</td>
-                      <td><input className="chq-amount" type="number" step="any" min="0" value={alloc[row.num_quittance] ?? ''} onChange={(event) => setAlloc((current) => ({ ...current, [row.num_quittance]: event.target.value }))} /></td>
+                      <td><input className="chq-amount" type="number" step="any" min="0" value={alloc[row.num_quittance] ?? ''} onChange={(event) => { manualAlloc.current = true; setAlloc((current) => ({ ...current, [row.num_quittance]: event.target.value })); }} /></td>
                       <td className="chq-center"><input type="checkbox" aria-label={`Moins perçu ${row.num_quittance}`} disabled={!canWriteOff}
                         title={canWriteOff ? `Solder : ${money(reste)} enregistré en moins perçu` : 'Pièce à verser, montant saisi et reste à régler'}
                         checked={Boolean(canWriteOff && writeOff[row.num_quittance])} onChange={(event) => setWriteOff((current) => ({ ...current, [row.num_quittance]: event.target.checked }))} /></td>

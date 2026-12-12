@@ -36,7 +36,7 @@ const blank = () => ({
   Num_Int: '', Num_Imat: '', Code_Client: '', nom_client: '', Code_Compagnie_Assure: '', Code_Type_Branche: '', code_branche: '', Risque: '',
   Tiers1: '', Code_Compagnie_Advers1: '0', Num_Imat1: '', Num_Int1: '', Num_Sinistre_Compagnie_Advers1: '',
   Type_Sinistre: '', Garantie: '', Type_Degats: '', Degats: '', Code_Responsabilite: '0', IDA: false,
-  Code_Expert1: '0', Montant_Devis: '0', Montant_Rapport: '0', Montant_Quittance: '0', Montant_Reglement: '0', Regle: false, Date_Reglement: '', Cloture: false, Date_Cloture: '',
+  Code_Expert1: '0', Montant_Devis: '0', Montant_Facture: '0', Montant_Rapport: '0', Montant_Quittance: '0', Montant_Reglement: '0', Regle: false, Date_Reglement: '', Cloture: false, Date_Cloture: '',
   Observation: '',
 });
 
@@ -926,6 +926,7 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
               </select>
             </label>
             {input('Montant devis', 'Montant_Devis', { type: 'number' })}
+            {input('Montant facture', 'Montant_Facture', { type: 'number' })}
             {input('Montant rapport', 'Montant_Rapport', { type: 'number' })}
             {input('Montant quittance', 'Montant_Quittance', { type: 'number' })}
             {input('Montant réglé', 'Montant_Reglement', { type: 'number' })}

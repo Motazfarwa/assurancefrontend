@@ -267,6 +267,10 @@ const plateKey = (value) => String(value || "").replace(/\s/g, "").toUpperCase()
 // today as yyyy-mm-dd, in the local time
 const todayIso = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
 
+// The montant and the solde of a new quittance are its prime totale (shown, not typed).
+const FOLLOWS_PRIME_TOTALE = new Set(["montant_quittance", "solde_quittance"]);
+const AUTO_BRANCH = /AUTO|MOTO|VEHICULE|DEUX ROUES/i;
+
 // onSaveHere(result, withQuittance): embedded only, « Enregistrer » of a step stores the client and the police (with its
 // quittance on the quittance step) without going on to the next step.
 export default function PolicyForm({ clientCode = "", prefill = null, onStepChange, onClose, initialClient = "", embedded = false, beforeSave, onReceiptReady, saveRef, fleetRetryRef, finalLabel = "Soumettre", clientName = "", onSaveHere }) {
@@ -462,7 +466,8 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                     type={type}
                     step={type === "number" ? "any" : undefined}
                     value={values[name]}
-                    readOnly={(name === "code_client" && Boolean(clientCode)) || locked}
+                    readOnly={(name === "code_client" && Boolean(clientCode)) || (isCreate && FOLLOWS_PRIME_TOTALE.has(name)) || locked}
+                    title={isCreate && FOLLOWS_PRIME_TOTALE.has(name) ? "Égal à la prime totale" : undefined}
                     onChange={e => updateLinked(name, e.target.value)}
                 />
             )}
@@ -561,6 +566,15 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
         || null;
     const tauxComm = branch?.taux_comm == null ? null : Number(branch.taux_comm); // commission rate (0.1 = 10 %)
     const nomBrancheShown = branch?.nom_branche || (loadedExisting ? nomBranche : "");
+    // The branch's rate known after the prime nette was typed: the commission still empty is computed.
+    useEffect(() => {
+        if (tauxComm == null) return;
+        setValues(prev => (prev.prime_net !== "" && prev.commission === "" ? { ...prev, commission: String(Math.round(Number(prev.prime_net) * tauxComm * 1000) / 1000) } : prev));
+    }, [tauxComm]);
+    // An automobile police (its branch named AUTO…, MOTO…, VEHICULE…, DEUX ROUES, as the état des impayés reads it; a
+    // stored police without branch name but with an immatriculation too): only it has an immatriculation, Tous risques /
+    // Dommages cumulés, the garanties véhicule and a carte verte. A police flotte has no vehicle of its own.
+    const isAuto = !values.flotte && (AUTO_BRANCH.test(nomBrancheShown) || (loadedExisting && !nomBrancheShown && Boolean(String(values.num_imat || "").trim())));
 
     // "Police flotte" ticked on a new police: the N° police is the next one of the chosen prefix (prefix + year + counter),
     // as the legacy software numbers them; unticked, an automatic number is taken away.
@@ -757,7 +771,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 credentials: "include",
-                body: JSON.stringify({ police, quittance: values.flotte || policeOnly ? null : quittance, garanties, carte_verte: values.flotte ? null : carte_verte, dommages_cumules, revalorisation })
+                body: JSON.stringify({ police, quittance: values.flotte || policeOnly ? null : quittance, garanties: isAuto ? garanties : null, carte_verte: isAuto ? carte_verte : null, dommages_cumules: isAuto ? dommages_cumules : null, revalorisation })
             });
             const result = await response.json().catch(() => ({}));
             if (!response.ok) {
@@ -1160,7 +1174,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                         />
                         {err("date_creation")}
                     </label>
-                    {field("Immatriculation", "num_imat")}
+                    {isAuto && field("Immatriculation", "num_imat")}
                 </div>
             </section>
             )}
@@ -1327,7 +1341,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             )}
 
             {!(isCreate && step === 2) && (
-            <fieldset className="pf-right-column pf-lockable" disabled={locked}>
+            isAuto && <fieldset className="pf-right-column pf-lockable" disabled={locked}>
             <div className="pf-tousrisque">
                 {/* Tous risques and Dommages cumulés are two kinds of cover: one or the other. Ticking one ticks Revalorisation. */}
                 <label className="pf-check">
@@ -1457,7 +1471,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                     {field("Montant quittance", "montant_quittance", "number")}
                     {field("Solde quittance", "solde_quittance", "number")}
                     {field("N° Attestation", "num_attestation")}
-                    <div className="pf-field">
+                    {isAuto && <div className="pf-field">
                         <span>&nbsp;</span>
                         <div className="pf-check-row pf-check-yesno-row">
                             {/* ticked: the popup asks the dates, the période consommée, the solde and the observations */}
@@ -1468,8 +1482,8 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                             </label>
                         </div>
                         {err("cv_du") || err("cv_au")}
-                    </div>
-                    {values.carte_verte && <CarteVerteSummary values={values} onEdit={() => setCvOpen(true)} />}
+                    </div>}
+                    {isAuto && values.carte_verte && <CarteVerteSummary values={values} onEdit={() => setCvOpen(true)} />}
                     {cvOpen && <CarteVerteDialog value={values} echeance={values.expiration}
                         onCancel={() => setCvOpen(false)}
                         onSave={(carte) => { setValues(prev => ({ ...prev, ...carte, carte_verte: true })); setCvOpen(false); }} />}

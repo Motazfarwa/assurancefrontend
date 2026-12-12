@@ -47,14 +47,15 @@ function CriteriaLine() {
   if (!filtres.length) return null;
   return <p className="eti-criteria" aria-label="Critères">{filtres.map(([label, value]) => <span key={label}>{label} : <b>{value}</b></span>)}</p>;
 }
-const letterhead = (title, summary, recovery) => <div className="eti-letterhead">
+// criteria: false on a mémoire de règlement (sent to the client: no criteria line).
+const letterhead = (title, summary, recovery, criteria = true) => <div className="eti-letterhead">
   <address>{AGENCY.map((line) => <span key={line}>{line}</span>)}</address>
   <div className="eti-head-side">
     <span className="eti-date">Date : <b>{formatDate(today())}</b></span>
     {recovery && <RecoveryRate rate={recovery} />}
     {summary && <table className="eti-summary"><tbody>{summary.map(([label, value], index) => <tr key={label} className={index === summary.length - 1 ? 'is-total' : ''}><td>{label}</td><td>{money.format(value)} TND</td></tr>)}</tbody></table>}
   </div>
-  <CriteriaLine />
+  {criteria && <CriteriaLine />}
   <h3>{title}</h3>
 </div>;
 // Rows (already sorted by code client, compagnie, échéance) grouped by client, then, for the mémoire, by compagnie.
@@ -331,7 +332,7 @@ function StatementPage({ title, rows, sans, summary, recovery }) {
 // One client's "Mémoire de règlement": its unpaid quittances by compagnie.
 function MemoirePage({ client }) {
   return <article className="eti-page">
-    {letterhead('MÉMOIRE DE RÈGLEMENT')}
+    {letterhead('MÉMOIRE DE RÈGLEMENT', null, null, false)}
     <dl className="eti-client-card">
       <dt>Client</dt><dd><b>{client.code_client}</b>&nbsp;&nbsp;{client.nom_client}</dd>
       <dt>Adresse</dt><dd>{client.adresse || '—'}</dd>
@@ -532,7 +533,7 @@ function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans,
     {limit > 0 && items.length >= limit && <p className="eti-limit eti-preview-limit">Résultats limités à {limit} quittances : précisez les critères.</p>}
     <div className="eti-report">
       {dossier ? (items.length ? clients.map((client) => <MemoirePage key={client.code_client} client={client} />)
-        : <article className="eti-page">{letterhead('MÉMOIRE DE RÈGLEMENT')}<p className="eti-empty">Aucune quittance impayée pour le client {dossier.code_client} {dossier.nom_client} : voyez ses liens.</p></article>)
+        : <article className="eti-page">{letterhead('MÉMOIRE DE RÈGLEMENT', null, null, false)}<p className="eti-empty">Aucune quittance impayée pour le client {dossier.code_client} {dossier.nom_client} : voyez ses liens.</p></article>)
         : groups ? groups.map((group, index) => <StatementPage key={group.title} title={compagnie ? `${group.title} — ${compagnie}` : group.title} rows={group.rows} sans={sans}
           summary={index === 0 ? [['Total automobile particuliers', total(groups[0].rows)], ['Total autres', total(groups[1].rows)], ['Total général', grandTotal]] : undefined}
           recovery={index === 0 ? recovery : undefined} />)
