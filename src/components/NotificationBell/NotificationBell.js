@@ -4,6 +4,7 @@ import { useClient } from '../../contexts/ClientContext';
 import { navigate } from '../../navigation';
 import { getClientByCode } from '../../services/clientApi';
 import { listIncompleteClients, listNotifications, markNotificationsRead } from '../../services/notificationApi';
+import { listSignatureReminders, setPoliceSignature } from '../../services/policeSignatureApi';
 import HistoryDetailDialog from '../HistoriqueModal/HistoryDetailDialog';
 import './NotificationBell.css';
 
@@ -30,10 +31,21 @@ export default function NotificationBell({ onOpenHistory }) {
   const [matches, setMatches] = useState(null); // the answer to the search, with the text it answers
   const rootRef = useRef(null);
 
+  // Polices non signées whose date de rappel has come (the user's own; every user's for the administrator).
+  const [reminders, setReminders] = useState([]);
+  const [signError, setSignError] = useState('');
   const load = useCallback(() => {
     if (!accessToken) return Promise.resolve();
+    listSignatureReminders(accessToken).then((body) => setReminders(body.items || [])).catch(() => {});
     return listNotifications(accessToken, user.isAdmin ? 100 : 30).then((body) => { setData(body); setError(''); }).catch((loadError) => setError(loadError.message));
   }, [accessToken, user.isAdmin]);
+  async function markSigned(numInt) {
+    setSignError('');
+    try {
+      await setPoliceSignature(accessToken, numInt, { signee: true });
+      setReminders((current) => current.filter((item) => item.num_int !== numInt));
+    } catch (markError) { setSignError(markError.message); }
+  }
 
   useEffect(() => {
     load();
@@ -104,7 +116,8 @@ export default function NotificationBell({ onOpenHistory }) {
         aria-label={unread ? `Notifications : ${unread} nouvelle${unread > 1 ? 's' : ''}` : 'Notifications'} title="Notifications">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg>
         {unread > 0 && <span className="notif-count">{unread > 99 ? '99+' : unread}</span>}
-        {!unread && incomplete?.total > 0 && <span className="notif-alert-dot" title="Clients à compléter" />}
+        {!unread && reminders.length > 0 && <span className="notif-count notif-count-reminder" title="Polices non signées à rappeler">{reminders.length}</span>}
+        {!unread && !reminders.length && incomplete?.total > 0 && <span className="notif-alert-dot" title="Clients à compléter" />}
       </button>
       {open && (
         <div className="notif-panel" role="dialog" aria-label="Notifications">
@@ -112,6 +125,15 @@ export default function NotificationBell({ onOpenHistory }) {
             <strong>Notifications</strong>
             <small>{user.isAdmin ? 'Actions de tous les utilisateurs' : 'Vos actions'}</small>
           </div>
+          {reminders.length > 0 && <div className="notif-reminders" aria-label="Polices non signées à rappeler">
+            <strong>{reminders.length} police{reminders.length > 1 ? 's' : ''} non signée{reminders.length > 1 ? 's' : ''} à rappeler</strong>
+            <ul>{reminders.map((item) => <li key={item.num_int}>
+              <span><b>{item.num_police || item.num_int}</b>{item.nom_compagnie ? ` · ${item.nom_compagnie}` : ''}
+                <small>{item.code_client} {item.nom_client} · rappel du {String(item.date_rappel).split('-').reverse().join('/')}{user.isAdmin && item.utilisateur ? ` · ${item.utilisateur}` : ''}</small></span>
+              <button type="button" onClick={() => markSigned(item.num_int)}>Signée</button>
+            </li>)}</ul>
+            {signError && <small role="alert">{signError}</small>}
+          </div>}
           {incomplete?.total > 0 && <div className="notif-incomplete">
             <button type="button" className="notif-incomplete-head" aria-expanded={showIncomplete} onClick={() => setShowIncomplete((value) => !value)}>
               <span><strong>{incomplete.total} client{incomplete.total > 1 ? 's' : ''} à compléter</strong>

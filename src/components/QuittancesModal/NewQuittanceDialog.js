@@ -5,17 +5,18 @@ import { API_BASE_URL } from '../../services/apiBase';
 import { createQuittance, searchRecords } from '../../services/clientRecordsApi';
 import { ClientPickDialog } from '../ModuleLinks/ModuleLinks';
 import { showToast } from '../../services/toast';
+import { COMPUTED_HINTS, quittanceTotals, TOTAL_PARTS } from '../ModuleModal/quittanceTotals';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const num = (value) => (value === '' || value == null ? null : Number(value));
 const at = (day) => (day ? `${day}T00:00:00` : null);
-const blankRow = (echeance) => ({ num_quittance: '', echeance, tc: 'C', prime_net: '', prime_total: '', commission: '' });
+const blankRow = (echeance) => ({ num_quittance: '', echeance, tc: 'C', prime_net: '', frais_quit: '', taxe: '', prime_total: '', timbre: '', cout_attestation: '', transport: '', montant_quittance: '', solde_quittance: '', commission: '' });
 // A police en vigueur: état AN (affaire nouvelle) or RV (remise en vigueur), and not expired (as in Gestion des polices).
 export const inForce = (police) => ['AN', 'RV'].includes(String(police.etat || '').trim().toUpperCase())
   && (!police.expiration || String(police.expiration).slice(0, 10) >= today());
 
-// "Nouvelle quittance" (Gestion des quittances): the client, one of its polices, then the quittance. Its montant and its
-// solde are the prime totale (nothing paid yet); the number is given by the server when left empty.
+// "Nouvelle quittance" (Gestion des quittances): the client, one of its polices, then the quittance. Prime totale, montant
+// and solde are computed from their parts (quittanceTotals); the number is given by the server when left empty.
 // initialClient / initialPolice: opened right after « Créer la police » (Gestion des polices): that client, that police
 // chosen (even before its effet), its échéance the police's date d'effet.
 export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initialClient = null, initialPolice = null }) {
@@ -32,8 +33,11 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
   // quittance step of a new police computes it (it can still be typed)
   const [taux, setTaux] = useState(null);
   const commissionOf = (primeNette) => (primeNette === '' || taux == null ? '' : String(Math.round(Number(primeNette) * taux * 1000) / 1000));
-  const setRow = (index, key, value) => setRows((current) => current.map((row, i) => (i !== index ? row
-    : { ...row, [key]: value, ...(key === 'prime_net' && taux != null ? { commission: commissionOf(value) } : {}) })));
+  const setRow = (index, key, value) => setRows((current) => current.map((row, i) => {
+    if (i !== index) return row;
+    const next = { ...row, [key]: value, ...(key === 'prime_net' && taux != null ? { commission: commissionOf(value) } : {}) };
+    return TOTAL_PARTS.has(key) ? { ...next, ...quittanceTotals(next) } : next;
+  }));
   const removeRow = (index) => setRows((current) => current.filter((_, i) => i !== index));
 
   useEffect(() => {
@@ -92,18 +96,20 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
   async function submit(event) {
     event.preventDefault();
     if (!values.num_int) { setState({ busy: false, error: 'Choisissez la police de la quittance.' }); return; }
-    const missing = rows.findIndex((row) => num(row.prime_total) == null);
-    if (missing >= 0) { setState({ busy: false, error: rows.length > 1 ? `La prime totale de la quittance ${missing + 1} est obligatoire.` : 'La prime totale est obligatoire.' }); return; }
+    const missing = rows.findIndex((row) => num(row.prime_net) == null);
+    if (missing >= 0) { setState({ busy: false, error: rows.length > 1 ? `La prime nette de la quittance ${missing + 1} est obligatoire.` : 'La prime nette est obligatoire.' }); return; }
     setState({ busy: true, error: '' });
     const stored = [];
     let pending = rows;
     try {
       for (const row of rows) {
-        const total = num(row.prime_total);
+        const totals = quittanceTotals(row);
         const result = await createQuittance(accessToken, {
           num_int: values.num_int, code_client: client.code, num_quittance: row.num_quittance.trim() || null,
           date_saisie: at(today()), date_emission: at(values.date_emission), echeance: at(row.echeance), tc: row.tc,
-          prime_net: num(row.prime_net), prime_total: total, commission: num(row.commission), montant_quittance: total, solde_quittance: total,
+          prime_net: num(row.prime_net), frais_quit: num(row.frais_quit), taxe: num(row.taxe), prime_total: num(totals.prime_total),
+          timbre: num(row.timbre), cout_attestation: num(row.cout_attestation), transport: num(row.transport),
+          commission: num(row.commission), montant_quittance: num(totals.montant_quittance), solde_quittance: num(totals.solde_quittance),
         });
         stored.push(result.num_quittance);
         pending = pending.slice(1);
@@ -147,8 +153,11 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
                 <label className="module-links-field"><span>N° quittance</span><input value={row.num_quittance} maxLength={15} onChange={(event) => setRow(index, 'num_quittance', event.target.value)} placeholder="Automatique si vide" /></label>
                 <label className="module-links-field"><span>TC</span><select value={row.tc} onChange={(event) => setRow(index, 'tc', event.target.value)}><option value="C">C · comptant</option></select></label>
                 <label className="module-links-field"><span>Échéance</span><input type="date" value={row.echeance} onChange={(event) => setRow(index, 'echeance', event.target.value)} /></label>
-                <label className="module-links-field"><span>Prime nette</span><input type="number" step="0.001" value={row.prime_net} onChange={(event) => setRow(index, 'prime_net', event.target.value)} /></label>
-                <label className="module-links-field"><span>Prime totale *</span><input type="number" step="0.001" value={row.prime_total} onChange={(event) => setRow(index, 'prime_total', event.target.value)} /></label>
+                <label className="module-links-field"><span>Prime nette *</span><input type="number" step="0.001" value={row.prime_net} onChange={(event) => setRow(index, 'prime_net', event.target.value)} /></label>
+                {[['frais_quit', 'Coût de quittance'], ['taxe', 'Taxes']].map(([key, text]) => <label key={key} className="module-links-field"><span>{text}</span><input type="number" step="0.001" min="0" value={row[key]} onChange={(event) => setRow(index, key, event.target.value)} /></label>)}
+                <label className="module-links-field"><span>Prime totale</span><input type="number" value={row.prime_total} readOnly title={COMPUTED_HINTS.prime_total} /></label>
+                {[['timbre', 'Timbre'], ['cout_attestation', 'Coût d’attestation'], ['transport', 'Frais de transport']].map(([key, text]) => <label key={key} className="module-links-field"><span>{text}</span><input type="number" step="0.001" min="0" value={row[key]} onChange={(event) => setRow(index, key, event.target.value)} /></label>)}
+                <label className="module-links-field"><span>Montant quittance</span><input type="number" value={row.montant_quittance} readOnly title={COMPUTED_HINTS.montant_quittance} /></label>
                 <label className="module-links-field"><span>{taux == null ? 'Commission' : `Commission (${Math.round(taux * 10000) / 100} % de la prime nette)`}</span><input type="number" step="0.001" value={row.commission} onChange={(event) => setRow(index, 'commission', event.target.value)} /></label>
               </div>
             </fieldset>)}

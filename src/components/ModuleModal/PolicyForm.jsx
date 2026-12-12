@@ -10,6 +10,8 @@ import PoliceFictiveWizard, { storeDraft } from "../FlotteDialog/PoliceFictiveWi
 import { policeErrors, quittanceErrors, REQUIRED_POLICY_FIELDS } from "./policyValidation";
 import CarteVerteDialog, { CarteVerteSummary } from "../CarteVerteDialog/CarteVerteDialog";
 import NewQuittanceDialog from "../QuittancesModal/NewQuittanceDialog";
+import { COMPUTED_HINTS, quittanceTotals, TOTAL_PARTS } from "./quittanceTotals";
+import { setPoliceSignature } from "../../services/policeSignatureApi";
 
 // Prefixes of a police flotte (the legacy numbering: prefix + year + 5-digit counter), with the GAT branch they name.
 const FLOTTE_PREFIXES = [["555", "555 · P/C Expats de Tunisie"], ["666", "666 · PNC flotte auto"], ["777", "777 · BFPME flotte auto"], ["888", "888 · CTFCI flotte auto"], ["999", "999 · PNT flotte auto"]];
@@ -60,6 +62,9 @@ const blankValues = {
     tous_risque: false,
     participation: false,
     flotte: false, // fleet contract: its vehicles are entered after saving (Véhicules de la flotte)
+    // Signature (own table, through /api/polices-signature): "O" signée, "N" non signée with its date de rappel
+    signee: "O",
+    date_rappel: "",
 
     // Revalorisation and "Dommages cumulés" (screen + their own payload: no policy table columns)
     revalorisation: false,
@@ -89,9 +94,11 @@ const blankValues = {
     prime_net: "",
     commission: "",
     prime_total: "",
+    frais_quit: "", // coût de quittance
     taxe: "",
     timbre: "",
     cout_attestation: "",
+    transport: "", // frais de transport
     montant_quittance: "",
     solde_quittance: "",
     num_attestation: "",
@@ -180,7 +187,7 @@ const termDates = (effet, code, noExpiration = false) => {
 
 const MONEY_FIELDS = [
     "prime_net", "commission", "prime_total", "neuf", "venale",
-    "taxe", "timbre", "cout_attestation",
+    "taxe", "timbre", "cout_attestation", "frais_quit", "transport",
     "montant_quittance", "solde_quittance"
 ];
 
@@ -267,8 +274,6 @@ const plateKey = (value) => String(value || "").replace(/\s/g, "").toUpperCase()
 // today as yyyy-mm-dd, in the local time
 const todayIso = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
 
-// The montant and the solde of a new quittance are its prime totale (shown, not typed).
-const FOLLOWS_PRIME_TOTALE = new Set(["montant_quittance", "solde_quittance"]);
 const AUTO_BRANCH = /AUTO|MOTO|VEHICULE|DEUX ROUES/i;
 
 // onSaveHere(result, withQuittance): embedded only, « Enregistrer » of a step stores the client and the police (with its
@@ -323,10 +328,10 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
     // A code branche has the company's Nbr_Chiffre_Code characters (GAT 3, BIAT 4, MAGHREBIA 2).
     const branchLength = Number(compagnies.find(item => String(item.code_compagnie) === String(values.code_compagnie))?.nbr_chiffre_code) || 3;
     const commissionOf = (primeNette) => (primeNette === "" || tauxComm == null ? "" : String(Math.round(Number(primeNette) * tauxComm * 1000) / 1000));
-    // Prime totale is also the montant and the solde of the quittance; commission = prime nette × taux de la branche.
+    // Prime totale, montant and solde follow their parts (quittanceTotals); commission = prime nette × taux de la branche.
     const updateLinked = (key, value) => setValues(prev => {
-        const next = { ...prev, [key]: value };
-        if (key === "prime_total") { next.montant_quittance = value; next.solde_quittance = value; }
+        let next = { ...prev, [key]: value };
+        if (isCreate && TOTAL_PARTS.has(key)) next = { ...next, ...quittanceTotals(next) };
         if (key === "prime_net" && tauxComm != null) next.commission = commissionOf(value);
         return next;
     });
@@ -466,8 +471,8 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                     type={type}
                     step={type === "number" ? "any" : undefined}
                     value={values[name]}
-                    readOnly={(name === "code_client" && Boolean(clientCode)) || (isCreate && FOLLOWS_PRIME_TOTALE.has(name)) || locked}
-                    title={isCreate && FOLLOWS_PRIME_TOTALE.has(name) ? "Égal à la prime totale" : undefined}
+                    readOnly={(name === "code_client" && Boolean(clientCode)) || (isCreate && name in COMPUTED_HINTS) || locked}
+                    title={isCreate ? COMPUTED_HINTS[name] : undefined}
                     onChange={e => updateLinked(name, e.target.value)}
                 />
             )}
@@ -723,7 +728,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
         const quittance = {};
 
         for (const [key, value] of Object.entries(values)) {
-            if (key === "heure_effet" || key === "carte_verte" || key.startsWith("g_") || key.startsWith("cv_") || key.startsWith("dc_")) continue;
+            if (key === "heure_effet" || key === "signee" || key === "date_rappel" || key === "carte_verte" || key.startsWith("g_") || key.startsWith("cv_") || key.startsWith("dc_")) continue;
             if (["revalorisation", "date_revalorisation", "date_envoi", "dommages_cumules", "with_periode"].includes(key)) continue;
 
             let converted = value === "" ? null : value;
@@ -781,6 +786,14 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             }
             setSaved(true);
             setMessage(result.num_quittance ? `Police ${result.num_police} enregistrée. Quittance : ${result.num_quittance}` : values.flotte ? `Police flotte ${result.num_police} enregistrée.` : `Police ${result.num_police} créée.`);
+            // Signée or not (with its date de rappel): kept apart; a failure never undoes the police, it is said.
+            if (result.num_int) {
+                try {
+                    await setPoliceSignature(accessToken, String(result.num_int), { signee: values.signee !== "N", date_rappel: values.date_rappel || null });
+                } catch (signError) {
+                    setError(`Police enregistrée, mais sa signature n’a pas été enregistrée : ${signError.message}`);
+                }
+            }
             // « Créer la police »: straight to the quittance window of that police; closed without a quittance, the police
             // stays created and « Saisir sa quittance » opens the window again
             if (policeOnly && !embedded && result.num_int) {
@@ -1322,6 +1335,19 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                         <textarea rows={3} maxLength={isCreate ? undefined : 50} value={values.risque} onChange={e => update("risque", e.target.value)} />
                         {err("risque")}
                     </label>
+                    {/* Non signée: a date de rappel, the day this employee is reminded of the police (bell of the workspace) */}
+                    {isCreate && <div className="pf-field pf-signature">
+                        <span>Signature *</span>
+                        <div className="pf-check-row">
+                            <label className="pf-check"><input type="radio" name="pf-signee" checked={values.signee !== "N"} onChange={() => setValues(prev => ({ ...prev, signee: "O", date_rappel: "" }))} />Signée</label>
+                            <label className="pf-check"><input type="radio" name="pf-signee" checked={values.signee === "N"} onChange={() => update("signee", "N")} />Non signée</label>
+                        </div>
+                    </div>}
+                    {isCreate && values.signee === "N" && <label className="pf-field">
+                        <span>Date de rappel *</span>
+                        <input type="date" value={values.date_rappel} min={todayIso()} onChange={e => update("date_rappel", e.target.value)} />
+                        {err("date_rappel")}
+                    </label>}
                 </div>
             </section>
             {/* the observation of the police (TPolice.obser); the quittance step of a new police has its own below */}
@@ -1464,10 +1490,12 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                     </div>
                     {field("Prime nette", "prime_net", "number")}
                     {field(tauxComm == null ? "Commission" : `Commission (${Math.round(tauxComm * 10000) / 100} % de la prime nette)`, "commission", "number")}
+                    {field("Coût de quittance", "frais_quit", "number")}
+                    {field("Taxes", "taxe", "number")}
                     {field("Prime totale", "prime_total", "number")}
-                    {field("Taxe", "taxe", "number")}
                     {field("Timbre", "timbre", "number")}
                     {field("Coût attestation", "cout_attestation", "number")}
+                    {field("Frais de transport", "transport", "number")}
                     {field("Montant quittance", "montant_quittance", "number")}
                     {field("Solde quittance", "solde_quittance", "number")}
                     {field("N° Attestation", "num_attestation")}

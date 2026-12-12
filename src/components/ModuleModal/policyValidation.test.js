@@ -32,3 +32,10 @@ test('risque is required; immatriculation and observation are optional', () => {
   expect(policeErrors({ ...police, expiration: '' }).expiration).toBe('Ce champ est obligatoire.');
   expect(policeErrors({ ...police, expiration: '', renouvelable: true }).expiration).toBeUndefined();
 });
+
+test('a police non signée needs its date de rappel, today or later', () => {
+  expect(policeErrors({ ...police, signee: 'O' }).date_rappel).toBeUndefined();
+  expect(policeErrors({ ...police, signee: 'N', date_rappel: '' }).date_rappel).toBe('Ce champ est obligatoire.');
+  expect(policeErrors({ ...police, signee: 'N', date_rappel: '2000-01-01' }).date_rappel).toBe('La date de rappel ne peut pas être passée.');
+  expect(policeErrors({ ...police, signee: 'N', date_rappel: '2999-01-01' }).date_rappel).toBeUndefined();
+});

@@ -62,3 +62,12 @@
 .notif-client-search input:focus { border-color: #c98f3f; outline: none; box-shadow: 0 0 0 3px rgba(201, 143, 63, .16); }
 .notif-client-search small { display: block; margin-top: 4px; color: #93683a; font-size: 11px; }
 @media (max-width: 760px) { .notif-client-search input { font-size: 16px; } } /* no zoom on focus on phones */
+
+/* Polices non signées whose date de rappel has come */
+.notif-count-reminder { background: #c77700; }
+.notif-reminders { margin: 0 12px 8px; padding: 8px 10px; border: 1px solid #f0d29b; border-radius: 8px; background: #fff8ea; color: #6b4600; font-size: 12px; }
+.notif-reminders ul { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.notif-reminders li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.notif-reminders li span { display: grid; }
+.notif-reminders small { color: #7a6233; }
+.notif-reminders button { border: 1px solid #c77700; border-radius: 6px; background: #fff; color: #8a5200; font: inherit; font-weight: 600; padding: 3px 8px; cursor: pointer; }

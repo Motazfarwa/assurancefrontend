@@ -33,6 +33,13 @@ export function policeErrors(values, dcKeys = [], branchLength = 3) {
   // a police flotte has no vehicle of its own (each police fictive has its immatriculation)
   checkRequired(values, ['code_compagnie', 'num_police', 'date_creation', 'effet', 'heure_effet', 'echeance', ...(values.renouvelable ? [] : ['expiration']), 'etat',
     'risque'], errors);
+  // Non signée: the date de rappel (today or later), the day the employee is reminded of the police.
+  if (values.signee === 'N') {
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    if (!text(values.date_rappel)) errors.date_rappel = REQUIRED_MESSAGE;
+    else if (values.date_rappel < today) errors.date_rappel = 'La date de rappel ne peut pas être passée.';
+  }
   const number = text(values.num_police);
   const branch = text(values.code_branche);
   if (number.length > 15) errors.num_police = '15 caractères au maximum.';
@@ -64,7 +71,7 @@ export function quittanceErrors(values) {
   checkRequired(values, ['date_saisie', 'date_emission', ...(withPeriode ? ['periode'] : []), 'prime_net', 'prime_total', 'montant_quittance', 'solde_quittance'], errors);
   const periode = withPeriode ? text(values.periode) : '';
   if (periode && !/^(0[1-9]|1[0-2])\/\d{4}$/.test(periode)) errors.periode = 'Période invalide : mois/année (exemple : 11/2026).';
-  checkAmounts(values, ['prime_net', 'commission', 'prime_total', 'taxe', 'timbre', 'cout_attestation', 'montant_quittance', 'solde_quittance'], errors);
+  checkAmounts(values, ['prime_net', 'commission', 'prime_total', 'frais_quit', 'taxe', 'timbre', 'cout_attestation', 'transport', 'montant_quittance', 'solde_quittance'], errors);
   if (text(values.num_attestation).length > 50) errors.num_attestation = '50 caractères maximum.';
   if (text(values.observation).length > 50) errors.observation = '50 caractères maximum.';
   if (values.carte_verte) {
