@@ -19,6 +19,8 @@ const initialFilters = {
   code_client: '', nom_client: '', view: 'global', piece: 'avec',
   // TC of the quittances: '' every one, 'C' comptant, 'T' terme
   tc: '',
+  // '' débitées et non débitées, 'O' débitées (with a période), 'N' non débitées (comptant still sans période)
+  debitee: '',
   dates: false, date_debut: '2020-01-01', date_fin: today(),
   // Every client type (particuliers and sociétés), as the legacy report; "Type client" narrows it to one.
   typed: false, type_client: 'P', compagnie: false, code_compagnie: '', mise_en_demeure: false, jours: 15, jours_autres: 60,
@@ -119,6 +121,7 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
       nom_client: filters.code_client.trim() ? '' : filters.nom_client.trim(),
       piece: filters.piece,
       tc: filters.tc,
+      debitee: filters.debitee,
       date_debut: filters.dates ? filters.date_debut : '',
       // In relance the échéance is also at least as old as the shorter delay, dates ticked or not.
       date_fin: relance && (!filters.dates || filters.date_fin > overdue) ? overdue : filters.dates ? filters.date_fin : '',
@@ -181,7 +184,7 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
           : params.nom_client ? [['Client', params.nom_client]] : []),
         ...(relance ? [['Mise en demeure', `${jours} jours (auto particuliers) · ${joursAutres} jours (autres)`]] : [['Affichage', filters.view === 'detail' ? 'Détaillé' : 'Global']]),
         ['Pièce', filters.piece === 'sans' ? 'Sans pièce' : 'Avec pièce'],
-        ['Quittances', { C: 'Comptant', T: 'Terme' }[params.tc] || 'Tous'],
+        ['Quittances', `${{ C: 'Comptant', T: 'Terme' }[params.tc] || 'Tous'}${{ O: ' · débitées', N: ' · non débitées' }[params.debitee] || ''}`],
         ['Compagnie', compagnie || 'Toutes'],
         ...(params.type_client ? [['Type client', params.type_client === 'S' ? 'Société' : 'Particulier']] : []),
       ];
@@ -270,6 +273,11 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
               <label><input type="radio" name="tc" value="" checked={!filters.tc} onChange={update} /> Tous</label>
               <label><input type="radio" name="tc" value="C" checked={filters.tc === 'C'} onChange={update} /> Comptant</label>
               <label><input type="radio" name="tc" value="T" checked={filters.tc === 'T'} onChange={update} /> Terme</label>
+              <span className="eti-debit" role="group" aria-label="Débit">
+                <label><input type="radio" name="debitee" value="" checked={!filters.debitee} onChange={update} /> Débitées et non débitées</label>
+                <label><input type="radio" name="debitee" value="O" checked={filters.debitee === 'O'} onChange={update} /> Débitées</label>
+                <label><input type="radio" name="debitee" value="N" checked={filters.debitee === 'N'} onChange={update} /> Non débitées</label>
+              </span>
             </fieldset>
             <fieldset className="unpaid-filter-set eti-dates"><legend><label><input type="checkbox" name="dates" checked={filters.dates} onChange={update} /> Entre deux dates</label></legend>
               <label className="eti-field"><span>Date début</span><input type="date" name="date_debut" value={filters.date_debut} onChange={update} disabled={!filters.dates} /></label>

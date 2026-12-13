@@ -192,3 +192,6 @@
 .eti-name-matches li:hover, .eti-name-matches li.is-active { background: #e9f5f2; }
 .eti-bulk-checks { display: flex; gap: 18px; font-size: 12px; font-weight: 600; color: #344f5e; }
 .eti-bulk-checks label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+
+/* Quittances: débitées / non débitées, under Tous / Comptant / Terme */
+.eti-debit { display: flex; flex-wrap: wrap; gap: 4px 14px; flex-basis: 100%; padding-top: 6px; border-top: 1px dashed #d5dee3; }

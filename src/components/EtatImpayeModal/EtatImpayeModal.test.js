@@ -93,3 +93,13 @@ test('the mémoire of a client is sent by email with its PDF: the address offere
   expect(await within(dialog).findByRole('status', {}, { timeout: 5000 })).toHaveTextContent('envoyé par email à tahar@domaine.tn');
   expect(sendMemoire).toHaveBeenCalledWith('t', '91', expect.objectContaining({ canal: 'email', destinataire: 'tahar@domaine.tn', piece: 'avec' }));
 }, 15000);
+
+test('« Non débitées » reads the quittances still sans période only', async () => {
+  render(<EtatImpayeModal onClose={() => {}} />);
+  expect(screen.getByRole('radio', { name: 'Débitées et non débitées' })).toBeChecked();
+  fireEvent.click(screen.getByRole('radio', { name: 'Non débitées' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  await screen.findByLabelText('Taux de recouvrement');
+  expect(getUnpaidStatement).toHaveBeenLastCalledWith('t', expect.objectContaining({ debitee: 'N' }));
+  expect(screen.getByLabelText('Critères')).toHaveTextContent('Quittances : Tous · non débitées');
+});
