@@ -49,7 +49,7 @@ test('"À verser": the quittances paid can be comptabilisées in the feuille de 
   fireEvent.change(screen.getByLabelText('Montant'), { target: { value: '120' } });
   fireEvent.click(screen.getByRole('button', { name: 'Répartir automatiquement' }));
   expect(document.querySelector('input.chq-amount')).toHaveValue(120);
-  expect(screen.getByLabelText('Solde')).toHaveValue('0,000');
+  expect(screen.getByLabelText('Solde')).toHaveValue('0');
   expect(screen.queryByText('Trop perçu enregistré')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Ajouter' }));
   await waitFor(() => expect(createPiece).toHaveBeenCalledWith('t', expect.objectContaining({ a_verser: true, comptabiliser: true, allocations: [{ num_quittance: '20261001136712', montant: 120 }] })));
@@ -64,6 +64,6 @@ test('the montant typed is spread over the unpaid quittances at once: a montant 
   fireEvent.click(screen.getByLabelText('À verser'));
   fireEvent.change(screen.getByLabelText('Montant'), { target: { value: '120' } });
   expect(document.querySelector('input.chq-amount')).toHaveValue(120);
-  expect(screen.getByLabelText('Solde')).toHaveValue('0,000');
+  expect(screen.getByLabelText('Solde')).toHaveValue('0');
   expect(screen.queryByText('Trop perçu enregistré')).not.toBeInTheDocument();
 });

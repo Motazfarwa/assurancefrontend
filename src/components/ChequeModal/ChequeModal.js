@@ -11,7 +11,8 @@ import './ChequeModal.css';
 const TYPES = [['T', 'Traite'], ['C', 'Chèque'], ['V', 'Virement'], ['E', 'Espèce'], ['B', 'Carte bancaire']];
 const TYPE_CODES = { Traite: 'T', Chèque: 'C', Virement: 'V', Espèces: 'E', 'Carte bancaire': 'B' };
 const today = () => new Date().toISOString().slice(0, 10);
-const money = (value) => (value == null || value === '' ? '' : Number(value).toLocaleString('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 }));
+// An amount with its 3 decimals (1 234,500); nothing (0,000) is shown as 0.
+const money = (value) => (value == null || value === '' ? '' : Math.abs(Number(value)) < 0.0005 ? '0' : Number(value).toLocaleString('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 }));
 const shortDate = (value) => (value ? String(value).slice(0, 10).split('-').reverse().join('/') : '');
 const num = (value) => (value === '' || value == null ? 0 : Number(value) || 0);
 const blankForm = () => ({ nump: '', typep: 'C', datep: today(), montant: '', code_banque: '', a_verser: false, en_instance: false, compte_versement: '', comptabiliser: true }); // FC (feuille de caisse) ticked by default
