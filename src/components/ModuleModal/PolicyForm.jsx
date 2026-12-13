@@ -1268,7 +1268,12 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                     {check("Hors taxe", "hors_taxe")}
                     {check("Bonification", "participation")}
                     {check("Police flotte", "flotte", fixed)}
-                    {check("Revalorisation", "revalorisation", fixed)}
+                    {/* ticked: its date is today by default (still changeable) */}
+                    <label className="pf-check">
+                        <input type="checkbox" checked={values.revalorisation} disabled={locked || fixed}
+                            onChange={e => { const on = e.target.checked; setValues(prev => ({ ...prev, revalorisation: on, ...(on && !prev.date_revalorisation ? { date_revalorisation: todayIso() } : {}) })); }} />
+                        Revalorisation
+                    </label>
                     {values.revalorisation && (
                         <>
                             <label className="pf-franchise pf-inline-date">
@@ -1585,12 +1590,15 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                             {saving ? "Enregistrement..." : step === 1 ? "Enregistrer client et police" : "Enregistrer client, police et quittance"}
                         </button>
                     )}
+                    {/* Distinct keys: React must not turn the clicked "Suivant" into the step-2 submit button (that submitted the
+                        quittance at once, its fields shown in red before anything was typed). */}
                     {step === 1 ? (
-                        <button type="button" className="pf-primary" onClick={goToReceipt} disabled={loadedExisting || saving || saved}>
+                        <button key="next-step" type="button" className="pf-primary" onClick={goToReceipt} disabled={loadedExisting || saving || saved}>
                             {!values.flotte ? (embedded ? "Suivant : quittance →" : saving ? "Enregistrement..." : saved ? "Police créée" : "Créer la police") : onReceiptReady ? "Suivant : sinistre →" : saving ? "Enregistrement..." : finalLabel}
                         </button>
                     ) : (
                         <button
+                            key="submit-quittance"
                             type="submit"
                             className="pf-primary"
                             disabled={saving || saved}

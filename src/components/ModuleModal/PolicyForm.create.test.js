@@ -95,3 +95,17 @@ test('in the new-client flow, « Enregistrer client et police » stores the clie
   // no quittance window in the flow
   expect(screen.queryByLabelText('Prime nette *')).not.toBeInTheDocument();
 });
+
+test('the quittance step of the new-client flow opens without red messages; Revalorisation ticked takes today’s date', async () => {
+  render(<div className="policy-modal-expanded"><PolicyForm embedded clientCode="2973" clientName="JEMMALI WALID" onSaveHere={() => {}} onReceiptReady={() => {}} /></div>);
+  fireEvent.change(await screen.findByRole('textbox', { name: 'N° Police' }), { target: { value: '2026011444444' } });
+  await screen.findByDisplayValue('AUTO PARTICULIER', {}, { timeout: 4000 });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Revalorisation' }));
+  const now = new Date();
+  expect(screen.getByLabelText('Date de revalorisation').value).toBe(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
+  fireEvent.change(screen.getByLabelText(/^Risque */), { target: { value: 'VOITURE' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Suivant : quittance →' }));
+  expect(await screen.findByText('Informations Quittance')).toBeInTheDocument();
+  expect(screen.queryByText('Ce champ est obligatoire.')).not.toBeInTheDocument();
+  expect(screen.queryByText(/Corrigez/)).not.toBeInTheDocument();
+});
