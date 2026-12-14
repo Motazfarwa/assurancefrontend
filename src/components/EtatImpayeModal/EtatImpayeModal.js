@@ -10,6 +10,7 @@ import { AGENCY } from '../../data/agencyInfo';
 import { DEFAULT_MEMOIRE_MESSAGE, DEFAULT_MEMOIRE_SUBJECT, fillMemoire } from '../../data/messageTemplates';
 import { getMessageType } from '../../services/fraisApi';
 import BulkSendDialog from './BulkSendDialog';
+import { listBanques } from '../../services/banqueApi';
 
 const money = new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const amount = (value) => Number(value || 0);
@@ -86,11 +87,11 @@ function topCompany(rows) {
   if (companies.length < 2) return rows;
   return companies.reduce((best, entry) => (total(entry[1]) > total(best[1]) + 0.0005 ? entry : best))[1];
 }
-// Printed under « Total client » on the mémoire de règlement (the same text is on the PDF sent, memoire.py).
-export const MEMOIRE_RIB = '12456987633254';
+// Printed under « Total client » on the mémoire de règlement (the same text is on the PDF sent, memoire.py). The RIB is
+// the N° compte bancaire of the compagnie's account in « Gestion des banques » (active, technique, of that compagnie).
 export const MEMOIRE_REMARQUE = [
   'Nous vous informons que vous avez la possibilité de régler votre/vos prime(s) d’assurance par virement bancaire, en utilisant les coordonnées du compte ci-dessous :',
-  `RIB : ${MEMOIRE_RIB}`,
+  'RIB',
   'Nous vous prions de bien vouloir nous transmettre une copie de l’ordre de virement afin de nous permettre d’identifier votre règlement.',
   'Nous vous remercions pour votre confiance et restons à votre entière disposition pour tout renseignement complémentaire.',
 ];
@@ -353,7 +354,20 @@ function StatementPage({ title, rows, sans, summary, recovery }) {
 }
 
 // One client's "Mémoire de règlement": its unpaid quittances by compagnie.
+// The accounts of « Gestion des banques », read once by the preview.
+const BanquesContext = createContext([]);
+export function ribOf(banques, codeCompagnie) {
+  if (codeCompagnie == null || codeCompagnie === '') return '';
+  const account = banques
+    .filter((bank) => !bank.archive && (bank.type_dep || 'T') === 'T' && String(bank.code_compagnie) === String(codeCompagnie) && String(bank.num_compte_b || '').trim())
+    .sort((a, b) => String(a.code_banque).localeCompare(String(b.code_banque)))[0];
+  return account ? String(account.num_compte_b).trim() : '';
+}
+
 function MemoirePage({ client }) {
+  const banques = useContext(BanquesContext);
+  // the compagnie of the mémoire (only one is kept: the one with the most to pay)
+  const rib = ribOf(banques, client.rows.find((row) => row.code_compagnie != null)?.code_compagnie);
   return <article className="eti-page">
     {letterhead('MÉMOIRE DE RÈGLEMENT', null, null, false)}
     <dl className="eti-client-card">
@@ -375,12 +389,13 @@ function MemoirePage({ client }) {
       </table></div>
     </section>)}
     <p className="eti-client-total">Total client <b>{money.format(total(client.rows))}</b></p>
-    <div className="eti-remarque" aria-label="Règlement par virement">
+    {/* no account of the compagnie in Gestion des banques: no virement note (no RIB made up) */}
+    {rib && <div className="eti-remarque" aria-label="Règlement par virement">
       <p className="eti-remarque-lead">{MEMOIRE_REMARQUE[0]}</p>
-      <p className="eti-rib"><span>RIB</span><b>{MEMOIRE_RIB}</b></p>
+      <p className="eti-rib"><span>RIB</span><b>{rib}</b></p>
       <p><b>{MEMOIRE_REMARQUE[2]}</b></p>
       <p>{MEMOIRE_REMARQUE[3]}</p>
-    </div>
+    </div>}
   </article>;
 }
 
@@ -511,6 +526,14 @@ function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans,
   // Mémoire de règlement (a client searched by code, or Détaillé): each client keeps only its compagnie with the
   // highest amount to pay; the bar's totals and the mémoires sent are those of what is shown.
   const memoire = Boolean(dossier || detail);
+  const { accessToken: banquesToken } = useAuth();
+  const [banques, setBanques] = useState([]);
+  useEffect(() => {
+    if (!memoire) return undefined;
+    let active = true;
+    listBanques(banquesToken).then((rows) => { if (active) setBanques(Array.isArray(rows) ? rows : rows?.items || []); }).catch(() => {});
+    return () => { active = false; };
+  }, [banquesToken, memoire]);
   const clients = useMemo(() => byClient(rawItems).map((client) => (memoire ? { ...client, rows: topCompany(client.rows) } : client)), [rawItems, memoire]);
   const items = useMemo(() => (memoire ? clients.flatMap((client) => client.rows) : rawItems), [memoire, clients, rawItems]);
   const grandTotal = useMemo(() => total(items), [items]);
@@ -543,7 +566,7 @@ function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans,
     return () => observer.disconnect();
   }, []);
 
-  return <FiltersContext.Provider value={filtres}><div className="eti-preview" ref={previewRef} role="dialog" aria-modal="true" aria-label={heading}>
+  return <FiltersContext.Provider value={filtres}><BanquesContext.Provider value={banques}><div className="eti-preview" ref={previewRef} role="dialog" aria-modal="true" aria-label={heading}>
     <header className="eti-preview-bar" ref={barRef}>
       <button type="button" className="expert-cancel" onClick={onBack}>← Retour aux critères</button>
       <div className="eti-preview-title"><strong>{heading}</strong>
@@ -576,5 +599,5 @@ function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans,
           : !detail ? <StatementPage title={compagnie ? `ETAT DES IMPAYÉES — ${compagnie}` : 'ETAT DES IMPAYÉES'} rows={items} sans={sans} recovery={recovery} />
             : clients.map((client) => <MemoirePage key={client.code_client} client={client} />)}
     </div>
-  </div></FiltersContext.Provider>;
+  </div></BanquesContext.Provider></FiltersContext.Provider>;
 }

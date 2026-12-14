@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import EtatImpayeModal from './EtatImpayeModal';
 import { getClientReglements } from '../../services/reglementClientApi';
+import { listBanques } from '../../services/banqueApi';
 import { getClientLinks, getMemoireContacts, getRecoveryRate, getUnpaidStatement, sendMemoire } from '../../services/unpaidApi';
 
 jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 't', user: { name: 'Admin' } }) }));
@@ -8,9 +9,14 @@ jest.mock('../../services/unpaidApi', () => ({
   getUnpaidStatement: jest.fn(), getRecoveryRate: jest.fn(), getClientLinks: jest.fn(), listStatementCompanies: () => Promise.resolve({ items: [] }),
   getMemoireContacts: jest.fn(), sendMemoire: jest.fn(), downloadMemoirePdf: jest.fn(), fetchMemoirePdf: jest.fn(), saveFile: jest.fn(),
 }));
+jest.mock('../../services/banqueApi', () => ({ listBanques: jest.fn() }));
 jest.mock('../../services/reglementClientApi', () => ({ getClientReglements: jest.fn(() => Promise.resolve({ client: null })) }));
 
 beforeEach(() => {
+  listBanques.mockResolvedValue([
+    { code_banque: 'GAT ATTIJ 9232', num_compte_b: '076 161 00942492 32', code_compagnie: 9, type_dep: 'T', archive: false },
+    { code_banque: 'BIAT CARTE', num_compte_b: 'BIAT 6110 00 629 0 5', code_compagnie: 4, type_dep: 'T', archive: true },
+  ]);
   getUnpaidStatement.mockResolvedValue({ limit: 5000, items: [{
     code_client: '91', nom_client: 'BOUKER TAHAR', num_quittance: '02026094429', num_int: '5219970021', tc: 'T', periode: '09/2026',
     echeance: '2026-09-01', montant_quittance: 1008.159, regle: 0, solde: 1008.159, type_client: 'P',
@@ -108,8 +114,8 @@ test('« Non débitées » reads the quittances still sans période only', async
 test('the mémoire of a client at several compagnies shows only the one with the most to pay, then the virement note', async () => {
   const row = { code_client: '710', nom_client: 'CLIENT TEST', tc: 'T', echeance: '2026-09-01', regle: 0, type_client: 'P' };
   getUnpaidStatement.mockResolvedValue({ limit: 5000, items: [
-    { ...row, num_quittance: 'A1', num_int: 'P-CARTE', nom_compagnie: 'CARTE', montant_quittance: 361.4, solde: 361.4 },
-    { ...row, num_quittance: 'B1', num_int: 'P-GAT', nom_compagnie: 'GAT', montant_quittance: 671.824, solde: 671.824 },
+    { ...row, num_quittance: 'A1', num_int: 'P-CARTE', nom_compagnie: 'CARTE', code_compagnie: 4, montant_quittance: 361.4, solde: 361.4 },
+    { ...row, num_quittance: 'B1', num_int: 'P-GAT', nom_compagnie: 'GAT', code_compagnie: 9, montant_quittance: 671.824, solde: 671.824 },
   ] });
   getClientLinks.mockResolvedValue({ client: { code_client: '710', nom_client: 'CLIENT TEST' }, liens: [] });
   render(<EtatImpayeModal onClose={() => {}} />);
@@ -118,9 +124,23 @@ test('the mémoire of a client at several compagnies shows only the one with the
   expect(await screen.findByText('Compagnie : GAT', {}, { timeout: 5000 })).toBeInTheDocument();
   expect(screen.queryByText('Compagnie : CARTE')).not.toBeInTheDocument();
   expect(screen.queryByText('P-CARTE')).not.toBeInTheDocument();
-  const note = screen.getByLabelText('Règlement par virement');
+  const note = await screen.findByLabelText('Règlement par virement');
   expect(note).toHaveTextContent('par virement bancaire');
   expect(note).not.toHaveTextContent('Remarque');
-  expect(note).toHaveTextContent('RIB12456987633254');
+  // the RIB: the compagnie's account in Gestion des banques
+  expect(await screen.findByText('076 161 00942492 32')).toBeInTheDocument();
+  expect(note).toHaveTextContent('RIB076 161 00942492 32');
   expect(note).toHaveTextContent('copie de l’ordre de virement');
+}, 15000);
+
+test('no virement note when the compagnie has no active account in Gestion des banques', async () => {
+  getUnpaidStatement.mockResolvedValue({ limit: 5000, items: [{ code_client: '710', nom_client: 'CLIENT TEST', num_quittance: 'A1', num_int: 'P-CARTE', nom_compagnie: 'CARTE', code_compagnie: 4, tc: 'T', echeance: '2026-09-01', montant_quittance: 361.4, solde: 361.4, regle: 0, type_client: 'P' }] });
+  getClientLinks.mockResolvedValue({ client: { code_client: '710', nom_client: 'CLIENT TEST' }, liens: [] });
+  render(<EtatImpayeModal onClose={() => {}} />);
+  fireEvent.change(screen.getByLabelText(/Code client/i), { target: { value: '710' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  expect(await screen.findByText('Compagnie : CARTE', {}, { timeout: 5000 })).toBeInTheDocument();
+  await screen.findByText('Total client');
+  expect(listBanques).toHaveBeenCalled();
+  expect(screen.queryByLabelText('Règlement par virement')).not.toBeInTheDocument();
 }, 15000);
