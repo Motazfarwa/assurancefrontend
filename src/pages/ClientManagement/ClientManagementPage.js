@@ -172,7 +172,8 @@ export default function ClientManagementPage({ modal = false }) {
   // « Enregistrer » of Identité / Coordonnées: the client alone, both steps checked (the first one with an error is shown).
   async function saveClientOnly() {
     if (!client.clientCode.trim()) { setNotice('Le code client est en cours de chargement : réessayez dans un instant.'); return; }
-    const wrong = [1, 2].find((item) => Object.keys(clientStepErrors(client, item)).length);
+    // only the steps reached are checked: « Enregistrer » at Identité saves the client with what is filled so far
+    const wrong = [1, 2].filter((item) => item <= step).find((item) => Object.keys(clientStepErrors(client, item)).length);
     if (wrong) {
       const count = Object.keys(clientStepErrors(client, wrong)).length;
       setTriedSteps((current) => ({ ...current, [wrong]: true }));
