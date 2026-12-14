@@ -196,11 +196,11 @@
 /* Quittances: débitées / non débitées, under Tous / Comptant / Terme */
 .eti-debit { display: flex; flex-wrap: wrap; gap: 4px 14px; flex-basis: 100%; padding-top: 6px; border-top: 1px dashed #d5dee3; }
 
-/* Mémoire de règlement: the virement note under « Total client » */
-.eti-remarque { margin: 20px 0 0; padding: 14px 16px; border: 1px solid #cfdcdf; border-left: 4px solid #1d7a6f; border-radius: 6px; background: #f7fbfb; color: #12232e; font-size: 11.5px; line-height: 1.55; }
-.eti-remarque p { margin: 0 0 8px; }
+/* Mémoire de règlement: the virement note under « Total client » (kept small: the règlement stays the main part) */
+.eti-remarque { margin: 14px 0 0; padding: 8px 12px; border: 1px solid #dbe5e7; border-left: 3px solid #1d7a6f; border-radius: 5px; background: #f9fcfc; color: #12232e; font-size: 9.5px; line-height: 1.4; }
+.eti-remarque p { margin: 0 0 4px; }
 .eti-remarque p:last-child { margin-bottom: 0; }
-.eti-remarque-lead { font-weight: 750; }
-.eti-remarque .eti-rib { display: inline-flex; align-items: center; gap: 12px; margin: 2px 0 10px; padding: 6px 14px; border: 1px solid #12232e; border-radius: 4px; background: #fff; }
-.eti-remarque .eti-rib span { font-size: 10.5px; font-weight: 750; letter-spacing: .08em; color: #5b6b73; }
-.eti-remarque .eti-rib b { font-size: 13.5px; letter-spacing: .06em; }
+.eti-remarque-lead { font-weight: 700; }
+.eti-remarque .eti-rib { display: inline-flex; align-items: center; gap: 8px; margin: 1px 0 5px; padding: 2px 9px; border: 1px solid #5b6b73; border-radius: 3px; background: #fff; }
+.eti-remarque .eti-rib span { font-size: 8.5px; font-weight: 700; letter-spacing: .06em; color: #5b6b73; }
+.eti-remarque .eti-rib b { font-size: 11px; letter-spacing: .04em; }
