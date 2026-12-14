@@ -361,7 +361,7 @@ export default function ClientManagementPage({ modal = false }) {
       {confirmSave && <div className="client-confirm-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmSave(false); }}>
         <section className="client-confirm" role="alertdialog" aria-modal="true" aria-labelledby="client-confirm-title" aria-describedby="client-confirm-text">
           <h3 id="client-confirm-title">{editingClient ? 'Enregistrer les modifications ?' : 'Enregistrer le client ?'}</h3>
-          <p id="client-confirm-text">{editingClient ? 'Les modifications du client' : 'Le client'} <b>{client.clientCode} {[client.lastName, client.firstName].filter(Boolean).join(' ')}</b> {editingClient ? 'seront enregistrées' : 'sera créé avec les informations saisies'}, puis la fenêtre sera fermée.</p>
+          <p id="client-confirm-text">{editingClient ? 'Les modifications du client' : 'Le client'} <b>{client.clientCode} {[client.lastName, client.firstName].filter(Boolean).join(' ')}</b> {editingClient ? 'seront enregistrées' : 'sera créé avec les informations saisies'}.</p>
           <footer>
             <button type="button" className="client-secondary-button" onClick={() => setConfirmSave(false)} autoFocus>Annuler</button>
             <button type="button" className="client-primary-button" onClick={saveClientOnly} disabled={saving}>Confirmer</button>
