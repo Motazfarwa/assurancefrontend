@@ -118,8 +118,9 @@ test('the mémoire of a client at several compagnies shows only the one with the
   expect(await screen.findByText('Compagnie : GAT', {}, { timeout: 5000 })).toBeInTheDocument();
   expect(screen.queryByText('Compagnie : CARTE')).not.toBeInTheDocument();
   expect(screen.queryByText('P-CARTE')).not.toBeInTheDocument();
-  const note = screen.getByLabelText('Remarque');
+  const note = screen.getByLabelText('Règlement par virement');
   expect(note).toHaveTextContent('par virement bancaire');
-  expect(note).toHaveTextContent('RIB : 12456987633254');
+  expect(note).not.toHaveTextContent('Remarque');
+  expect(note).toHaveTextContent('RIB12456987633254');
   expect(note).toHaveTextContent('copie de l’ordre de virement');
 }, 15000);

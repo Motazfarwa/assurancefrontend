@@ -197,6 +197,10 @@
 .eti-debit { display: flex; flex-wrap: wrap; gap: 4px 14px; flex-basis: 100%; padding-top: 6px; border-top: 1px dashed #d5dee3; }
 
 /* Mémoire de règlement: the virement note under « Total client » */
-.eti-remarque { margin: 18px 0 0; padding: 10px 12px; border-top: 1px solid #dfe6e9; color: #12232e; font-size: 11px; line-height: 1.5; }
-.eti-remarque p { margin: 0 0 6px; }
-.eti-remarque .eti-rib { font-weight: 750; letter-spacing: .02em; }
+.eti-remarque { margin: 20px 0 0; padding: 14px 16px; border: 1px solid #cfdcdf; border-left: 4px solid #1d7a6f; border-radius: 6px; background: #f7fbfb; color: #12232e; font-size: 11.5px; line-height: 1.55; }
+.eti-remarque p { margin: 0 0 8px; }
+.eti-remarque p:last-child { margin-bottom: 0; }
+.eti-remarque-lead { font-weight: 750; }
+.eti-remarque .eti-rib { display: inline-flex; align-items: center; gap: 12px; margin: 2px 0 10px; padding: 6px 14px; border: 1px solid #12232e; border-radius: 4px; background: #fff; }
+.eti-remarque .eti-rib span { font-size: 10.5px; font-weight: 750; letter-spacing: .08em; color: #5b6b73; }
+.eti-remarque .eti-rib b { font-size: 13.5px; letter-spacing: .06em; }

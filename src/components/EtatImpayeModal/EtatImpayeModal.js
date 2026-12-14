@@ -375,10 +375,10 @@ function MemoirePage({ client }) {
       </table></div>
     </section>)}
     <p className="eti-client-total">Total client <b>{money.format(total(client.rows))}</b></p>
-    <div className="eti-remarque" aria-label="Remarque">
-      <p><b>Remarque :</b> {MEMOIRE_REMARQUE[0]}</p>
-      <p className="eti-rib">{MEMOIRE_REMARQUE[1]}</p>
-      <p>{MEMOIRE_REMARQUE[2]}</p>
+    <div className="eti-remarque" aria-label="Règlement par virement">
+      <p className="eti-remarque-lead">{MEMOIRE_REMARQUE[0]}</p>
+      <p className="eti-rib"><span>RIB</span><b>{MEMOIRE_RIB}</b></p>
+      <p><b>{MEMOIRE_REMARQUE[2]}</b></p>
       <p>{MEMOIRE_REMARQUE[3]}</p>
     </div>
   </article>;
