@@ -195,3 +195,8 @@
 
 /* Quittances: débitées / non débitées, under Tous / Comptant / Terme */
 .eti-debit { display: flex; flex-wrap: wrap; gap: 4px 14px; flex-basis: 100%; padding-top: 6px; border-top: 1px dashed #d5dee3; }
+
+/* Mémoire de règlement: the virement note under « Total client » */
+.eti-remarque { margin: 18px 0 0; padding: 10px 12px; border-top: 1px solid #dfe6e9; color: #12232e; font-size: 11px; line-height: 1.5; }
+.eti-remarque p { margin: 0 0 6px; }
+.eti-remarque .eti-rib { font-weight: 750; letter-spacing: .02em; }

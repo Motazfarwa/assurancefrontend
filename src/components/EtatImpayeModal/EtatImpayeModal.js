@@ -79,6 +79,21 @@ function byCompany(rows) {
   });
   return [...groups.entries()];
 }
+// The mémoire de règlement of a client with quittances at several compagnies shows only the compagnie with the
+// highest amount to pay (the first one on a tie).
+function topCompany(rows) {
+  const companies = byCompany(rows);
+  if (companies.length < 2) return rows;
+  return companies.reduce((best, entry) => (total(entry[1]) > total(best[1]) + 0.0005 ? entry : best))[1];
+}
+// Printed under « Total client » on the mémoire de règlement (the same text is on the PDF sent, memoire.py).
+export const MEMOIRE_RIB = '12456987633254';
+export const MEMOIRE_REMARQUE = [
+  'Nous vous informons que vous avez la possibilité de régler votre/vos prime(s) d’assurance par virement bancaire, en utilisant les coordonnées du compte ci-dessous :',
+  `RIB : ${MEMOIRE_RIB}`,
+  'Nous vous prions de bien vouloir nous transmettre une copie de l’ordre de virement afin de nous permettre d’identifier votre règlement.',
+  'Nous vous remercions pour votre confiance et restons à votre entière disposition pour tout renseignement complémentaire.',
+];
 
 // Etat des impayés: quittances still unpaid, "avec pièce" (a cheque / traite en instance covers them, the solde is what it
 // leaves) or "sans pièce" (nothing given yet, solde > 0). The modal only takes the criteria; "Aperçu" opens the preview page:
@@ -360,6 +375,12 @@ function MemoirePage({ client }) {
       </table></div>
     </section>)}
     <p className="eti-client-total">Total client <b>{money.format(total(client.rows))}</b></p>
+    <div className="eti-remarque" aria-label="Remarque">
+      <p><b>Remarque :</b> {MEMOIRE_REMARQUE[0]}</p>
+      <p className="eti-rib">{MEMOIRE_REMARQUE[1]}</p>
+      <p>{MEMOIRE_REMARQUE[2]}</p>
+      <p>{MEMOIRE_REMARQUE[3]}</p>
+    </div>
   </article>;
 }
 
@@ -486,8 +507,12 @@ function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans,
   // A client searched by code: one dossier at a time (the client, then its liens), "◀ / ▶" to move between them.
   const [current, setCurrent] = useState(0);
   const dossier = dossiers ? dossiers[current] : null;
-  const items = dossier ? dossier.items : allItems;
-  const clients = useMemo(() => byClient(items), [items]);
+  const rawItems = dossier ? dossier.items : allItems;
+  // Mémoire de règlement (a client searched by code, or Détaillé): each client keeps only its compagnie with the
+  // highest amount to pay; the bar's totals and the mémoires sent are those of what is shown.
+  const memoire = Boolean(dossier || detail);
+  const clients = useMemo(() => byClient(rawItems).map((client) => (memoire ? { ...client, rows: topCompany(client.rows) } : client)), [rawItems, memoire]);
+  const items = useMemo(() => (memoire ? clients.flatMap((client) => client.rows) : rawItems), [memoire, clients, rawItems]);
   const grandTotal = useMemo(() => total(items), [items]);
   useEffect(() => {
     const onKey = (event) => {
@@ -533,7 +558,7 @@ function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans,
       <button type="button" className="expert-cancel" onClick={() => setCurrent(current - 1)} disabled={current === 0} aria-label="Dossier précédent">◀</button>
       <div className="eti-dossier-tabs">{dossiers.map((item, index) => (
         <button key={item.code_client} type="button" className={index === current ? 'is-current' : ''} onClick={() => setCurrent(index)} aria-current={index === current ? 'page' : undefined}>
-          <small>{RELATIONS[item.relation]}</small><b>{item.code_client}</b> {item.nom_client}<em>{money.format(total(item.items))}</em>
+          <small>{RELATIONS[item.relation]}</small><b>{item.code_client}</b> {item.nom_client}<em>{money.format(total(topCompany(item.items)))}</em>
         </button>
       ))}</div>
       <button type="button" className="expert-cancel" onClick={() => setCurrent(current + 1)} disabled={current === dossiers.length - 1} aria-label="Dossier suivant">▶</button>

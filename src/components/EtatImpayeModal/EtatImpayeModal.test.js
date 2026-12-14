@@ -104,3 +104,22 @@ test('« Non débitées » reads the quittances still sans période only', async
   expect(getUnpaidStatement).toHaveBeenLastCalledWith('t', expect.objectContaining({ debitee: 'N' }));
   expect(screen.getByLabelText('Critères')).toHaveTextContent('Quittances : Tous · non débitées');
 });
+
+test('the mémoire of a client at several compagnies shows only the one with the most to pay, then the virement note', async () => {
+  const row = { code_client: '710', nom_client: 'CLIENT TEST', tc: 'T', echeance: '2026-09-01', regle: 0, type_client: 'P' };
+  getUnpaidStatement.mockResolvedValue({ limit: 5000, items: [
+    { ...row, num_quittance: 'A1', num_int: 'P-CARTE', nom_compagnie: 'CARTE', montant_quittance: 361.4, solde: 361.4 },
+    { ...row, num_quittance: 'B1', num_int: 'P-GAT', nom_compagnie: 'GAT', montant_quittance: 671.824, solde: 671.824 },
+  ] });
+  getClientLinks.mockResolvedValue({ client: { code_client: '710', nom_client: 'CLIENT TEST' }, liens: [] });
+  render(<EtatImpayeModal onClose={() => {}} />);
+  fireEvent.change(screen.getByLabelText(/Code client/i), { target: { value: '710' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  expect(await screen.findByText('Compagnie : GAT', {}, { timeout: 5000 })).toBeInTheDocument();
+  expect(screen.queryByText('Compagnie : CARTE')).not.toBeInTheDocument();
+  expect(screen.queryByText('P-CARTE')).not.toBeInTheDocument();
+  const note = screen.getByLabelText('Remarque');
+  expect(note).toHaveTextContent('par virement bancaire');
+  expect(note).toHaveTextContent('RIB : 12456987633254');
+  expect(note).toHaveTextContent('copie de l’ordre de virement');
+}, 15000);
