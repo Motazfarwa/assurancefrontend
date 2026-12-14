@@ -170,7 +170,18 @@ export default function ClientManagementPage({ modal = false }) {
   }
 
   // « Enregistrer » of Identité / Coordonnées: the client alone, both steps checked (the first one with an error is shown).
+  // « Enregistrer » checks the steps reached, then asks for a confirmation before saving and closing the window.
+  const [confirmSave, setConfirmSave] = useState(false);
+  function requestSave() {
+    if (!client.clientCode.trim()) { setNotice('Le code client est en cours de chargement : réessayez dans un instant.'); return; }
+    const wrong = [1, 2].filter((item) => item <= step).find((item) => Object.keys(clientStepErrors(client, item)).length);
+    if (wrong) { saveClientOnly(); return; } // shows what to correct
+    setNotice('');
+    setConfirmSave(true);
+  }
+
   async function saveClientOnly() {
+    setConfirmSave(false);
     if (!client.clientCode.trim()) { setNotice('Le code client est en cours de chargement : réessayez dans un instant.'); return; }
     // only the steps reached are checked: « Enregistrer » at Identité saves the client with what is filled so far
     const wrong = [1, 2].filter((item) => item <= step).find((item) => Object.keys(clientStepErrors(client, item)).length);
@@ -298,7 +309,7 @@ export default function ClientManagementPage({ modal = false }) {
           {step === 2 && <CoordinatesFields client={client} updateField={updateField} />}
           {notice && <p className="client-save-notice" role="status">{notice}</p>}
           {/* Distinct keys: React must not turn the clicked "Suivant" into the step-2 submit button (that submitted the form on the same click). */}
-          <div className="client-form-actions">{step === 1 ? <><button key="close" type="button" className="client-secondary-button" onClick={() => navigate('/workspace')}>Fermer</button><button key="save-1" type="button" className="client-secondary-button" onClick={saveClientOnly} disabled={saving}>{saving ? 'Enregistrement…' : editingClient ? 'Enregistrer les modifications' : 'Enregistrer le client'}</button><button key="next" type="button" className="client-primary-button" onClick={goToNextStep} disabled={saving}>Suivant →</button></> : <><button key="back" type="button" className="client-secondary-button" onClick={() => changeStep(1)}>← Précédent</button><button key="save" type="button" className="client-secondary-button" onClick={saveClientOnly} disabled={saving}>{saving ? 'Enregistrement…' : editingClient ? 'Enregistrer les modifications' : 'Enregistrer le client'}</button><button key="next-policy" type="button" className="client-primary-button" onClick={goToNextStep} disabled={saving}>Suivant : police →</button></>}</div>
+          <div className="client-form-actions">{step === 1 ? <><button key="close" type="button" className="client-secondary-button" onClick={() => navigate('/workspace')}>Fermer</button><button key="save-1" type="button" className="client-secondary-button" onClick={requestSave} disabled={saving}>{saving ? 'Enregistrement…' : editingClient ? 'Enregistrer les modifications' : 'Enregistrer le client'}</button><button key="next" type="button" className="client-primary-button" onClick={goToNextStep} disabled={saving}>Suivant →</button></> : <><button key="back" type="button" className="client-secondary-button" onClick={() => changeStep(1)}>← Précédent</button><button key="save" type="button" className="client-secondary-button" onClick={requestSave} disabled={saving}>{saving ? 'Enregistrement…' : editingClient ? 'Enregistrer les modifications' : 'Enregistrer le client'}</button><button key="next-policy" type="button" className="client-primary-button" onClick={goToNextStep} disabled={saving}>Suivant : police →</button></>}</div>
         </form></FieldErrors.Provider>}
         {client.clientCode && (
           <div className={`policy-modal-expanded client-policy-embedded${step === 3 ? '' : ' is-hidden'}`}>
@@ -347,6 +358,16 @@ export default function ClientManagementPage({ modal = false }) {
       {/* Gestion sinistre: the claims module, its list on the client's claims */}
       {activeAction?.key === 'claim' && <SinistreModal moduleId={activeAction.module.id} clientCode={client.clientCode} onClose={() => setActiveAction(null)} />}
       {activeAction && activeAction.key !== 'claim' && <ModuleModal module={activeAction.module} category={MODULE_CATEGORIES.find((item) => item.id === activeAction.category)} clientCode={client.clientCode} prefill={policyPrefill} onClose={() => setActiveAction(null)} />}
+      {confirmSave && <div className="client-confirm-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmSave(false); }}>
+        <section className="client-confirm" role="alertdialog" aria-modal="true" aria-labelledby="client-confirm-title" aria-describedby="client-confirm-text">
+          <h3 id="client-confirm-title">{editingClient ? 'Enregistrer les modifications ?' : 'Enregistrer le client ?'}</h3>
+          <p id="client-confirm-text">{editingClient ? 'Les modifications du client' : 'Le client'} <b>{client.clientCode} {[client.lastName, client.firstName].filter(Boolean).join(' ')}</b> {editingClient ? 'seront enregistrées' : 'sera créé avec les informations saisies'}, puis la fenêtre sera fermée.</p>
+          <footer>
+            <button type="button" className="client-secondary-button" onClick={() => setConfirmSave(false)} autoFocus>Annuler</button>
+            <button type="button" className="client-primary-button" onClick={saveClientOnly} disabled={saving}>Confirmer</button>
+          </footer>
+        </section>
+      </div>}
       {ficheFile && <FicheImportModal file={ficheFile} accessToken={accessToken} onClose={() => setFicheFile(null)} onApply={applyFiche} />}
       {showLister && <ClientListerModal accessToken={accessToken} onClose={() => setShowLister(false)} onView={(record) => { setShowLister(false); setClient({ ...record, _persisted: true }); navigate('/clients/preview'); }} />}
       {showClientList && <ClientListModal accessToken={accessToken} localClients={clients} onClose={() => setShowClientList(false)} onView={(record) => { setClient({ ...record, _persisted: true }); navigate('/clients/preview'); }} />}
