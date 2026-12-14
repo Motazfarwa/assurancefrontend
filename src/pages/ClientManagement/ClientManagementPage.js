@@ -222,7 +222,8 @@ export default function ClientManagementPage({ modal = false }) {
 
   // A company has a single "raison sociale" (kept in the Nom field) and no first name.
   function changeClientType(value) {
-    setClient((current) => ({ ...current, clientType: value, firstName: value === 'Societe' ? '' : current.firstName }));
+    // Type d'envoi follows the type: a société by email, a particulier by WhatsApp (it can still be changed)
+    setClient((current) => ({ ...current, clientType: value, firstName: value === 'Societe' ? '' : current.firstName, sendType: value === 'Societe' ? 'email' : 'whatsapp' }));
     setNotice('');
   }
 

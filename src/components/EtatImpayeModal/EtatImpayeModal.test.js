@@ -14,7 +14,7 @@ jest.mock('../../services/reglementClientApi', () => ({ getClientReglements: jes
 
 beforeEach(() => {
   listBanques.mockResolvedValue([
-    { code_banque: 'GAT ATTIJ 9232', num_compte_b: '076 161 00942492 32', code_compagnie: 9, type_dep: 'T', archive: false },
+    { code_banque: 'GAT ATTIJ 9232', num_compte_b: '076 161 00942492 32', code_compagnie: 9, type_dep: 'T', archive: false, nom_proprietaire: 'JEMMALI', prenom_proprietaire: 'WALID' },
     { code_banque: 'BIAT CARTE', num_compte_b: 'BIAT 6110 00 629 0 5', code_compagnie: 4, type_dep: 'T', archive: true },
   ]);
   getUnpaidStatement.mockResolvedValue({ limit: 5000, items: [{
@@ -130,6 +130,7 @@ test('the mémoire of a client at several compagnies shows only the one with the
   // the RIB: the compagnie's account in Gestion des banques
   expect(await screen.findByText('076 161 00942492 32')).toBeInTheDocument();
   expect(note).toHaveTextContent('RIB076 161 00942492 32');
+  expect(note).toHaveTextContent('Bénéficiaire : WALID JEMMALI');
   expect(note).toHaveTextContent('copie de l’ordre de virement');
 }, 15000);
 

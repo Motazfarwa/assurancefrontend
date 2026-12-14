@@ -356,18 +356,20 @@ function StatementPage({ title, rows, sans, summary, recovery }) {
 // One client's "Mémoire de règlement": its unpaid quittances by compagnie.
 // The accounts of « Gestion des banques », read once by the preview.
 const BanquesContext = createContext([]);
-export function ribOf(banques, codeCompagnie) {
-  if (codeCompagnie == null || codeCompagnie === '') return '';
+export function accountOf(banques, codeCompagnie) {
+  if (codeCompagnie == null || codeCompagnie === '') return null;
   const account = banques
     .filter((bank) => !bank.archive && (bank.type_dep || 'T') === 'T' && String(bank.code_compagnie) === String(codeCompagnie) && String(bank.num_compte_b || '').trim())
     .sort((a, b) => String(a.code_banque).localeCompare(String(b.code_banque)))[0];
-  return account ? String(account.num_compte_b).trim() : '';
+  if (!account) return null;
+  const beneficiaire = [account.prenom_proprietaire, account.nom_proprietaire].map((part) => String(part || '').trim()).filter(Boolean).join(' ');
+  return { rib: String(account.num_compte_b).trim(), beneficiaire };
 }
 
 function MemoirePage({ client }) {
   const banques = useContext(BanquesContext);
   // the compagnie of the mémoire (only one is kept: the one with the most to pay)
-  const rib = ribOf(banques, client.rows.find((row) => row.code_compagnie != null)?.code_compagnie);
+  const account = accountOf(banques, client.rows.find((row) => row.code_compagnie != null)?.code_compagnie);
   return <article className="eti-page">
     {letterhead('MÉMOIRE DE RÈGLEMENT', null, null, false)}
     <dl className="eti-client-card">
@@ -390,9 +392,10 @@ function MemoirePage({ client }) {
     </section>)}
     <p className="eti-client-total">Total client <b>{money.format(total(client.rows))}</b></p>
     {/* no account of the compagnie in Gestion des banques: no virement note (no RIB made up) */}
-    {rib && <div className="eti-remarque" aria-label="Règlement par virement">
+    {account && <div className="eti-remarque" aria-label="Règlement par virement">
       <p className="eti-remarque-lead">{MEMOIRE_REMARQUE[0]}</p>
-      <p className="eti-rib"><span>RIB</span><b>{rib}</b></p>
+      <p className="eti-rib"><span>RIB</span><b>{account.rib}</b></p>
+      {account.beneficiaire && <p className="eti-beneficiaire">Bénéficiaire : <b>{account.beneficiaire}</b></p>}
       <p><b>{MEMOIRE_REMARQUE[2]}</b></p>
       <p>{MEMOIRE_REMARQUE[3]}</p>
     </div>}

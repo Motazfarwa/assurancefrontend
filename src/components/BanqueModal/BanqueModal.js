@@ -14,7 +14,7 @@ import './BanqueModal.css';
 const TYPES = [['T', 'Technique'], ['D', 'Frais Généraux (W. JEMMALI)']];
 const typeLabel = (code) => (code === 'F' ? 'Frais Généraux (M. JEMMALI)' : (TYPES.find(([value]) => value === code) || [])[1] || code || '');
 const today = () => new Date().toISOString().slice(0, 10);
-const blank = () => ({ code_banque: '', nom_banque: '', num_compte_b: '', credit_ini: '0', date_ini: today(), debit: 0, credit: 0, date_maj: '', type_dep: 'T', code_compagnie: '', archive: false });
+const blank = () => ({ code_banque: '', nom_banque: '', num_compte_b: '', credit_ini: '0', date_ini: today(), debit: 0, credit: 0, date_maj: '', type_dep: 'T', code_compagnie: '', archive: false, nom_proprietaire: '', prenom_proprietaire: '' });
 const day = (value) => (value ? String(value).slice(0, 10) : '');
 const frDate = (value) => (value ? day(value).split('-').reverse().join('/') : '');
 const dt = (value) => Number(value || 0).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
@@ -72,6 +72,8 @@ export default function BanqueModal({ moduleId = '740', onClose }) {
       code_banque: bank.code_banque.trim(), nom_banque: bank.nom_banque.trim(), num_compte_b: bank.num_compte_b || null,
       credit_ini: Number(bank.credit_ini || 0), date_ini: day(bank.date_ini) || null, type_dep: bank.type_dep,
       code_compagnie: bank.type_dep === 'T' ? Number(bank.code_compagnie) : null, archive: Boolean(bank.archive),
+      // the propriétaire: the bénéficiaire printed under the RIB on the mémoire de règlement
+      nom_proprietaire: (bank.nom_proprietaire || '').trim() || null, prenom_proprietaire: (bank.prenom_proprietaire || '').trim() || null,
     };
     try {
       const saved = mode === 'create' ? await createBanque(accessToken, payload) : await updateBanque(accessToken, selected, payload);
@@ -171,6 +173,8 @@ export default function BanqueModal({ moduleId = '740', onClose }) {
             <label className="catalog-field cmp-span-3"><span>Crédit en cours (DT)</span><input value={dt(bank.credit)} readOnly /></label>
             <label className="catalog-field cmp-span-3"><span>Date D/C initial</span><input type="date" value={day(bank.date_ini)} onChange={(event) => change('date_ini', event.target.value)} readOnly={!editing} /></label>
             <label className="catalog-field cmp-span-3"><span>Date maj du compte</span><input value={frDate(bank.date_maj)} readOnly /></label>
+            <label className="catalog-field cmp-span-3"><span>Nom du propriétaire</span><input value={bank.nom_proprietaire || ''} onChange={(event) => change('nom_proprietaire', event.target.value.toUpperCase())} readOnly={!editing} maxLength={60} /></label>
+            <label className="catalog-field cmp-span-3"><span>Prénom du propriétaire</span><input value={bank.prenom_proprietaire || ''} onChange={(event) => change('prenom_proprietaire', event.target.value.toUpperCase())} readOnly={!editing} maxLength={60} /></label>
           </div>
         </div>
 

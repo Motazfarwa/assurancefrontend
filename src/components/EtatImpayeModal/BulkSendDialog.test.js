@@ -85,3 +85,15 @@ test('each client is sent by the « Type d’envoi » of its own file', async ()
   expect(sendMemoire).toHaveBeenCalledWith('token', '267', expect.objectContaining({ canal: 'email', destinataire: 'c267@mail.tn' }));
   expect(sendMemoire).toHaveBeenCalledWith('token', '4664', expect.objectContaining({ canal: 'whatsapp', destinataire: '24664000' }));
 });
+
+test('the particuliers (WhatsApp) and the sociétés (email) are listed apart', async () => {
+  canals = { 267: 'whatsapp', 300: 'whatsapp', 4664: 'email' };
+  getMemoireContacts.mockImplementation((token, code) => Promise.resolve({ emails: [`c${code}@mail.tn`], telephones: [`2${code}`.padEnd(8, '0')], canal: canals[code], type_client: code === '4664' ? 'S' : 'P' }));
+  render(<BulkSendDialog clients={CLIENTS} criteria={CRITERIA} onClose={() => {}} />);
+  await screen.findByRole('button', { name: 'Envoyer à 3 clients' });
+  const particuliers = screen.getByRole('rowgroup', { name: 'Particuliers · envoi par WhatsApp' });
+  const societes = screen.getByRole('rowgroup', { name: 'Sociétés · envoi par email' });
+  expect(within(particuliers).getByText('ZARGOUNI MOHAMED NEJIB')).toBeInTheDocument();
+  expect(within(societes).getByText('TRIPI STEFANO')).toBeInTheDocument();
+  expect(within(societes).getByRole('row', { name: /TRIPI/ })).toHaveTextContent('Email');
+});

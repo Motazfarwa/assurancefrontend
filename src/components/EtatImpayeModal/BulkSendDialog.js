@@ -55,18 +55,26 @@ export default function BulkSendDialog({ clients, criteria, onClose }) {
     eachLimited(clients, 6, async (client) => {
       let options = [];
       let canal = 'whatsapp';
+      let type = client.type_client === 'S' ? 'S' : 'P';
       try {
         const body = await getMemoireContacts(accessToken, client.code_client);
         canal = canalOf(body);
+        if (body?.type_client) type = body.type_client;
         options = (canal === 'email' ? body.emails : body.telephones) || [];
       } catch { options = []; }
-      if (active) update(client.code_client, { canal, options, to: options[0] || '', selected: options.length > 0, status: options.length ? 'pending' : 'none' });
+      if (active) update(client.code_client, { canal, type, options, to: options[0] || '', selected: options.length > 0, status: options.length ? 'pending' : 'none' });
     });
     return () => { active = false; stopped.current = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken]);
 
   const list = clients.map((client) => ({ client, ...lines[client.code_client] }));
+  // The table in two parts: the particuliers (sent by WhatsApp) then the sociétés (by email), as the Type client of
+  // each file (a Type d'envoi chosen on the file still wins: shown in « Envoi »).
+  const typeOf = (line) => line.type || (line.client.type_client === 'S' ? 'S' : 'P');
+  const sections = [['P', 'Particuliers · envoi par WhatsApp'], ['S', 'Sociétés · envoi par email']]
+    .map(([type, title]) => ({ type, title, lines: list.filter((line) => typeOf(line) === type) }))
+    .filter((section) => section.lines.length);
   const loading = list.some((line) => line.status === 'loading');
   const chosen = list.filter((line) => line.selected && line.to.trim());
   // « Tout cocher » / « Tout décocher »: the clients with a contact on their file
@@ -125,7 +133,9 @@ export default function BulkSendDialog({ clients, criteria, onClose }) {
       <div className="eti-bulk-scroll">
         <table className="eti-bulk-table">
           <thead><tr><th aria-label="Envoyer" /><th>Client</th><th className="eti-num">Impayé</th><th>Envoi</th><th>Email / numéro</th><th>Date envoi</th></tr></thead>
-          <tbody>{list.map(({ client, canal, to, options, selected, status, detail, lien }) => <tr key={client.code_client} className={`is-${status}`}>
+          {sections.map((section) => <tbody key={section.type} aria-label={section.title}>
+            <tr className="eti-bulk-section"><th colSpan={6} scope="rowgroup">{section.title} <small>· {section.lines.length} client{section.lines.length > 1 ? 's' : ''}</small></th></tr>
+            {section.lines.map(({ client, canal, to, options, selected, status, detail, lien }) => <tr key={client.code_client} className={`is-${status}`}>
             <td><input type="checkbox" checked={selected} disabled={!options.length || phase !== 'ready'} onChange={(event) => update(client.code_client, { selected: event.target.checked })} aria-label={`Envoyer à ${client.code_client}`} /></td>
             <td><b>{client.code_client}</b> {client.nom_client}</td>
             <td className="eti-num">{money.format(total(client.rows))}</td>
@@ -135,7 +145,8 @@ export default function BulkSendDialog({ clients, criteria, onClose }) {
               : to || '—'}</td>
             <td>{formatSent(canal && sentAt[canal][client.code_client]) || '—'}{status === 'loading' ? ' …' : STATUS[status] ? <> · <small>{STATUS[status]}</small></> : null}{detail && status !== 'sent' ? <small> · {detail}</small> : null}
               {lien && <> · <a href={lien} target="_blank" rel="noreferrer">Ouvrir la discussion</a></>}</td>
-          </tr>)}</tbody>
+          </tr>)}
+          </tbody>)}
         </table>
       </div>
 
