@@ -77,15 +77,16 @@ test('"Comptant" reads the quittances au comptant only', async () => {
   expect(getUnpaidStatement).toHaveBeenLastCalledWith('t', expect.objectContaining({ tc: 'C' }));
 });
 
-test('the mémoire of a client is sent by email with its PDF: the address offered is the one of the client file', async () => {
+test('« Envoyer » sends the mémoire by the Type d’envoi of the client file (email here) with its PDF', async () => {
   getClientReglements.mockResolvedValue({ client: { nom_client: 'BOUKER TAHAR' } });
   getClientLinks.mockResolvedValue({ client: { code_client: '91', nom_client: 'BOUKER TAHAR' }, liens: [] });
-  getMemoireContacts.mockResolvedValue({ code_client: '91', nom_client: 'BOUKER TAHAR', emails: ['tahar@domaine.tn'], telephones: ['22 123 456'] });
+  getMemoireContacts.mockResolvedValue({ code_client: '91', nom_client: 'BOUKER TAHAR', emails: ['tahar@domaine.tn'], telephones: ['22 123 456'], canal: 'email' });
   sendMemoire.mockResolvedValue({ canal: 'email', destinataire: 'tahar@domaine.tn', envoye: true, fichier: 'memoire_reglement_91_20261114.pdf' });
   render(<EtatImpayeModal onClose={() => {}} />);
   fireEvent.change(screen.getByLabelText(/Code client/i), { target: { value: '91' } });
   fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Envoyer par email' }, { timeout: 5000 }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Envoyer' }, { timeout: 5000 }));
+  expect(screen.queryByRole('button', { name: /par WhatsApp/ })).not.toBeInTheDocument();
   const dialog = await screen.findByRole('dialog', { name: /Envoyer par email/ }, { timeout: 5000 });
   await within(dialog).findByDisplayValue('tahar@domaine.tn', {}, { timeout: 5000 });
   expect(within(dialog).getByLabelText('Message').value).toMatch(/1 quittance impayée, total 1\s008,159 TND/);

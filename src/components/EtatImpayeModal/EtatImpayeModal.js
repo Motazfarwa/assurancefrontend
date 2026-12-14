@@ -375,10 +375,15 @@ const defaultMessage = (client, rows) => fillMemoire(DEFAULT_MEMOIRE_MESSAGE, me
 // The browser can give a file to another app (WhatsApp) through the share menu: phones, Windows Chrome / Edge.
 const canShareFile = (file) => Boolean(file && typeof navigator !== 'undefined' && navigator.canShare && navigator.canShare({ files: [file] }));
 
-function SendMemoireDialog({ channel, client, rows, criteria, onClose }) {
+// The canal (email / WhatsApp) is the « Type d'envoi » of the client file (given by the server with the contacts).
+const canalOf = (body) => (body?.canal === 'email' || body?.canal === 'whatsapp' ? body.canal
+  : (body?.telephones || []).length || !(body?.emails || []).length ? 'whatsapp' : 'email');
+
+function SendMemoireDialog({ client, rows, criteria, onClose }) {
   const { accessToken } = useAuth();
-  const email = channel === 'email';
   const [contacts, setContacts] = useState(null);
+  const channel = contacts ? canalOf(contacts) : null;
+  const email = channel === 'email';
   const [to, setTo] = useState('');
   const [subject, setSubject] = useState(() => fillMemoire(DEFAULT_MEMOIRE_SUBJECT, memoireValues(client, rows)));
   const [message, setMessage] = useState(() => defaultMessage(client, rows));
@@ -401,10 +406,15 @@ function SendMemoireDialog({ channel, client, rows, criteria, onClose }) {
   useEffect(() => {
     let active = true;
     getMemoireContacts(accessToken, client.code_client)
-      .then((body) => { if (!active) return; setContacts(body); setTo((email ? body.emails : body.telephones)[0] || ''); })
+      .then((body) => {
+        if (!active) return;
+        const contactsBody = { emails: [], telephones: [], ...body };
+        setContacts(contactsBody);
+        setTo(((canalOf(contactsBody) === 'email' ? contactsBody.emails : contactsBody.telephones) || [])[0] || '');
+      })
       .catch(() => { if (active) setContacts({ emails: [], telephones: [] }); });
     return () => { active = false; };
-  }, [accessToken, client.code_client, email]);
+  }, [accessToken, client.code_client]);
   const options = contacts ? (email ? contacts.emails : contacts.telephones) : [];
 
   async function send(event) {
@@ -438,7 +448,7 @@ function SendMemoireDialog({ channel, client, rows, criteria, onClose }) {
   const done = state.done;
   return <div className="eti-send-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !state.busy) onClose(); }}>
     <form className="eti-send" role="dialog" aria-modal="true" aria-labelledby="eti-send-title" onSubmit={send} data-keep-case>
-      <h3 id="eti-send-title">{email ? 'Envoyer par email' : 'Envoyer par WhatsApp'} · {client.code_client} {client.nom_client}</h3>
+      <h3 id="eti-send-title">{channel ? (email ? 'Envoyer par email' : 'Envoyer par WhatsApp') : 'Envoyer'} · {client.code_client} {client.nom_client}</h3>
       {done ? <>
         {done.envoye
           ? <p className="eti-send-ok" role="status">Mémoire de règlement envoyé {email ? 'par email' : 'par WhatsApp'} à <b>{done.destinataire}</b>, avec le PDF « {done.fichier} ».</p>
@@ -465,7 +475,7 @@ function SendMemoireDialog({ channel, client, rows, criteria, onClose }) {
         {state.error && <p className="expert-error" role="alert">{state.error}</p>}
         <footer>
           <button type="button" className="expert-cancel" onClick={onClose} disabled={state.busy}>Annuler</button>
-          <button type="submit" className="expert-submit" disabled={state.busy || !to.trim()}>{state.busy ? 'Envoi…' : 'Envoyer'}</button>
+          <button type="submit" className="expert-submit" disabled={state.busy || !channel || !to.trim()}>{state.busy ? 'Envoi…' : 'Envoyer'}</button>
         </footer>
       </>}
     </form>
@@ -490,7 +500,7 @@ function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans,
   }, [onBack, dossiers]);
   const pages = dossier ? 1 : detail ? clients.length : 1;
   // The mémoire of one client is shown: it can be sent to that client.
-  const [sending, setSending] = useState(null); // 'email' | 'whatsapp'
+  const [sending, setSending] = useState(false); // canal of each client: its « Type d'envoi »
   const single = (dossier || detail) && clients.length === 1 ? clients[0] : null;
   // Détaillé with several clients: each one's mémoire sent to the email / WhatsApp of its client file.
   const many = !dossier && !groups && detail && clients.length > 1;
@@ -514,14 +524,7 @@ function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans,
       <div className="eti-preview-title"><strong>{heading}</strong>
         <span>{groups ? `Mise en demeure · auto particuliers : ${groups[0].rows.length} (${money.format(total(groups[0].rows))} TND) · autres : ${groups[1].rows.length} (${money.format(total(groups[1].rows))} TND) · ` : ''}{sans ? 'Sans pièce' : 'Avec pièce'} · {items.length} quittance{items.length > 1 ? 's' : ''} · {clients.length} client{clients.length > 1 ? 's' : ''}{detail || dossier ? ` · ${pages} page${pages > 1 ? 's' : ''}` : ''} · total {money.format(grandTotal)} TND</span></div>
       <div className="eti-preview-actions">
-        {single && <>
-          <button type="button" className="expert-cancel eti-send-button" onClick={() => setSending('email')}>Envoyer par email</button>
-          <button type="button" className="expert-cancel eti-send-button is-whatsapp" onClick={() => setSending('whatsapp')}>Envoyer par WhatsApp</button>
-        </>}
-        {many && <>
-          <button type="button" className="expert-cancel eti-send-button" onClick={() => setSending('email')}>Envoyer par email ({clients.length} clients)</button>
-          <button type="button" className="expert-cancel eti-send-button is-whatsapp" onClick={() => setSending('whatsapp')}>Envoyer par WhatsApp ({clients.length} clients)</button>
-        </>}
+        {(single || many) && <button type="button" className="expert-cancel eti-send-button" onClick={() => setSending(true)}>{many ? `Envoyer (${clients.length} clients)` : 'Envoyer'}</button>}
         <button type="button" className="expert-submit" onClick={() => window.print()}>Imprimer</button>
         <button type="button" className="expert-close" onClick={onClose} aria-label="Fermer">×</button>
       </div>
@@ -535,8 +538,8 @@ function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans,
       ))}</div>
       <button type="button" className="expert-cancel" onClick={() => setCurrent(current + 1)} disabled={current === dossiers.length - 1} aria-label="Dossier suivant">▶</button>
     </nav>}
-    {sending && many && <BulkSendDialog key={sending} channel={sending} clients={clients} criteria={criteria} onClose={() => setSending(null)} />}
-    {sending && single && <SendMemoireDialog key={`${sending}-${single.code_client}`} channel={sending} client={single} rows={single.rows} criteria={criteria} onClose={() => setSending(null)} />}
+    {sending && many && <BulkSendDialog clients={clients} criteria={criteria} onClose={() => setSending(false)} />}
+    {sending && single && <SendMemoireDialog key={single.code_client} client={single} rows={single.rows} criteria={criteria} onClose={() => setSending(false)} />}
     {dossiers && dossiers.length === 1 && <p className="eti-limit eti-preview-limit">Aucun lien de ce client n’a de quittance impayée.</p>}
     {limit > 0 && items.length >= limit && <p className="eti-limit eti-preview-limit">Résultats limités à {limit} quittances : précisez les critères.</p>}
     <div className="eti-report">

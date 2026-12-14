@@ -84,7 +84,9 @@ export function ContactFields({ client, onChange, kind }) {
 export function IdentityFields({ client, updateField, changeClientType, accessToken, pickExistingClient }) {
   const isCompany = client.clientType === 'Societe';
   return <>
-          <div className="client-record-options client-step-full client-type-row"><fieldset><legend>Type client</legend>{['Particulier', 'Societe'].map((value) => <label key={value}><input type="radio" name="clientType" checked={client.clientType === value} onChange={() => changeClientType(value)} />{value === 'Societe' ? 'Société' : value}</label>)}</fieldset></div>
+          <div className="client-record-options client-step-full client-type-row"><fieldset><legend>Type client</legend>{['Particulier', 'Societe'].map((value) => <label key={value}><input type="radio" name="clientType" checked={client.clientType === value} onChange={() => changeClientType(value)} />{value === 'Societe' ? 'Société' : value}</label>)}</fieldset>
+            {/* Type d'envoi: the mémoire de règlement of this client is sent this way (one « Envoyer » button) */}
+            <fieldset><legend>Type d’envoi</legend>{[['whatsapp', 'WhatsApp'], ['email', 'Email']].map(([value, text]) => <label key={value}><input type="radio" name="sendType" checked={client.sendType === value} onChange={() => updateField('sendType', value)} />{text}</label>)}</fieldset></div>
           <FormSection title="Client" className="client-section-primary">
             {isCompany
               ? <NameAutocomplete client={client} onChange={updateField} name="lastName" label="Raison sociale" accessToken={accessToken} onPick={pickExistingClient} />

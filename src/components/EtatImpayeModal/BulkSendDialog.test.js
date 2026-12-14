@@ -14,23 +14,28 @@ const CLIENTS = [
 ];
 const CRITERIA = { piece: 'avec', date_debut: '2020-01-01', date_fin: '2026-12-03', code_compagnie: '', tc: '' };
 
+// « Type d'envoi » of each client file, as the server gives it with the contacts
+let canals = {};
+
 beforeEach(() => {
-  getMemoireSendings.mockResolvedValue({ envois: { 4664: '2026-12-01T10:30:00' } });
+  canals = { 267: 'whatsapp', 300: 'whatsapp', 4664: 'whatsapp' };
+  getMemoireSendings.mockImplementation((token, canal) => Promise.resolve({ envois: canal === canals[4664] ? { 4664: '2026-12-01T10:30:00' } : {} }));
   getMessageType.mockResolvedValue({ sujet: 'Mémoire – {client}', message: 'Bonjour {client}, total {total}.' });
   getMemoireContacts.mockImplementation((token, code) => Promise.resolve(code === '300'
     ? { emails: [], telephones: [] }
-    : { emails: [`c${code}@mail.tn`], telephones: [`2${code}`.padEnd(8, '0')] }));
+    : { emails: [`c${code}@mail.tn`], telephones: [`2${code}`.padEnd(8, '0')], canal: canals[code] }));
   sendMemoire.mockImplementation((token, code, payload) => Promise.resolve({ canal: payload.canal, destinataire: payload.destinataire, envoye: true, fichier: `m_${code}.pdf`, date_envoi: '2026-12-09T09:15:00' }));
 });
 
 test('each client with an email on its file gets its own mémoire, after a confirmation; the others are skipped', async () => {
-  render(<BulkSendDialog channel="email" clients={CLIENTS} criteria={CRITERIA} onClose={() => {}} />);
+  canals = { 267: 'email', 300: 'email', 4664: 'email' };
+  render(<BulkSendDialog clients={CLIENTS} criteria={CRITERIA} onClose={() => {}} />);
   const button = await screen.findByRole('button', { name: 'Envoyer à 2 clients' });
   expect(within(screen.getByRole('row', { name: /SANS CONTACT/ })).getByText('Aucun contact')).toBeInTheDocument();
   expect(await screen.findByText(/01\/12\/2026 10:30/)).toBeInTheDocument(); // « Date envoi »: the last mémoire sent
   expect(screen.getByRole('columnheader', { name: 'Date envoi' })).toBeInTheDocument();
   fireEvent.click(button);
-  expect(screen.getByRole('alert')).toHaveTextContent('envoyé par email à 2 clients');
+  expect(screen.getByRole('alert')).toHaveTextContent(/selon la fiche\) à 2 clients/);
   expect(sendMemoire).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Confirmer l’envoi' }));
   await screen.findByRole('button', { name: 'Fermer' });
@@ -44,7 +49,7 @@ test('each client with an email on its file gets its own mémoire, after a confi
 
 test('a client unticked is not sent; WhatsApp without the robot gives the discussion link', async () => {
   sendMemoire.mockImplementation((token, code) => Promise.resolve({ canal: 'whatsapp', destinataire: '216', envoye: false, fichier: 'm.pdf', lien: `https://wa.me/216?text=${code}` }));
-  render(<BulkSendDialog channel="whatsapp" clients={CLIENTS} criteria={CRITERIA} onClose={() => {}} />);
+  render(<BulkSendDialog clients={CLIENTS} criteria={CRITERIA} onClose={() => {}} />);
   await screen.findByRole('button', { name: 'Envoyer à 2 clients' });
   fireEvent.click(screen.getByRole('checkbox', { name: 'Envoyer à 267' }));
   fireEvent.click(screen.getByRole('button', { name: 'Envoyer à 1 client' }));
@@ -56,7 +61,7 @@ test('a client unticked is not sent; WhatsApp without the robot gives the discus
 });
 
 test('« Tout décocher » unticks every client, « Tout cocher » ticks those with a contact', async () => {
-  render(<BulkSendDialog channel="whatsapp" clients={CLIENTS} criteria={CRITERIA} onClose={() => {}} />);
+  render(<BulkSendDialog clients={CLIENTS} criteria={CRITERIA} onClose={() => {}} />);
   await screen.findByRole('button', { name: 'Envoyer à 2 clients' });
   expect(screen.getByRole('checkbox', { name: 'Tout cocher' })).toBeChecked();
   fireEvent.click(screen.getByRole('checkbox', { name: 'Tout décocher' }));
@@ -67,4 +72,16 @@ test('« Tout décocher » unticks every client, « Tout cocher » ticks those w
   expect(screen.getByRole('checkbox', { name: 'Envoyer à 267' })).toBeChecked();
   expect(screen.getByRole('checkbox', { name: 'Envoyer à 300' })).not.toBeChecked(); // no number on its file
   expect(screen.getByRole('button', { name: 'Envoyer à 2 clients' })).toBeEnabled();
+});
+
+test('each client is sent by the « Type d’envoi » of its own file', async () => {
+  canals = { 267: 'email', 300: 'email', 4664: 'whatsapp' };
+  render(<BulkSendDialog clients={CLIENTS} criteria={CRITERIA} onClose={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Envoyer à 2 clients' }));
+  expect(screen.getByRole('row', { name: /ZARGOUNI/ })).toHaveTextContent('Email');
+  expect(screen.getByRole('row', { name: /TRIPI/ })).toHaveTextContent('WhatsApp');
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmer l’envoi' }));
+  await screen.findByRole('button', { name: 'Fermer' });
+  expect(sendMemoire).toHaveBeenCalledWith('token', '267', expect.objectContaining({ canal: 'email', destinataire: 'c267@mail.tn' }));
+  expect(sendMemoire).toHaveBeenCalledWith('token', '4664', expect.objectContaining({ canal: 'whatsapp', destinataire: '24664000' }));
 });

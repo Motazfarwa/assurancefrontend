@@ -115,6 +115,8 @@ export function toClientPayload(client) {
     LieuPermis: client.licensePlace || null,
     DatePermis: dateOnly(client.licenseDate),
     Type_Client: client.clientType === 'Societe' ? 'S' : 'P',
+    // Type d'envoi: how the mémoire de règlement (and the other messages) reach the client
+    type_envoi: ['email', 'whatsapp'].includes(client.sendType) ? client.sendType : null,
     observ: client.notes || null,
     code_agence: client.agencyCode || null,
     code_com: client.companyCode === '' ? null : Number(client.companyCode),
@@ -271,6 +273,7 @@ export function normalizeClientRecord(record) {
     email: record.adresse_email || record.email || '',
     correspondence: record.Correspondant === 'D' ? 'Domicile' : record.Correspondant === 'B' ? 'Bureau' : (record.correspondence || ''),
     clientType: type === 'S' ? 'Societe' : type === 'P' ? 'Particulier' : (record.clientType || type || ''),
+    sendType: record.type_envoi || record.sendType || '',
     taxExempt: record.Exonerer === 'O' || record.Exonerer === true || record.taxExempt === true,
     notes: record.observ || record.notes || '',
     createdAt: String(record.date_creation || record.createdAt || '').slice(0, 10),
