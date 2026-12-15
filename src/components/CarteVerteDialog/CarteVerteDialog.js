@@ -50,7 +50,7 @@ export default function CarteVerteDialog({ value, echeance, onSave, onCancel }) 
     onSave({ ...form, cv_observations: form.cv_observations.slice(0, 200) });
   }
 
-  return createPortal(<div className="cvd-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel(); }}>
+  return createPortal(<div className="cvd-backdrop" role="presentation">
     <form className="cvd-dialog" role="dialog" aria-modal="true" aria-labelledby="cvd-title" onSubmit={save} noValidate>
       <header><h3 id="cvd-title">Carte verte</h3><button type="button" onClick={onCancel} aria-label="Fermer">×</button></header>
       <div className="cvd-grid">

@@ -366,7 +366,7 @@ function TeamDay() {
         </div>
       </article>)}
     </div>
-    {history && <div className="jdj-history-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setHistory(null); }}>
+    {history && <div className="jdj-history-backdrop">
       <section className="jdj-history" role="dialog" aria-label={`Historique de ${history.utilisateur}`}>
         <header><h3>{history.utilisateur} · 14 derniers jours</h3><button type="button" className="expert-close" onClick={() => setHistory(null)} aria-label="Fermer">×</button></header>
         {history.items.length === 0 ? <p className="jdj-muted">Aucun journal sur cette période.</p> : history.items.map((item) => <div key={item.date_jour} className="jdj-history-day">
@@ -509,7 +509,7 @@ export default function JournalJourModal({ moduleId, onClose }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
-  return <div className="expert-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="expert-modal-backdrop">
     <section className="unpaid-modal jdj-modal" role="dialog" aria-modal="true" aria-labelledby="jdj-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali</small></span></div><div className="expert-title"><span>PRODUCTION · MODULE {moduleId}{user.isAdmin ? ' · ADMINISTRATEUR' : ''}</span><h2 id="jdj-title">{user.isAdmin ? 'Journal des employés' : 'Mon journal du jour'}</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       <div className="unpaid-content jdj-content">{user.isAdmin ? <AdminView /> : <MyDay />}</div>

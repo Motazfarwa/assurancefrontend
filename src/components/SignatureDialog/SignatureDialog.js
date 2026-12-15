@@ -109,7 +109,7 @@ export default function SignatureDialog({ onClose, onSaved, onSign, title }) {
     finally { setBusy(false); }
   }
 
-  return createPortal(<div className="sig-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+  return createPortal(<div className="sig-backdrop" role="presentation">
     <section className="sig-dialog" role="dialog" aria-modal="true" aria-labelledby="sig-title">
       <header><div><span>SIGNATURE ÉLECTRONIQUE</span><h2 id="sig-title">{title || 'Ma signature'}</h2></div><button type="button" onClick={onClose} aria-label="Fermer">×</button></header>
       <p className="sig-hint">{onSign

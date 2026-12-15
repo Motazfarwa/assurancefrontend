@@ -798,7 +798,7 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
   const [statusLabel, statusClass] = statusOf(form);
 
   return (
-    <div className="snr-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy && !scanning) close(); }}>
+    <div className="snr-backdrop" role="presentation">
       <section className="snr-dialog" role="dialog" aria-modal="true" aria-labelledby="snr-title">
         <header className="snr-header">
           <div><span>SINISTRES · MODULE {moduleId}</span><h2 id="snr-title">{mode === 'new' ? 'Déclarer un sinistre' : 'Gestion des sinistres'}</h2></div>
@@ -950,7 +950,7 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
       </section>
 
       {payDraft && (
-        <div className="snr-nested" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPayDraft(null); }}>
+        <div className="snr-nested" role="presentation">
           <form className="snr-pay" role="dialog" aria-modal="true" aria-labelledby="snr-pay-title" onSubmit={validatePay}>
             <header><h3 id="snr-pay-title">Règlement du sinistre</h3><button type="button" className="snr-close" onClick={() => setPayDraft(null)} aria-label="Fermer">×</button></header>
             <label className={payDraft.tried && !payDraft.num_piece.trim() ? 'is-missing' : ''}>
@@ -997,7 +997,7 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
       )}
 
       {list && (
-        <div className="snr-nested" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setList(null); }}>
+        <div className="snr-nested" role="presentation">
           <section className="snr-list" role="dialog" aria-modal="true" aria-label="Dossiers sinistres">
             <header>
               <h3>Dossiers sinistres</h3>

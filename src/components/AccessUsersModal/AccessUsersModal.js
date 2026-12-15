@@ -77,7 +77,7 @@ export default function AccessUsersModal({ onClose }) {
 
   const shownUsers = users.filter((item) => item.username.toLowerCase().includes(search.trim().toLowerCase()));
 
-  return <div className="expert-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}>
+  return <div className="expert-modal-backdrop">
     <section className="catalog-modal acc-modal" role="dialog" aria-modal="true" aria-labelledby="access-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali · Siège</small></span></div><div className="expert-title"><span>ADMINISTRATION</span><h2 id="access-title">Access users</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       {loading ? <div className="catalog-empty">Chargement des utilisateurs…</div> : <div className="acc-body">

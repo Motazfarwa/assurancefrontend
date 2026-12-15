@@ -102,7 +102,7 @@ export default function ReglementClientModal({ onClose, moduleId = '575' }) {
   const affecte = details.reduce((sum, row) => sum + num(row.montant), 0);
 
   return (
-    <div className="rct-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="rct-backdrop" role="presentation">
       <section className="rct-dialog rgc-dialog" role="dialog" aria-modal="true" aria-labelledby="rgc-title">
         <header className="rct-header">
           <div><span>COMPTABILITE · MODULE {moduleId}</span><h2 id="rgc-title">Visualisation règlement client</h2></div>

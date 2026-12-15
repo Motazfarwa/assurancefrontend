@@ -209,7 +209,7 @@ export default function PoliceFictiveWizard({ contract, draft, otherPlates = [],
   }
   const back = () => { setError(''); setStep(step === 3 && !usesForm ? 1 : step - 1); };
 
-  return createPortal(<div className="client-records-backdrop is-nested flt-nested" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return createPortal(<div className="client-records-backdrop is-nested flt-nested" role="presentation">
     <section className="client-records-dialog flt-form flt-wizard" role="dialog" aria-modal="true" aria-label="Police fictive">
       <header><div><span>POLICE FLOTTE {contract.num_police}</span><h2>{draft ? `Police fictive ${draft.num_imat}` : 'Ajouter une police fictive'}</h2></div><button type="button" onClick={onClose} aria-label="Fermer">×</button></header>
       <div className="client-form-progress" aria-label={`Étape ${step} sur 5`}>

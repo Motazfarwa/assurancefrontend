@@ -109,7 +109,7 @@ export default function EtatTermeModal({ moduleId, onClose }) {
     } catch (openError) { setError(openError.message); }
   }
 
-  return <div className="expert-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="expert-modal-backdrop">
     <section className="unpaid-modal jrn-small" role="dialog" aria-modal="true" aria-labelledby="terme-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali</small></span></div><div className="expert-title"><span>PRODUCTION · MODULE {moduleId}</span><h2 id="terme-title">Etat du terme</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       <div className="unpaid-content">

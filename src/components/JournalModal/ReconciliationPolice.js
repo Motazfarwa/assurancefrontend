@@ -44,7 +44,7 @@ function RenameDialog({ initialPolice, onDone, onClose }) {
     }
   }
 
-  return <div className="jrn-sheet-backdrop rcn-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="jrn-sheet-backdrop rcn-backdrop">
     <section className="unpaid-modal rcn-rename" role="dialog" aria-modal="true" aria-labelledby="rcn-rename-title">
       <header className="expert-modal-header"><div className="expert-title"><span>RECODIFICATION DE CLIENT</span><h2 id="rcn-rename-title">Rectification N° Police / N° Quittance / N° Attestation</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       <div className="unpaid-content">
@@ -157,7 +157,7 @@ export default function ReconciliationPoliceModal({ moduleId, onClose }) {
     if (kind === 'police' && state.searched === ancien) { setNumero(nouveau); search(nouveau); } else search(state.searched);
   }
 
-  return <div className="expert-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !renaming) onClose(); }}>
+  return <div className="expert-modal-backdrop">
     <section className="unpaid-modal jrn-modal" role="dialog" aria-modal="true" aria-labelledby="rcn-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali</small></span></div><div className="expert-title"><span>PRODUCTION · MODULE {moduleId}</span><h2 id="rcn-title">Recodification de client</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       <div className="unpaid-content">

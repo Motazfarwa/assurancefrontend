@@ -37,7 +37,7 @@ export default function HistoryDetailDialog({ n, onClose }) {
   const details = action?.details;
   const changes = details?.changements;
   const values = details?.valeurs;
-  return createPortal(<div className="his-detail-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return createPortal(<div className="his-detail-backdrop" role="presentation">
     <section className="his-detail" role="dialog" aria-modal="true" aria-labelledby="his-detail-title">
       <header>
         <div><span>DÉTAIL DE L’ACTION{action ? ` N° ${action.n}` : ''}</span><h2 id="his-detail-title">{action?.design || 'Action'}</h2></div>

@@ -111,7 +111,7 @@ export default function RecetteEtatDialog({ onClose }) {
     } catch (openError) { setError(openError.message); }
   }
 
-  return <div className="cqi-popup-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="cqi-popup-backdrop">
     <section className="cqi-popup jrn-recette-popup" role="dialog" aria-modal="true" aria-labelledby="rct-etat-title">
       <h3 id="rct-etat-title">Choix d’impression</h3>
       <div className="jrn-recette-grid">

@@ -49,7 +49,7 @@ export default function HistoriqueModal({ onClose }) {
     if (!page) setError('Autorisez les fenêtres pop-up pour imprimer.');
   }
 
-  return <div className="expert-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="expert-modal-backdrop">
     <section className="catalog-modal his-modal" role="dialog" aria-modal="true" aria-labelledby="history-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali · Siège</small></span></div><div className="expert-title"><span>ADMINISTRATION</span><h2 id="history-title">Historique des actions</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       <form className="his-filters" onSubmit={search}>

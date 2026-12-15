@@ -17,8 +17,8 @@ jest.mock('../../services/bordereauApi', () => ({
 }));
 
 const QUITTANCES = [
-  { num_police: '045200700082', code_client: '1272', nom_client: 'MANUTENTION SYSTEM', echeance: '2026-01-19', num_quittance: '630363', prime_net: 27.072, commission: 4.737, prime_total: 31.696 },
-  { num_police: '043202602120', code_client: '4034', nom_client: 'CRK MAROQUINERIE', echeance: '2026-04-21', num_quittance: '0401503', prime_net: 74.05, commission: 12.958, prime_total: 81.493 },
+  { num_police: '045200700082', code_client: '1272', nom_client: 'MANUTENTION SYSTEM', echeance: '2026-01-19', num_quittance: '630363', prime_net: 27.072, commission: 4.737, prime_total: 31.696, solde_quittance: 0 },
+  { num_police: '043202602120', code_client: '4034', nom_client: 'CRK MAROQUINERIE', echeance: '2026-04-21', num_quittance: '0401503', prime_net: 74.05, commission: 12.958, prime_total: 81.493, solde_quittance: 81.493 },
 ];
 
 beforeEach(() => {
@@ -45,7 +45,11 @@ test('comptant: the quittances are filtered by nature (prime / ristourne / tous)
   render(<BordereauReceptionModal tc="C" onClose={() => {}} />);
   expect(await screen.findByText('MANUTENTION SYSTEM')).toBeInTheDocument();
   const nature = screen.getByLabelText('Nature');
-  expect(nature).toHaveValue('tous');
+  // the primes by default, every due year: as the legacy état « Quittances non débitées »
+  expect(nature).toHaveValue('prime');
+  expect(screen.queryByText('CRK MAROQUINERIE')).not.toBeInTheDocument();
+  expect(listQuittances).toHaveBeenCalledWith('t', expect.objectContaining({ annee: '' }));
+  expect(screen.getByTitle('Reste à payer par les clients sur ces quittances')).toHaveTextContent('0,000');
   fireEvent.change(nature, { target: { value: 'ristourne' } });
   expect(screen.queryByText('MANUTENTION SYSTEM')).not.toBeInTheDocument();
   expect(screen.getByText('CRK MAROQUINERIE')).toBeInTheDocument();
@@ -53,6 +57,7 @@ test('comptant: the quittances are filtered by nature (prime / ristourne / tous)
   expect(screen.getByText('MANUTENTION SYSTEM')).toBeInTheDocument();
   expect(screen.queryByText('CRK MAROQUINERIE')).not.toBeInTheDocument();
   fireEvent.change(nature, { target: { value: 'tous' } });
+  expect(screen.getByTitle('Reste à payer par les clients sur ces quittances')).toHaveTextContent('81,493');
   expect(screen.getByText('CRK MAROQUINERIE')).toBeInTheDocument();
 });
 

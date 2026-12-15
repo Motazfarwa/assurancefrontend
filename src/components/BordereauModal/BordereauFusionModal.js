@@ -108,7 +108,7 @@ export default function BordereauFusionModal({ onClose }) {
   const fused = Boolean(result?.resume.fusionne);
 
   return (
-    <div className="bd-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !loading) onClose(); }}>
+    <div className="bd-backdrop" role="presentation">
       <section className="bd-dialog" role="dialog" aria-modal="true" aria-labelledby="bd-fusion-title">
         <header className="bd-header">
           <div><span>COMPTABILITE · MODULE 550</span><h2 id="bd-fusion-title">Fusion bordereau</h2></div>

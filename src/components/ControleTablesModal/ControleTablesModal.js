@@ -94,7 +94,7 @@ export default function ControleTablesModal({ moduleId, onClose }) {
   const withAnomalies = scanned.filter((item) => anomalies(item) > 0).length;
   const { data } = detail;
 
-  return <div className="expert-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !scanAll) onClose(); }}>
+  return <div className="expert-modal-backdrop">
     <section className="unpaid-modal ctm-modal" role="dialog" aria-modal="true" aria-labelledby="ctm-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali</small></span></div><div className="expert-title"><span>PARAMÉTRAGE · MODULE {moduleId} · ADMINISTRATEUR</span><h2 id="ctm-title">Contrôle des tables</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer" disabled={Boolean(scanAll)}>×</button></header>
       <div className="ctm-body">

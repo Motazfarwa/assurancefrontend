@@ -105,7 +105,7 @@ export default function WhatsAppRobotPanel({ agence = 'tunis', nom = 'Tunis' }) 
     {error && <p className="wa-robot-error" role="alert">{error}</p>}
     <p className="wa-robot-note">Service non officiel (comme WhatsApp Web) : WhatsApp peut bloquer un numéro qui envoie beaucoup de messages à des personnes qui ne l’ont pas enregistré. Utilisez un numéro dédié.</p>
 
-    {confirmLogout && <div className="wa-robot-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setConfirmLogout(false); }}>
+    {confirmLogout && <div className="wa-robot-backdrop" role="presentation">
       <section className="wa-robot-dialog" role="alertdialog" aria-modal="true" aria-labelledby="wa-robot-logout">
         <h3 id="wa-robot-logout">Déconnecter le numéro {formatNumber(robot?.numero)} ?</h3>
         <p>Les mémoires ne seront plus envoyés directement par WhatsApp jusqu’à ce qu’un numéro soit de nouveau connecté.</p>

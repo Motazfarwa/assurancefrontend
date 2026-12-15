@@ -53,7 +53,7 @@ export function ClientPickDialog({ title, kicker, onPick, onClose }) {
     return () => { active = false; clearTimeout(timer); };
   }, [accessToken, query]);
   const name = (item) => [item.lastName, item.firstName].filter(Boolean).join(' ') || item.nom_client || '';
-  return <div className="module-links-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="module-links-backdrop" role="presentation">
     <section className="module-links-dialog" role="dialog" aria-modal="true" aria-labelledby="module-pick-title">
       <header><div><span>{kicker}</span><h3 id="module-pick-title">{title}</h3></div><button type="button" onClick={onClose} aria-label="Fermer">×</button></header>
       <label className="module-links-field"><span>Code ou nom du client</span>

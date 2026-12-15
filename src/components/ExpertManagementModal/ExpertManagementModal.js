@@ -120,7 +120,7 @@ export default function ExpertManagementModal({ onClose }) {
     }
   }
 
-  return <div className="expert-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving && !success) onClose(); }}>
+  return <div className="expert-modal-backdrop">
     <section className="expert-modal" role="dialog" aria-modal="true" aria-labelledby="expert-title">
       <header className="expert-modal-header">
         <div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali · Siège</small></span></div>

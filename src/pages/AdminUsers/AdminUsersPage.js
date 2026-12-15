@@ -212,7 +212,7 @@ export default function AdminUsersPage() {
       </section>
 
       {confirming && (
-        <div className="admin-users-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget && !acting) setConfirming(null); }}>
+        <div className="admin-users-backdrop" role="presentation">
           <section className="admin-users-dialog admin-users-confirm" role="alertdialog" aria-modal="true" aria-labelledby="admin-confirm-title" aria-describedby="admin-confirm-text">
             <h2 id="admin-confirm-title">{{ supprimer: 'Supprimer', archiver: 'Archiver', reactiver: 'Réactiver', navigateurs: 'Réinitialiser les navigateurs de' }[confirming.kind]} l’utilisateur « {confirming.item.username} » ?</h2>
             <p id="admin-confirm-text">{{
@@ -232,7 +232,7 @@ export default function AdminUsersPage() {
       )}
 
       {dialogOpen && (
-        <div className="admin-users-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) closeDialog(); }}>
+        <div className="admin-users-backdrop" role="presentation">
           <form className="admin-users-dialog" onSubmit={submit} data-keep-case role="dialog" aria-modal="true" aria-labelledby="admin-user-title">
             <h2 id="admin-user-title">{editing ? `Modifier « ${editing} »` : 'Créer un compte'}</h2>
             <label><span>Nom d’utilisateur</span><input value={form.username} maxLength={25} required disabled={Boolean(editing)} autoFocus={!editing} onChange={(e) => setForm({ ...form, username: e.target.value })} /></label>

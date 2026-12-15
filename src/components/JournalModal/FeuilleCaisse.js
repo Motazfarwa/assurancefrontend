@@ -247,7 +247,7 @@ export function CashValidation({ company, jour, selection, summary, onValidated 
   return <>
     <button type="button" className="jrn-validate jrn-cash-validate" onClick={() => setAsking(true)} disabled={validation === undefined || busy}>Valider</button>
     {error && <span className="jrn-cash-error" role="alert">{error}</span>}
-    {asking && <div className="jrn-confirm-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setAsking(false); }}>
+    {asking && <div className="jrn-confirm-backdrop" role="presentation">
       <section className="jrn-confirm" role="alertdialog" aria-modal="true" aria-labelledby="jrn-cash-confirm-title" aria-describedby="jrn-cash-confirm-text">
         <h3 id="jrn-cash-confirm-title">Valider la feuille de caisse ?</h3>
         <p id="jrn-cash-confirm-text">Êtes-vous sûr de vouloir valider la feuille de caisse de <strong>{company.nom_compagnie}</strong> du <strong>{formatDate(jour)}</strong> ?
@@ -314,7 +314,7 @@ export function CashSheet({ company, date, debut = date, fin = date, selection, 
   }, [accessToken, company.code_compagnie, debut, fin, version]);
 
   const { sheet } = state;
-  return <div className="jrn-sheet-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="jrn-sheet-backdrop">
     <div className="jrn-sheet-frame">
       <div className="jrn-sheet-tools">
         {jour && canValidate && <CashValidation company={company} jour={jour} selection={selection} summary={state.summary} onValidated={(validation) => { setVersion((value) => value + 1); onValidated?.(validation); }} />}
@@ -476,7 +476,7 @@ export default function FeuilleCaisseModal({ moduleId, onClose }) {
   }, [open, periods, onClose]);
 
   const company = companies.find((item) => String(item.code_compagnie) === String(compagnie));
-  return <div className="expert-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !open) onClose(); }}>
+  return <div className="expert-modal-backdrop">
     <section className={`unpaid-modal ${lines ? 'jrn-modal' : 'jrn-small'}`} role="dialog" aria-modal="true" aria-labelledby="fc-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali</small></span></div><div className="expert-title"><span>COMPTABILITÉ · MODULE {moduleId}</span><h2 id="fc-title">Feuille de caisse</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       <div className="unpaid-content">
@@ -497,7 +497,7 @@ export default function FeuilleCaisseModal({ moduleId, onClose }) {
         <p className="jrn-hint">La feuille reprend ce qui est déclaré à cette date dans le journal d’encaissement (montants réglés par les clients, commission des quittances soldées) et dans le journal de dépense (sinistres et ristournes), quel que soit le jour du paiement. « Lister » affiche les feuilles de caisse de la compagnie sur plusieurs mois ; « Détails » d’une feuille en montre les lignes. Dans l’aperçu, « Détails » ouvre la page A4, où le solde et le montant à déclarer peuvent être arrondis de 1 DT au plus.</p>
       </div>
     </section>
-    {periods && company && <div className="jrn-periods-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPeriods(null); }}>
+    {periods && company && <div className="jrn-periods-backdrop" role="presentation">
       <section className="jrn-periods-window" role="dialog" aria-modal="true" aria-label="Feuilles de caisse par quinzaine">
         <header><h3>Feuille de caisse · {company.nom_compagnie} · feuilles par quinzaine</h3><button type="button" className="expert-close" onClick={() => setPeriods(null)} aria-label="Fermer les feuilles">×</button></header>
         <CashPeriods accessToken={accessToken} company={company} date={jour} reloadKey={periods.key} onOpen={openSheet} />

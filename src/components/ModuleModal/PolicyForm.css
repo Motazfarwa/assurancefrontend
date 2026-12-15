@@ -754,3 +754,4 @@ fieldset.pf-lock-contents { display: contents; }
 
 /* « Terme » oui / non beside the expiration */
 .policy-modal-expanded .pf-field-terme .pf-check-yesno-row { min-height: clamp(27px, 4.8vh, 36px); align-items: center; flex-wrap: nowrap; }
+.pf-signature-state { margin: 0; padding: 8px 0; color: #294553; font-weight: 650; }

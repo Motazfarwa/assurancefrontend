@@ -140,7 +140,7 @@ function VehicleForm({ contract, vehicle, mode, onSubmit, onClose }) {
 
   const title = replacing ? `Remplacer ${vehicle.num_imat}` : vehicle ? `Véhicule ${vehicle.num_imat}` : 'Ajouter un véhicule';
   const fields = replacing ? VEHICLE_FIELDS.filter(([key]) => key !== 'effet') : VEHICLE_FIELDS;
-  return <div className="client-records-backdrop is-nested flt-nested" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="client-records-backdrop is-nested flt-nested" role="presentation">
     <form className="client-records-dialog flt-form" onSubmit={submit} role="dialog" aria-modal="true" aria-label={title}>
       <header><div><span>POLICE FLOTTE {contract.num_police || contract.num_int}</span><h2>{title}</h2></div><button type="button" onClick={onClose} aria-label="Fermer">×</button></header>
       <div className="flt-form-body">
@@ -211,7 +211,7 @@ function ExitForm({ contract, vehicle, onSubmit, onClose }) {
       setSaving(false);
     }
   }
-  return <div className="client-records-backdrop is-nested flt-nested" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="client-records-backdrop is-nested flt-nested" role="presentation">
     <form className="client-records-dialog flt-exit" onSubmit={submit} role="dialog" aria-modal="true" aria-label="Retirer le véhicule">
       <header><div><span>AVENANT DE RETRAIT</span><h2>Retirer {vehicle.num_imat}</h2></div><button type="button" onClick={onClose} aria-label="Fermer">×</button></header>
       <div className="flt-form-body flt-grid">
@@ -251,7 +251,7 @@ function ImportPreview({ contract, file, vehicles, onImport, onClose }) {
     }
   }
 
-  return <div className="client-records-backdrop is-nested flt-nested" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="client-records-backdrop is-nested flt-nested" role="presentation">
     <section className="client-records-dialog flt-import" role="dialog" aria-modal="true" aria-label="Importer des véhicules">
       <header><div><span>IMPORT · {file.name}</span><h2>{results ? 'Résultat de l’import' : `${vehicles.length} véhicule(s) lu(s)`}</h2></div><button type="button" onClick={onClose} aria-label="Fermer">×</button></header>
       {results ? <div className="client-records-table-wrap"><table>
@@ -295,7 +295,7 @@ function VehicleClaims({ numInt, vehicle, onClose }) {
       .catch((requestError) => { if (active) setState({ loading: false, error: requestError.message, rows: [] }); });
     return () => { active = false; };
   }, [accessToken, numInt, vehicle.ordre]);
-  return <div className="client-records-backdrop is-nested flt-nested" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="client-records-backdrop is-nested flt-nested" role="presentation">
     <section className="client-records-dialog flt-exit" role="dialog" aria-modal="true" aria-label={`Sinistres de ${vehicle.num_imat}`}>
       <header><div><span>SINISTRES DU VÉHICULE</span><h2>{vehicle.num_imat} {vehicle.marque ? `· ${vehicle.marque}` : ''}</h2></div><button type="button" onClick={onClose} aria-label="Fermer">×</button></header>
       {state.loading ? <p className="client-records-message">Chargement…</p> : state.error ? <p className="client-records-message is-error">{state.error}</p> : !state.rows.length ? <p className="client-records-message">Aucun sinistre pour ce véhicule.</p>
@@ -369,7 +369,7 @@ export default function FlotteDialog({ numInt, onClose, onChanged }) {
   const avenants = data?.avenants || [];
   const plateOf = (ordre) => (data?.vehicules || []).find((vehicle) => vehicle.ordre === ordre)?.num_imat || ordre;
 
-  return createPortal(<div className="client-records-backdrop is-nested flt-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+  return createPortal(<div className="client-records-backdrop is-nested flt-backdrop" role="presentation">
     <section className="client-records-dialog flt-dialog" role="dialog" aria-modal="true" aria-label="Véhicules de la flotte">
       <header>
         <div>

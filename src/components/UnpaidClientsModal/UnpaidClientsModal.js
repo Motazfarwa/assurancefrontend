@@ -47,7 +47,7 @@ export default function UnpaidClientsModal({ accessToken, onClose }) {
     return () => { active = false; window.clearTimeout(timer); };
   }, [accessToken, statut, search, acompteSolde, clientCode]);
 
-  return <div className="client-records-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="client-records-backdrop" role="presentation">
     <section className="client-records-dialog unpaid-clients-dialog" role="dialog" aria-modal="true" aria-label="Visualisation des clients">
       <header><div><span>GESTION DES CLIENTS · ÉTAT DES IMPAYÉS</span><h2>Visualisation des clients</h2></div><button type="button" onClick={onClose} aria-label="Fermer">×</button></header>
       <div className="unpaid-clients-tools">

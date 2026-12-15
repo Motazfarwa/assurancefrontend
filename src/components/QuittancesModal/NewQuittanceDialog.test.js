@@ -31,6 +31,7 @@ test('after « Créer la police »: that police chosen, TC comptant by default, 
   await waitFor(() => expect(onSaved).toHaveBeenCalledWith('Q1', { code: '2789', nom: 'AMMAR AHMED' }, ['Q1']));
   expect(posted.map((body) => [body.num_int, body.echeance, body.tc, body.prime_total])).toEqual([['2026011000123', '2026-12-02T00:00:00', 'C', 100]]);
   expect(posted[0]).toMatchObject({ montant_quittance: 100, solde_quittance: 100 });
+  expect(posted[0]).not.toHaveProperty('periode'); // none chosen: left to Réception comptant
   expect(toasts).toEqual(['Quittance Q1 créée avec succès sur la police 2026011000123.']);
   window.removeEventListener('app:toast', onToast);
 });
@@ -64,4 +65,27 @@ test('prime totale = prime nette + coût de quittance + taxes; montant = prime t
   fireEvent.change(screen.getByLabelText('Frais de transport'), { target: { value: '3' } });
   expect(screen.getByLabelText('Montant quittance')).toHaveValue(121.5);
   expect(screen.getByLabelText('Prime totale')).toHaveAttribute('readonly');
+});
+
+test('the période (month and year) is optional, sent as MM/YYYY, and needs both parts', async () => {
+  const posted = [];
+  global.fetch = jest.fn((url, options = {}) => {
+    if (String(url).includes('/api/polices/client/')) return ok([{ num_int: '2026011000123', num_police: '2026011000123', nom_compagnie: 'GAT', etat: 'AN', expiration: null }]);
+    if (String(url).includes('/api/records/receipts')) return ok({ items: [{ num_quittance: 'Q1', num_int: '2026011000123' }] });
+    if (options.method !== 'POST') return ok({ candidates: [] });
+    posted.push(JSON.parse(options.body));
+    return ok({ num_quittance: 'Q1' });
+  });
+  const onSaved = jest.fn();
+  render(<NewQuittanceDialog moduleId="120" initialClient={{ code: '2789', nom: 'AMMAR AHMED' }} initialPolice={{ num_int: '2026011000123', effet: '2026-12-02' }} onSaved={onSaved} onClose={() => {}} />);
+  fireEvent.change(await screen.findByLabelText('Prime nette *'), { target: { value: '100' } });
+  expect(screen.getByLabelText('Période · mois')).toHaveValue('');
+  fireEvent.change(screen.getByLabelText('Période · mois'), { target: { value: '12' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer la quittance' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Choisissez le mois et l’année de la période');
+  expect(posted).toHaveLength(0);
+  fireEvent.change(screen.getByLabelText('Période · année'), { target: { value: '2026' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer la quittance' }));
+  await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  expect(posted[0].periode).toBe('12/2026');
 });

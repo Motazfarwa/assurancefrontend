@@ -81,3 +81,21 @@ test('an employee sees the police without the "Modifier" button', async () => {
   await screen.findByDisplayValue('MRP RUE ALI');
   expect(screen.queryByRole('button', { name: 'Modifier' })).toBeNull();
 });
+
+test('the garanties ticked at the creation, with their montants, and the signature are shown again; Modifier changes them', async () => {
+  const base = global.fetch;
+  global.fetch = (url, options) => (String(url).includes('/api/polices/detail')
+    ? ok({ ...detail('053202535665'), nom_branche: 'AUTO PARTICULIER', police: { ...detail('053202535665').police, TousRisque: 'O' }, dommages_cumules: { collision: 50000, autre: null }, signature: { signee: false, date_rappel: '2026-12-20' } })
+    : base(url, options));
+  await openClient();
+  expect(await screen.findByRole('checkbox', { name: 'Dommages collision' })).toBeChecked();
+  expect(screen.getByRole('checkbox', { name: 'Autre' })).toBeChecked();
+  expect(screen.getByRole('checkbox', { name: 'Force de la nature' })).not.toBeChecked();
+  expect(screen.getByDisplayValue('50000')).toBeInTheDocument();
+  expect(screen.getByText('Non signée · rappel le 20/12/2026')).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('button', { name: 'Modifier' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Force de la nature' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+  await waitFor(() => expect(puts).toHaveLength(1));
+  expect(puts[0].body).toEqual({ dommages_cumules: { collision: 50000, force_nature: null, autre: null } });
+});

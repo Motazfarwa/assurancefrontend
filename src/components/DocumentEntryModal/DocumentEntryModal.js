@@ -52,7 +52,7 @@ export default function DocumentEntryModal({ onClose }) {
     finally { setSaving(false); }
   }
 
-  return <div className="expert-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving && !success) onClose(); }}>
+  return <div className="expert-modal-backdrop">
     <section className="document-modal" role="dialog" aria-modal="true" aria-labelledby="document-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali Â· SiÃ¨ge</small></span></div><div className="expert-title"><span>PRODUCTION Â· MODULE 250</span><h2 id="document-title">Saisie documents</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">Ã—</button></header>
       {success ? <div className="expert-success" role="status"><span>âœ“</span><h3>Document enregistrÃ©</h3><p>Le document a Ã©tÃ© ajoutÃ© avec succÃ¨s.</p></div> : <div className="document-modal-content">

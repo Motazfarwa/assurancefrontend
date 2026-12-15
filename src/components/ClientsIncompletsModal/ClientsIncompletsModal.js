@@ -104,7 +104,7 @@ export default function ClientsIncompletsModal({ moduleId, onClose, initial = {}
   const pages = Math.max(1, Math.ceil(found / PAGE));
   const first = found ? page * PAGE + 1 : 0;
   const last = Math.min(found, (page + 1) * PAGE);
-  return <div className="expert-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="expert-modal-backdrop">
     <section className="unpaid-modal cim-modal" role="dialog" aria-modal="true" aria-labelledby="cim-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali</small></span></div><div className="expert-title"><span>PRODUCTION · MODULE {moduleId} · ADMINISTRATEUR</span><h2 id="cim-title">Clients à compléter</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       <div className="unpaid-content">

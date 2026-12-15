@@ -274,7 +274,7 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
     else setSheet({ rows: selected, preview: true });
   }
 
-  return <div className="expert-modal-backdrop jrn-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !sheet && !cashSheet) onClose(); }}>
+  return <div className="expert-modal-backdrop jrn-backdrop">
     <section className="unpaid-modal jrn-modal" role="dialog" aria-modal="true" aria-labelledby="jrn-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali</small></span></div><div className="expert-title"><span>COMPTABILITÉ · MODULE {moduleId}</span><h2 id="jrn-title">{config.title}</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       <div className="unpaid-content">
@@ -348,7 +348,7 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
       </div>
     </section>
 
-    {periodsOpen && <div className="jrn-periods-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPeriodsOpen(false); }}>
+    {periodsOpen && <div className="jrn-periods-backdrop" role="presentation">
       <section className="jrn-periods-window" role="dialog" aria-modal="true" aria-label={`${config.title} · journaux par quinzaine`}>
         <header><h3>{config.title} · journaux par quinzaine</h3><button type="button" className="expert-close" onClick={() => setPeriodsOpen(false)} aria-label="Fermer les journaux">×</button></header>
         <JournalPeriods kind={kind} accessToken={accessToken} date={date} compagnie={compagnie} nature={nature} companyName={company?.nom_compagnie}
@@ -356,7 +356,7 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
       </section>
     </div>}
 
-    {sheet && <div className="jrn-sheet-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSheet(null); }}>
+    {sheet && <div className="jrn-sheet-backdrop">
       <div className="jrn-sheet-frame">
         <div className="jrn-sheet-tools"><button type="button" className="expert-submit" onClick={() => window.print()}>Imprimer</button><button type="button" className="expert-cancel" onClick={() => setSheet(null)}>Fermer</button></div>
         <article className="jrn-sheet">

@@ -42,11 +42,11 @@ export const RECEIPT_FIELDS = [
   { key: 'prime_total', label: 'Prime totale', type: 'number' }, { key: 'commission', label: 'Commission', type: 'number' },
   { key: 'montant_quittance', label: 'Montant quittance', type: 'number' }, { key: 'solde_quittance', label: 'Solde quittance', type: 'number' },
   { key: 'taxe', column: 'Taxe', label: 'Taxe', type: 'number' }, { key: 'timbre', label: 'Timbre', type: 'number' },
-  { key: 'cout_attestation', label: 'Coût attestation', type: 'number' }, { key: 'observation', label: 'Observation' },
+  { key: 'cout_attestation', label: 'Coût attestation', type: 'number' }, { key: 'observation', label: 'Observation', maxLength: 50 },
 ];
 
-// « Modifier la quittance »: every field shown, only the commission can be changed.
-export const RECEIPT_EDIT_FIELDS = RECEIPT_FIELDS.map((field) => (field.key === 'commission' ? field : { ...field, readOnly: true }));
+// « Modifier la quittance »: every field shown, only the commission and the observation can be changed.
+export const RECEIPT_EDIT_FIELDS = RECEIPT_FIELDS.map((field) => (['commission', 'observation'].includes(field.key) ? field : { ...field, readOnly: true }));
 
 const CLAIM_COLUMNS = [['Num_Sinistre_Agence', 'N° sinistre'], ['Date_Sinistre', 'Date sinistre'], ['Lieu_Sinistre', 'Lieu'], ['Type_Sinistre', 'Type'], ['Garantie', 'Garantie'], ['Montant_Reglement', 'Règlement'], ['Regle', 'Réglé'], ['Cloture', 'Clôturé'], ['Observation', 'Observation']];
 
@@ -96,7 +96,7 @@ const POLICY_DETAILS = [
 
 export function RecordsDialog({ kicker, title, subtitle, columns: fixedColumns, records, loading, error, onClose, actions, nested = false, wide = false, className = "", filters, onFilterChange, statusTabs, onRowClick, headerActions }) {
   const columns = fixedColumns || Object.keys(records[0] || {}).map((key) => [key, key]);
-  return <div className={`client-records-backdrop${nested ? ' is-nested' : ''}`} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className={`client-records-backdrop${nested ? ' is-nested' : ''}`} role="presentation">
     <section className={`client-records-dialog${wide ? " is-wide" : ""}${className ? ` ${className}` : ""}`} role="dialog" aria-modal="true" aria-label={title}>
       <header><div><span>{kicker}</span><h2>{title}</h2>{subtitle && <p className="client-records-subtitle">{subtitle}</p>}</div>{headerActions}<button type="button" onClick={onClose} aria-label="Fermer">×</button></header>
       {(filters || statusTabs) && <div className="client-records-filters">
@@ -130,7 +130,7 @@ function PolicyDetailDialog({ policy, onClose, actions }) {
     if (key === 'quittance_aff') return policy.quittance_aff ? `${policy.quittance_aff} · ${policy.tc_aff === 'T' ? 'dernière prime terme' : 'première prime au comptant'}` : '—';
     return formatValue(policy[key]);
   };
-  return <div className="client-records-backdrop is-nested" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="client-records-backdrop is-nested" role="presentation">
     <section className="client-records-dialog policy-detail-dialog" role="dialog" aria-modal="true" aria-label={`Police ${policy.num_police || policy.num_int}`}>
       <header><div><span>MODULE 110 · DÉTAIL DE LA POLICE</span><h2>Police {policy.num_police || policy.num_int}</h2>{policyStatus(policy) && <p className="client-records-subtitle">{policyStatus(policy)}</p>}</div><button type="button" onClick={onClose} aria-label="Fermer">×</button></header>
       <dl className="policy-detail-grid">
@@ -165,11 +165,11 @@ export function EditRecordDialog({ title, kicker, fields, record, onSave, onClos
     }
   }
 
-  return <div className="client-records-backdrop is-nested" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="client-records-backdrop is-nested" role="presentation">
     <form className="client-records-dialog" style={{ width: 'min(100%, 640px)' }} onSubmit={submit} role="dialog" aria-modal="true" aria-label={title}>
       <header><div><span>{kicker}</span><h2>{title}</h2></div><button type="button" onClick={onClose} aria-label="Fermer">×</button></header>
       <div className="client-edit-form">
-        {fields.map((field) => <label key={field.key}><span>{field.label}</span><input type={field.type || 'text'} step={field.type === 'number' ? 'any' : undefined} value={values[field.key]} readOnly={field.readOnly} onChange={(event) => setValues({ ...values, [field.key]: event.target.value })} /></label>)}
+        {fields.map((field) => <label key={field.key}><span>{field.label}</span><input type={field.type || 'text'} step={field.type === 'number' ? 'any' : undefined} value={values[field.key]} maxLength={field.maxLength} readOnly={field.readOnly} onChange={(event) => setValues({ ...values, [field.key]: event.target.value })} /></label>)}
         {error && <p className="client-records-message is-error" role="alert">{error}</p>}
       </div>
       <footer><span /><div className="client-footer-actions"><button className="client-secondary-button" type="button" onClick={onClose}>Annuler</button><button className="client-primary-button" type="submit" disabled={saving}>{saving ? 'Enregistrement…' : 'Enregistrer'}</button></div></footer>

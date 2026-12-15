@@ -118,7 +118,7 @@ export default function BordereauConfrontationModal({ onClose, initial }) {
   const titles = { confrontation: 'État de confrontation', bordereau: 'État de bordereau' };
 
   return (
-    <div className="bd-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !loading) onClose(); }}>
+    <div className="bd-backdrop" role="presentation">
       <section className="bd-dialog bd-dialog-wide" role="dialog" aria-modal="true" aria-labelledby="bd-confrontation-title">
         <header className="bd-header">
           <div><span>COMPTABILITE · RÉCEPTION TERME · MODULE 530</span><h2 id="bd-confrontation-title">Confrontation</h2></div>

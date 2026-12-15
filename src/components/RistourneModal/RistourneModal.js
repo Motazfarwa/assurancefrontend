@@ -198,7 +198,7 @@ export default function RistourneModal({ moduleId, onClose }) {
   const field = (name, label, props = {}) => <label className="catalog-field" key={name}><span>{label}</span><input name={name} value={form[name]} onChange={change} readOnly={!editing} {...props} /></label>;
   const shown = (label, value) => <label className="catalog-field" key={label}><span>{label}</span><input value={value ?? ''} readOnly tabIndex={-1} /></label>;
 
-  return <div className="expert-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy && !editing) onClose(); }}>
+  return <div className="expert-modal-backdrop">
     <section className="catalog-modal rst-modal" role="dialog" aria-modal="true" aria-labelledby="rst-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali</small></span></div><div className="expert-title"><span>PRODUCTION · MODULE {moduleId}</span><h2 id="rst-title">Gestion des ristournes</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       <form className="catalog-body" onSubmit={save}>

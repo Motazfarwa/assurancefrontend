@@ -503,10 +503,15 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
     const loadedExisting = loadedRef.current.num !== "" && loadedRef.current.num === values.num_police;
     // "Gestion des polices": the police is shown locked; "Modifier" (administrator) opens its fields, "Enregistrer" stores them.
     const locked = !isCreate && !editing;
-    const fixed = !isCreate; // parts stored elsewhere (garanties, dommages cumulés, revalorisation, flotte): not changed here
+    const fixed = !isCreate; // parts stored elsewhere (garanties véhicule, revalorisation, flotte): not changed here
     const canModify = !isCreate && Boolean(user?.isAdmin) && loadedExisting && Boolean(loadedRef.current.numInt);
     const numberOrNull = (value) => (value === "" || value == null ? null : Number(value));
+    // The guarantees ticked under Tous risques / Dommages cumulés with their amounts; null: neither cover.
+    const dommagesOf = (form) => (form.tous_risque || form.dommages_cumules
+        ? Object.fromEntries(DC_GUARANTEES.filter(([key]) => form[`dc_${key}`]).map(([key]) => [key, numberOrNull(form[`dc_${key}_montant`])]))
+        : null);
     const policeChanges = (form) => ({
+        ...(isAuto ? { dommages_cumules: dommagesOf(form) } : {}),
         date_creation: toTimestamp(form.date_creation),
         num_imat: form.num_imat || null,
         renouvelable: Boolean(form.renouvelable),
@@ -758,9 +763,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             periode_consommee: values.cv_periode || null, solde_echeance: values.cv_solde || null, observations: values.cv_observations || null,
         } : null;
         // Ticked guarantees with their amounts (shown under Tous risques and Dommages cumulés).
-        const dommages_cumules = values.tous_risque || values.dommages_cumules
-            ? Object.fromEntries(DC_GUARANTEES.filter(([key]) => values[`dc_${key}`]).map(([key]) => [key, amount(values[`dc_${key}_montant`])]))
-            : null;
+        const dommages_cumules = dommagesOf(values);
         const revalorisation = values.revalorisation
             ? { date_revalorisation: values.date_revalorisation || null, date_envoi: values.date_envoi || null }
             : null;
@@ -930,7 +933,10 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                 ...Object.fromEntries(DC_GUARANTEES.flatMap(([key]) => [[`dc_${key}`, Boolean(dc && key in dc)], [`dc_${key}_montant`, asText(dc?.[key])]])),
                 revalorisation: Boolean(reval),
                 date_revalorisation: asDate(reval?.date_revalorisation),
-                date_envoi: asDate(reval?.date_envoi)
+                date_envoi: asDate(reval?.date_envoi),
+                // "" : nothing recorded (a police older than this field)
+                signee: data.signature ? (data.signature.signee ? "O" : "N") : "",
+                date_rappel: asDate(data.signature?.date_rappel)
             };
             // Within a client's file the client never changes: an existing police is only shown, and refused.
             setValues(prev => ({ ...prev, ...loaded, ...guarantees, ...extras, ...(isCreate ? { code_client: clientCode } : {}) }));
@@ -1348,6 +1354,10 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                             <label className="pf-check"><input type="radio" name="pf-signee" checked={values.signee === "N"} onChange={() => update("signee", "N")} />Non signée</label>
                         </div>
                     </div>}
+                    {!isCreate && values.signee && <div className="pf-field pf-signature">
+                        <span>Signature</span>
+                        <p className="pf-signature-state">{values.signee === "O" ? "Signée" : `Non signée${values.date_rappel ? ` · rappel le ${values.date_rappel.split("-").reverse().join("/")}` : ""}`}</p>
+                    </div>}
                     {isCreate && values.signee === "N" && <label className="pf-field">
                         <span>Date de rappel *</span>
                         <input type="date" value={values.date_rappel} min={todayIso()} onChange={e => update("date_rappel", e.target.value)} />
@@ -1380,7 +1390,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                     Tous risques
                 </label>
                 <label className="pf-check">
-                    <input type="checkbox" checked={values.dommages_cumules} disabled={fixed} onChange={e => { const on = e.target.checked; setValues(prev => ({ ...prev, dommages_cumules: on, tous_risque: on ? false : prev.tous_risque, revalorisation: on ? true : prev.revalorisation, ...(on && !prev.date_revalorisation ? { date_revalorisation: todayIso() } : {}) })); }} />
+                    <input type="checkbox" checked={values.dommages_cumules} onChange={e => { const on = e.target.checked; setValues(prev => ({ ...prev, dommages_cumules: on, tous_risque: on ? false : prev.tous_risque, revalorisation: on && !fixed ? true : prev.revalorisation, ...(on && !fixed && !prev.date_revalorisation ? { date_revalorisation: todayIso() } : {}) })); }} />
                     Dommages cumulés
                 </label>
                 {(values.tous_risque || values.dommages_cumules) && (
@@ -1407,11 +1417,11 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                     <div className="pf-dc-list">
                         {DC_GUARANTEES.map(([key, label]) => (
                             <div className="pf-dc-item" key={key}>
-                                {check(label, `dc_${key}`, fixed)}
+                                {check(label, `dc_${key}`)}
                                 {values[`dc_${key}`] && (
                                     <label className="pf-franchise">
                                         <span>Montant</span>
-                                        <input type="number" min="0" step="any" disabled={fixed} value={values[`dc_${key}_montant`]} onChange={e => update(`dc_${key}_montant`, e.target.value)} />
+                                        <input type="number" min="0" step="any" value={values[`dc_${key}_montant`]} onChange={e => update(`dc_${key}_montant`, e.target.value)} />
                                         {err(`dc_${key}_montant`)}
                                     </label>
                                 )}

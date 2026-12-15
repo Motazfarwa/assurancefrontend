@@ -404,7 +404,7 @@ export default function ChequeModal({ onClose, initialClientCode = '' }) {
   }
 
   return (
-    <div className="chq-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+    <div className="chq-backdrop" role="presentation">
       <section className="chq-dialog" role="dialog" aria-modal="true" aria-labelledby="chq-title">
         <header className="chq-header">
           <div><span>COMPTABILITE · MODULE 560</span><h2 id="chq-title">Saisir les pièces de règlement</h2></div>
@@ -562,7 +562,7 @@ export default function ChequeModal({ onClose, initialClientCode = '' }) {
       </section>
 
       {list && (
-        <div className="chq-nested" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setList(null); }}>
+        <div className="chq-nested" role="presentation">
           <section className="chq-list" role="dialog" aria-modal="true" aria-label="Pièces en instance">
             <header><h3>Pièces en instance{client && !listAll ? ` — client ${client.code_client}` : ' — tous les clients'}</h3><button type="button" onClick={() => setList(null)} aria-label="Fermer">×</button></header>
             <div className="chq-table-wrap">

@@ -87,7 +87,7 @@ export default function FicheImportModal({ file, accessToken, onClose, onApply }
   const blocking = rows.some((row) => row.use && row.value && row.warning);
 
   return (
-    <div className="fiche-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="fiche-backdrop" role="presentation">
       <section className="fiche-dialog" role="dialog" aria-modal="true" aria-label="Importer un contrat">
         <header>
           <div><span>GESTION DES CLIENTS · IMPORT</span><h2>Importer un contrat (OCR)</h2></div>

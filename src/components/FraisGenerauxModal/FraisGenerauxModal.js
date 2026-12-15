@@ -156,7 +156,7 @@ export function AfficherFraisModal({ moduleId, onClose }) {
     catch (openError) { setError(openError.message); }
   }
 
-  return <div className="expert-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="expert-modal-backdrop">
     <section className="catalog-modal frg-modal" role="dialog" aria-modal="true" aria-labelledby="frg-list-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali</small></span></div><div className="expert-title"><span>COMPTABILITÉ · MODULE {moduleId}</span><h2 id="frg-list-title">État des frais généraux</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       <div className="catalog-body">
@@ -228,7 +228,7 @@ export default function FraisGenerauxModal({ moduleId, onClose }) {
     finally { setBusy(false); }
   }
 
-  return <div className="expert-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+  return <div className="expert-modal-backdrop">
     <section className="catalog-modal frg-modal" role="dialog" aria-modal="true" aria-labelledby="frg-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali</small></span></div><div className="expert-title"><span>COMPTABILITÉ · MODULE {moduleId}</span><h2 id="frg-title">Saisie frais généraux</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       <div className="catalog-body">

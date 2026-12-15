@@ -258,7 +258,7 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
 
   if (preview) return <EtatImpayePreview {...preview} onBack={() => setPreview(null)} onClose={onClose} />;
 
-  return <div className="expert-modal-backdrop eti-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="expert-modal-backdrop eti-backdrop">
     <section className="unpaid-modal eti-modal" role="dialog" aria-modal="true" aria-labelledby="eti-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali</small></span></div><div className="expert-title"><span>RECOUVREMENT · MODULE {moduleId}</span><h2 id="eti-title">Etat des impayés agence</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       <div className="unpaid-content">
@@ -485,7 +485,7 @@ function SendMemoireDialog({ client, rows, criteria, onClose }) {
   const preview = () => downloadMemoirePdf(accessToken, client.code_client, criteria).catch((requestError) => setState((value) => ({ ...value, error: requestError.message })));
 
   const done = state.done;
-  return <div className="eti-send-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !state.busy) onClose(); }}>
+  return <div className="eti-send-backdrop" role="presentation">
     <form className="eti-send" role="dialog" aria-modal="true" aria-labelledby="eti-send-title" onSubmit={send} data-keep-case>
       <h3 id="eti-send-title">{channel ? (email ? 'Envoyer par email' : 'Envoyer par WhatsApp') : 'Envoyer'} · {client.code_client} {client.nom_client}</h3>
       {done ? <>

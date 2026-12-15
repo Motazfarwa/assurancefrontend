@@ -184,9 +184,6 @@ export default function ClientPolicesModal({ codeClient, onClose, onSelect }) {
   return createPortal(
     <div
       className="client-polices-overlay"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
     >
       <section
         className="client-polices-dialog"

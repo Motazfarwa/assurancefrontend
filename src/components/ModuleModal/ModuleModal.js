@@ -90,9 +90,6 @@ export default function ModuleModal({ module, category, onClose, clientCode = ''
 return (
   <div
     className="module-modal-backdrop"
-    onMouseDown={event =>
-      event.target === event.currentTarget && onClose()
-    }
   >
 <section
   className={`module-modal ${isPolicy ? "policy-modal-expanded" : ""}${isReceiptManager ? " receipt-modal-wide" : ""}`}

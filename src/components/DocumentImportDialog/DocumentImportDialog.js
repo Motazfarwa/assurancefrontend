@@ -47,7 +47,7 @@ export default function DocumentImportDialog({ file, kicker, title, read, summar
   const nothing = summary && !summary.rows?.length;
 
   return createPortal(
-    <div className="fiche-backdrop doc-import-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="fiche-backdrop doc-import-backdrop" role="presentation">
       <section className="fiche-dialog" role="dialog" aria-modal="true" aria-label={title}>
         <header>
           <div><span>{kicker}</span><h2>{title}</h2></div>

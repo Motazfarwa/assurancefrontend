@@ -122,7 +122,7 @@ export default function AgencyUnpaidModal({ onClose }) {
     finally { setLoading(false); }
   }
 
-  return <div className="expert-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !loading) onClose(); }}>
+  return <div className="expert-modal-backdrop">
     <section className="unpaid-modal" role="dialog" aria-modal="true" aria-labelledby="unpaid-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali </small></span></div><div className="expert-title"><span>RECOUVREMENT Â· MODULE 340</span><h2 id="unpaid-title">Etat des impayés </h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">Ã—</button></header>
       <div className="unpaid-content"><form className="unpaid-filter-form" onSubmit={applyFilters}>

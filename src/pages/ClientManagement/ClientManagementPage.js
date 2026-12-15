@@ -358,7 +358,7 @@ export default function ClientManagementPage({ modal = false }) {
       {/* Gestion sinistre: the claims module, its list on the client's claims */}
       {activeAction?.key === 'claim' && <SinistreModal moduleId={activeAction.module.id} clientCode={client.clientCode} onClose={() => setActiveAction(null)} />}
       {activeAction && activeAction.key !== 'claim' && <ModuleModal module={activeAction.module} category={MODULE_CATEGORIES.find((item) => item.id === activeAction.category)} clientCode={client.clientCode} prefill={policyPrefill} onClose={() => setActiveAction(null)} />}
-      {confirmSave && <div className="client-confirm-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmSave(false); }}>
+      {confirmSave && <div className="client-confirm-backdrop" role="presentation">
         <section className="client-confirm" role="alertdialog" aria-modal="true" aria-labelledby="client-confirm-title" aria-describedby="client-confirm-text">
           <h3 id="client-confirm-title">{editingClient ? 'Enregistrer les modifications ?' : 'Enregistrer le client ?'}</h3>
           <p id="client-confirm-text">{editingClient ? 'Les modifications du client' : 'Le client'} <b>{client.clientCode} {[client.lastName, client.firstName].filter(Boolean).join(' ')}</b> {editingClient ? 'seront enregistrées' : 'sera créé avec les informations saisies'}.</p>

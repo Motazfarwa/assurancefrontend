@@ -46,7 +46,7 @@ export default function ClientListerModal({ accessToken, onClose, onView }) {
   const counts = { Particulier: results.filter((record) => record.clientType === 'Particulier').length, Societe: results.filter((record) => record.clientType === 'Societe').length };
 
   return (
-    <div className="client-list-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="client-list-backdrop" role="presentation">
       <section className="client-list-dialog cls-dialog" role="dialog" aria-modal="true" aria-labelledby="cls-title">
         <header>
           <div><span className="client-profile-label">PRODUCTION · MODULE 100</span><h2 id="cls-title">Lister les clients</h2></div>

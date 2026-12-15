@@ -136,7 +136,7 @@ export default function BanqueModal({ moduleId = '740', onClose }) {
   }
 
 
-  return <div className="expert-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}>
+  return <div className="expert-modal-backdrop">
     <section className="catalog-modal bnk-modal" role="dialog" aria-modal="true" aria-labelledby="bank-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali · Siège</small></span></div><div className="expert-title"><span>PARAMÉTRAGE · MODULE {moduleId}</span><h2 id="bank-title">Gestion des banques</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       {loading && !banques.length ? <div className="catalog-empty">Chargement des banques…</div> : <form className="catalog-body" onSubmit={save}>
@@ -196,7 +196,7 @@ export default function BanqueModal({ moduleId = '740', onClose }) {
         <div className="cmp-spacer" />
       </form>}
     </section>
-    {preview && <div className="cmp-list-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPreview(false); }}>
+    {preview && <div className="cmp-list-backdrop" role="presentation">
       <section className="cmp-list bnk-list" role="dialog" aria-modal="true" aria-labelledby="bnk-list-title">
         <header><h3 id="bnk-list-title">Liste des banques</h3><label className="catalog-check"><input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} />Afficher les archivés</label><button className="expert-close" onClick={() => setPreview(false)} type="button" aria-label="Fermer">×</button></header>
         <div className="cmp-list-wrap">

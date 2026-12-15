@@ -131,7 +131,7 @@ export default function CompanyManagementModal({ moduleId = '730', onClose }) {
     finally { setSaving(false); }
   }
 
-  return <div className="expert-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}>
+  return <div className="expert-modal-backdrop">
     <section className="catalog-modal cmp-modal" role="dialog" aria-modal="true" aria-labelledby="company-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali · Siège</small></span></div><div className="expert-title"><span>PRODUCTION · MODULE {moduleId}</span><h2 id="company-title">Gestion compagnies</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       {loading && !company ? <div className="catalog-empty">Chargement des compagnies…</div> : <form className="catalog-body" onSubmit={save}>
@@ -168,7 +168,7 @@ export default function CompanyManagementModal({ moduleId = '730', onClose }) {
         <div className="cmp-spacer" />
       </form>}
     </section>
-    {listing && <div className="cmp-list-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setListing(false); }}>
+    {listing && <div className="cmp-list-backdrop" role="presentation">
       <section className="cmp-list" role="dialog" aria-modal="true" aria-labelledby="cmp-list-title">
         <header><h3 id="cmp-list-title">Liste des compagnies</h3><button className="expert-close" onClick={() => setListing(false)} type="button" aria-label="Fermer">×</button></header>
         <div className="cmp-list-wrap">

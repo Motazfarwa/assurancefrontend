@@ -107,7 +107,7 @@ export default function BulkSendDialog({ clients, criteria, onClose }) {
   }
 
   const busy = phase === 'sending';
-  return <div className="eti-send-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+  return <div className="eti-send-backdrop" role="presentation">
     <section className="eti-send eti-bulk" role="dialog" aria-modal="true" aria-labelledby="eti-bulk-title" data-keep-case>
       <h3 id="eti-bulk-title">Envoyer à tous les clients · {clients.length} mémoire{clients.length > 1 ? 's' : ''}</h3>
       <p className="eti-send-attachment">Chaque client reçoit <b>son</b> mémoire de règlement (PDF) selon le <b>Type d’envoi</b> de sa fiche client (email ou WhatsApp).

@@ -32,6 +32,8 @@ const GRID = [
   ['num_police', 'N° Police'], ['code_client', 'Code Clt'], ['nom_client', 'Nom Client'], ['echeance', 'Échéance', 'date'],
   ['num_quittance', 'N° Quit.'], ['prime_net', 'P.Net+C.Q.', 'money'], ['commission', 'Com.', 'money'], ['prime_total', 'Prime Total', 'money'],
 ];
+// Comptant: also what the client still owes on the quittance, as the legacy état « Quittances non débitées ».
+const GRID_COMPTANT = [...GRID, ['solde_quittance', 'Solde', 'money']];
 
 // Comptant: the N° quittance and the Prime Total are corrected in the grid; saved on Entrée or when leaving the cell,
 // Échap gives the value back.
@@ -120,7 +122,7 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
   const { accessToken } = useAuth();
   const fileInput = useRef(null);
   const [companies, setCompanies] = useState([]);
-  const [form, setForm] = useState({ code_compagnie: '', tc, month: kind.month(), annee: String(new Date().getFullYear()), date_reception: today() });
+  const [form, setForm] = useState({ code_compagnie: '', tc, month: kind.month(), annee: '', date_reception: today() });
   const [clients, setClients] = useState({}); // num_police -> { code_client, nom_client } from the agency's policies
   const requestedClients = useRef(new Set());
   const [lines, setLines] = useState([]);
@@ -148,11 +150,10 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
   const [notice, setNotice] = useState('');
   const [validating, setValidating] = useState(''); // num_quittance being validated
   const [search, setSearch] = useState(''); // code or name of the client
-  const [nature, setNature] = useState('tous'); // Réception comptant: tous, prime or ristourne (quittances of type R)
+  const [nature, setNature] = useState(tc === 'C' ? 'prime' : 'tous'); // Réception comptant: the primes by default (as the legacy état), ristourne (type R) or tous
   const [confronting, setConfronting] = useState(false); // the confrontation of the company / period, over this window
   const periode = monthToPeriode(form.month);
   const loadPeriode = kind.quittances ? '' : periode; // comptant: the list never depends on the month
-  const validated = lines.filter((line) => line.valide).length;
   const companyCodes = companies.map((company) => company.code_compagnie).join(',');
   const annee = /^\d{4}$/.test(form.annee) ? form.annee : '';
   const companyName = companies.find((company) => String(company.code_compagnie) === String(form.code_compagnie))?.nom_compagnie || '';
@@ -178,19 +179,23 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
     return indexed.filter(({ line }) => String(line.code_client || '').trim().toLowerCase().startsWith(term)
       || String(line.nom_client || '').toLowerCase().includes(term));
   }, [shownLines, search, sources.length, sourceAt, nature]);
-  const linesTotal = useMemo(() => lines.reduce((sum, line) => sum + Number(line.prime_total || 0), 0), [lines]);
+  const grid = kind.quittances ? GRID_COMPTANT : GRID;
+  // the lines of the nature chosen: the Total, Solde, Lignes and Validées of the top are theirs
+  const natureLines = useMemo(() => (nature === 'tous' ? lines : lines.filter((line) => Boolean(line.ristourne) === (nature === 'ristourne'))), [lines, nature]);
+  const validated = natureLines.filter((line) => line.valide).length;
+  const linesTotal = useMemo(() => natureLines.reduce((sum, line) => sum + Number(line.prime_total || 0), 0), [natureLines]);
   // Terme, as the legacy: the Total is the company's (typed at the top, or the file's total when imported) and the Solde is
   // that Total less the Prime Total of the lines, each line entered takes its prime off the Solde (an imported file: 0).
-  // Comptant: the total of the quittances, and the Solde what is due to the company (prime totale less the commissions).
+  // Comptant: the total of the quittances, and the Solde what the clients still owe on them (solde_quittance), as the legacy état.
   const total = !kind.quittances && announced !== null ? announced : linesTotal;
   // Rounded to the millime (and never -0): a balanced bordereau shows 0,000, not -0,000.
   const solde = useMemo(() => {
     const raw = kind.quittances
-      ? lines.reduce((sum, line) => sum + Number(line.prime_total || 0) - Number(line.commission || 0), 0)
+      ? natureLines.reduce((sum, line) => sum + Number(line.solde_quittance || 0), 0)
       : total - linesTotal;
     const rounded = Math.round(raw * 1000) / 1000;
     return rounded === 0 ? 0 : rounded;
-  }, [kind.quittances, lines, total, linesTotal]);
+  }, [kind.quittances, natureLines, total, linesTotal]);
 
   // Client code and name of the policies the lines name, asked once per policy number.
   useEffect(() => {
@@ -258,7 +263,7 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
       : Promise.resolve(null);
     stored
       .then(async (result) => {
-        // Comptant: the quittances of TQuittance without a period, of the due year chosen (current year by default);
+        // Comptant: the quittances of TQuittance without a period, of the due year chosen (every year by default);
         // without a company: those of the companies listed.
         const quittances = !result && kind.quittances
           ? await listQuittances(accessToken, { tc: form.tc, periode: '', annee, code_compagnie: form.code_compagnie, compagnies: form.code_compagnie ? '' : companyCodes })
@@ -276,7 +281,7 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
         setSelected(-1);
         if (result?.bordereau.date_reception) setForm((current) => ({ ...current, date_reception: String(result.bordereau.date_reception).slice(0, 10) }));
         setNotice(result ? `Bordereau enregistré : ${result.lignes.length} ligne(s).`
-          : quittances ? `${quittances.length} quittance(s) comptant sans période${annee ? `, échéance ${annee}` : ''}${form.code_compagnie ? '' : ' (toutes compagnies)'}. Choisissez la période puis cochez « Valider ».` : '');
+          : quittances ? `Quittances comptant sans période${annee ? `, échéance ${annee}` : ''}${form.code_compagnie ? '' : ' (toutes compagnies)'}. Choisissez la période puis cochez « Valider ».` : '');
       })
       .catch((requestError) => { if (active) setError(requestError.message); })
       .finally(() => { if (active) setBusy(false); });
@@ -299,7 +304,7 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
         ...(key === 'num_quittance' ? { nouveau_numero: value } : { prime_total: value }),
       });
       setLines((current) => current.map((item) => (item.num_quittance === line.num_quittance && item.num_police === line.num_police
-        ? { ...item, num_quittance: saved.num_quittance, prime_total: saved.prime_total } : item)));
+        ? { ...item, num_quittance: saved.num_quittance, prime_total: saved.prime_total, ...(saved.solde_quittance == null ? {} : { solde_quittance: saved.solde_quittance }) } : item)));
       setNotice(key === 'num_quittance' ? `Quittance N° ${line.num_quittance} renumérotée ${saved.num_quittance}.` : `Prime totale de la quittance N° ${line.num_quittance} : ${money(saved.prime_total)}.`);
       return true;
     } catch (saveError) {
@@ -492,20 +497,21 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
   }
 
   function preview() {
+    const printed = nature === 'tous' ? shownLines : shownLines.filter((line) => Boolean(line.ristourne) === (nature === 'ristourne'));
     printReport({
       title: kind.title,
       lines: [`Compagnie : ${companyName}    TC : ${kind.label}    Période : ${periode}    Total : ${money(total)}    Solde : ${money(solde)}`],
       sections: [{
-        title: `${lines.length} ligne(s)`,
-        columns: [{ label: 'N°', value: (row) => shownLines.indexOf(row) + 1 }, ...GRID.map(([key, label, type]) => ({ key, label, kind: type })),
+        title: `${natureLines.length} ligne(s)`,
+        columns: [{ label: 'N°', value: (row) => printed.indexOf(row) + 1 }, ...grid.map(([key, label, type]) => ({ key, label, kind: type })),
           ...(fromQuittances ? [{ label: 'Validée', value: (row) => row.valide || '' }] : [])],
-        rows: shownLines,
+        rows: printed,
       }],
     });
   }
 
   return (
-    <div className="bd-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+    <div className="bd-backdrop" role="presentation">
       <section className="bd-dialog" role="dialog" aria-modal="true" aria-labelledby="bd-reception-title">
         <header className="bd-header">
           <div><span>COMPTABILITE · MODULE {kind.module}</span><h2 id="bd-reception-title">{kind.title}</h2></div>
@@ -546,12 +552,12 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
             <label>Nature<select value={nature} onChange={(event) => setNature(event.target.value)}><option value="tous">Tous</option><option value="prime">Prime</option><option value="ristourne">Ristourne</option></select></label>
           )}
           {kind.quittances && (
-            <label>Année échéance<input className="bd-year" type="number" min="1990" max="2100" value={form.annee} onChange={(event) => changeForm({ annee: event.target.value })} /></label>
+            <label>Année échéance<input className="bd-year" type="number" min="1990" max="2100" placeholder="Toutes" value={form.annee} onChange={(event) => changeForm({ annee: event.target.value })} /></label>
           )}
           {kind.quittances ? (
             <>
               <div className="bd-total"><span>Total</span><strong>{money(total)}</strong></div>
-              <div className="bd-total" title="Prime totale moins les commissions"><span>Solde</span><strong>{money(solde)}</strong></div>
+              <div className="bd-total" title="Reste à payer par les clients sur ces quittances"><span>Solde</span><strong>{money(solde)}</strong></div>
             </>
           ) : (
             <>
@@ -559,9 +565,9 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
               <AmountBox label="Solde" title="Total moins la Prime Total des lignes saisies" value={solde} onChange={(value) => { setAnnounced(linesTotal + value); setDirty(true); }} />
             </>
           )}
-          <div className="bd-total"><span>Lignes</span><strong>{lines.length}</strong></div>
+          <div className="bd-total"><span>Lignes</span><strong>{natureLines.length}</strong></div>
           {fromQuittances && <div className="bd-total"><span>Validées</span><strong>{validated}</strong></div>}
-          {(search.trim() || nature !== 'tous') && <div className="bd-total"><span>Affichées</span><strong>{visibleLines.length}</strong></div>}
+          {search.trim() && <div className="bd-total"><span>Affichées</span><strong>{visibleLines.length}</strong></div>}
         </div>
 
         {error && <p className="bd-error" role="alert">{error}</p>}
@@ -588,16 +594,16 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
 
         <div className="bd-grid-wrap">
           <table className="bd-grid">
-            <thead><tr><th>N°</th>{GRID.map(([key, label]) => <th key={key}>{label}</th>)}{fromQuittances && <th className="bd-valider">Valider</th>}</tr></thead>
+            <thead><tr><th>N°</th>{grid.map(([key, label]) => <th key={key}>{label}</th>)}{fromQuittances && <th className="bd-valider">Valider</th>}</tr></thead>
             <tbody>
               {lines.length === 0 && !draft ? (
-                <tr><td colSpan={GRID.length + 2} className="bd-empty">{kind.quittances ? 'Aucune quittance comptant sans période.' : form.code_compagnie ? `Aucun bordereau pour cette période : cliquez sur « ${kind.importLabel} » et choisissez le fichier Excel reçu du siège.` : 'Choisissez la compagnie et la période, puis importez le fichier du siège.'}</td></tr>
+                <tr><td colSpan={grid.length + 2} className="bd-empty">{kind.quittances ? 'Aucune quittance comptant sans période.' : form.code_compagnie ? `Aucun bordereau pour cette période : cliquez sur « ${kind.importLabel} » et choisissez le fichier Excel reçu du siège.` : 'Choisissez la compagnie et la période, puis importez le fichier du siège.'}</td></tr>
               ) : search.trim() && !visibleLines.length && !draft ? (
-                <tr><td colSpan={GRID.length + 2} className="bd-empty">Aucune ligne pour le client « {search.trim()} ».</td></tr>
-              ) : visibleLines.map(({ line, index }) => (
+                <tr><td colSpan={grid.length + 2} className="bd-empty">Aucune ligne pour le client « {search.trim()} ».</td></tr>
+              ) : visibleLines.map(({ line, index }, position) => (
                 <tr key={`${line.id_ligne || 'new'}-${index}`} className={[selected === index && 'is-selected', line.valide && 'is-validated'].filter(Boolean).join(' ') || undefined} onClick={() => setSelected(index)} onDoubleClick={() => { setSelected(index); editLine(index); }}>
-                  <td>{index + 1}</td>
-                  {GRID.map(([key, label, kind]) => (
+                  <td>{kind.quittances ? position + 1 : index + 1}</td>
+                  {grid.map(([key, label, kind]) => (
                     <td key={key} className={kind === 'money' ? 'is-number' : undefined}>
                       {fromQuittances && key in EDITABLE
                         ? <EditableCell value={line[key]} label={`${label} ${line.num_quittance}`} number={EDITABLE[key]} onSave={(value) => saveCell(line, key, value)} />
@@ -619,9 +625,9 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
               {draft && (
                 <tr className="bd-draft" onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addDraft(); } if (event.key === 'Escape') { event.stopPropagation(); setDraft(null); } }}>
                   <td>{lines.length + 1}</td>
-                  {GRID.map(([key, label, type]) => (
+                  {grid.map(([key, label, type]) => (
                     <td key={key}>
-                      {key === 'nom_client' && draft.lookup !== 'found' && !draft.nom_client
+                      {key === 'solde_quittance' ? null : key === 'nom_client' && draft.lookup !== 'found' && !draft.nom_client
                         ? <input aria-label={label} value={draft.nom_client} placeholder={draft.lookup === 'loading' ? 'Recherche…' : draft.lookup === 'missing' ? 'Police introuvable' : 'Après le N° police'} onChange={(event) => setDraft((current) => ({ ...current, nom_client: event.target.value }))} />
                         : <input
                           ref={key === 'num_police' ? draftNumber : undefined}
@@ -640,7 +646,7 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
             </tbody>
             {visibleLines.length > 0 && (
               <tfoot><tr><td colSpan={GRID.findIndex(([, , type]) => type === 'money') + 1}>Total ({visibleLines.length})</td>
-                {GRID.filter(([, , type]) => type === 'money').map(([key]) => <td key={key} className="is-number">{money(visibleLines.reduce((sum, { line }) => sum + Number(line[key] || 0), 0))}</td>)}
+                {grid.filter(([, , type]) => type === 'money').map(([key]) => <td key={key} className="is-number">{money(visibleLines.reduce((sum, { line }) => sum + Number(line[key] || 0), 0))}</td>)}
                 {fromQuittances && <td />}
               </tr></tfoot>
             )}
@@ -657,7 +663,7 @@ export default function BordereauReceptionModal({ onClose, tc = 'T' }) {
       </section>
 
       {editing && (
-        <div className="bd-nested" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditing(null); }}>
+        <div className="bd-nested" role="presentation">
           <form className="bd-edit" onSubmit={submitLine}>
             <h3>{editing.index < 0 ? 'Ajouter une ligne' : 'Modifier la ligne'}</h3>
             <div className="bd-edit-grid">

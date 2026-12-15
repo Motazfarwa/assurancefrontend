@@ -104,7 +104,7 @@ export default function BranchManagementModal({ moduleId = '735', onClose }) {
     finally { setSaving(false); }
   }
 
-  return <div className="expert-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}>
+  return <div className="expert-modal-backdrop">
     <section className="branch-modal" role="dialog" aria-modal="true" aria-labelledby="branch-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali · Siège</small></span></div><div className="expert-title"><span>PARAMÉTRAGE · MODULE {moduleId}</span><h2 id="branch-title">Table Branche</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       <div className="branch-content">

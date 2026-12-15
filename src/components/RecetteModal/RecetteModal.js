@@ -150,7 +150,7 @@ export default function RecetteModal({ onClose }) {
   const shownMontant = editedRow ? editedRow.montant : current ? Number(current.solde) : null;
 
   return (
-    <div className="rct-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) leave(); }}>
+    <div className="rct-backdrop" role="presentation">
       <section className="rct-dialog" role="dialog" aria-modal="true" aria-labelledby="rct-title">
         <header className="rct-header">
           <div><span>COMPTABILITE · MODULE 570</span><h2 id="rct-title">Recette Technique</h2></div>

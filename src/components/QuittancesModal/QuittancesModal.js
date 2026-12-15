@@ -99,7 +99,7 @@ export default function QuittancesModal({ moduleId, onClose, onNavigate, availab
   }, [accessToken, code]);
 
   const canEdit = (record) => Boolean(user?.isAdmin) || hasCommission(record);
-  const fields = RECEIPT_EDIT_FIELDS; // every field shown, only the commission editable
+  const fields = RECEIPT_EDIT_FIELDS; // every field shown, only the commission and the observation editable
 
   async function save(changes) {
     await updateClientRecord(accessToken, 'receipts', editing.num_quittance, changes);
