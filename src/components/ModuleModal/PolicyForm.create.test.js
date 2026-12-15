@@ -66,16 +66,16 @@ test('« Créer la police » stores the police, then its quittances with their c
   expect(posts[0].body.police.unite).toBe('M');
   expect(posts[0].body.police.obser).toBe('GARAGE FERME');
   // the quittance window opens at once; closed without a quittance, « Saisir sa quittance » opens it again
-  await screen.findByLabelText('Prime nette *');
+  await screen.findByLabelText('Prime Net *');
   fireEvent.click(screen.getByRole('button', { name: '← Retour' }));
-  expect(screen.queryByLabelText('Prime nette *')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Prime Net *')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Saisir sa quittance' }));
   // the quittance window of that police, the commission computed from the prime nette (9 % for this branch)
-  const prime = await screen.findByLabelText('Prime nette *');
+  const prime = await screen.findByLabelText('Prime Net *');
   fireEvent.change(prime, { target: { value: '1000' } });
   expect(screen.getByLabelText(/^Commission/).value).toBe('90');
-  fireEvent.change(screen.getByLabelText('Taxes'), { target: { value: '200' } });
-  expect(screen.getByLabelText('Prime totale')).toHaveValue(1200);
+  fireEvent.change(screen.getByLabelText('Taxe'), { target: { value: '200' } });
+  expect(screen.getByLabelText('Prime Total')).toHaveValue(1200);
   fireEvent.click(screen.getByRole('button', { name: 'Enregistrer la quittance' }));
   await waitFor(() => expect(posts).toHaveLength(2));
   expect(posts[1].body).toMatchObject({ num_int: '2026011444444', prime_net: 1000, commission: 90, prime_total: 1200 });
@@ -97,7 +97,7 @@ test('in the new-client flow, « Enregistrer client et police » stores the clie
   expect(posts).toHaveLength(1);
   expect(posts[0].body.quittance).toBeNull();
   // no quittance window in the flow
-  expect(screen.queryByLabelText('Prime nette *')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Prime Net *')).not.toBeInTheDocument();
 });
 
 test('the quittance step of the new-client flow opens without red messages; Revalorisation ticked takes today’s date', async () => {
@@ -112,4 +112,18 @@ test('the quittance step of the new-client flow opens without red messages; Reva
   expect(await screen.findByText('Informations Quittance')).toBeInTheDocument();
   expect(screen.queryByText('Ce champ est obligatoire.')).not.toBeInTheDocument();
   expect(screen.queryByText(/Corrigez/)).not.toBeInTheDocument();
+  // the fields of the legacy quittance form, stored with the police
+  expect(screen.getByLabelText('Branche')).toHaveValue('AUTO PARTICULIER');
+  expect(screen.getByRole('checkbox', { name: 'Réglée' })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText(/^Prime Net/), { target: { value: '100' } });
+  fireEvent.change(screen.getByLabelText('FSSR'), { target: { value: '2' } });
+  fireEvent.change(screen.getByLabelText('N° Quittance'), { target: { value: 'Q77' } });
+  fireEvent.change(screen.getByLabelText('Effet'), { target: { value: '2026-12-15T18:26' } });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'T.N.E.' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Débitée' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Débitée le' }), { target: { value: '12/2026' } });
+  fireEvent.click(screen.getByRole('button', { name: /^Enregistrer/ }));
+  await waitFor(() => expect(posts).toHaveLength(1));
+  expect(posts[0].body.quittance).toMatchObject({ num_quittance: 'Q77', echeance: '2026-12-15T18:26:00', periode: '12/2026', type_quittance: 'P', tne: true, re: false, avenant: false, cout_attestation: 2, montant_quittance: 102 });
+  expect(posts[0].body.quittance).not.toHaveProperty('q_effet');
 });

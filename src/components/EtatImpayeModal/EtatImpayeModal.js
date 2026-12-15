@@ -363,7 +363,13 @@ export function accountOf(banques, codeCompagnie) {
     .sort((a, b) => String(a.code_banque).localeCompare(String(b.code_banque)))[0];
   if (!account) return null;
   const beneficiaire = [account.prenom_proprietaire, account.nom_proprietaire].map((part) => String(part || '').trim()).filter(Boolean).join(' ');
-  return { rib: String(account.num_compte_b).trim(), beneficiaire };
+  return { rib: String(account.num_compte_b).trim(), beneficiaire, banque: bankName(account) };
+}
+// « Attijari Bank » only for an account held there (its name in Gestion des banques, or a RIB starting with 04, the code of
+// Attijari): the compte ASTREE is at the ATB, the line is then left out. As bank_name of memoire.py.
+function bankName(account) {
+  const rib = String(account.num_compte_b || '').replace(/\D/g, '');
+  return /ATTIJ/i.test(`${account.code_banque || ''} ${account.nom_banque || ''}`) || (rib.length === 20 && rib.startsWith('04')) ? 'Attijari Bank' : '';
 }
 
 function MemoirePage({ client }) {
@@ -393,10 +399,12 @@ function MemoirePage({ client }) {
     <p className="eti-client-total">Total client <b>{money.format(total(client.rows))}</b></p>
     {/* no account of the compagnie in Gestion des banques: no virement note (no RIB made up) */}
     {account && <div className="eti-remarque" aria-label="Règlement par virement">
-      <p className="eti-remarque-lead">{MEMOIRE_REMARQUE[0]}</p>
+      <p>{MEMOIRE_REMARQUE[0]}</p>
+      <p>Assurance Jemmali</p>
+      {account.banque && <p>{account.banque}</p>}
       <p className="eti-rib"><span>RIB</span><b>{account.rib}</b></p>
       {account.beneficiaire && <p className="eti-beneficiaire">Bénéficiaire : <b>{account.beneficiaire}</b></p>}
-      <p><b>{MEMOIRE_REMARQUE[2]}</b></p>
+      <p>{MEMOIRE_REMARQUE[2]}</p>
       <p>{MEMOIRE_REMARQUE[3]}</p>
     </div>}
   </article>;

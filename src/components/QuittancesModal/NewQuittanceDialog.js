@@ -5,14 +5,15 @@ import { API_BASE_URL } from '../../services/apiBase';
 import { createQuittance, searchRecords } from '../../services/clientRecordsApi';
 import { ClientPickDialog } from '../ModuleLinks/ModuleLinks';
 import { showToast } from '../../services/toast';
-import { COMPUTED_HINTS, quittanceTotals, TOTAL_PARTS } from '../ModuleModal/quittanceTotals';
+import { COMPUTED_HINTS, LATER_STATES, QUITTANCE_TYPES, quittanceTotals, TOTAL_PARTS, withNow } from '../ModuleModal/quittanceTotals';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const num = (value) => (value === '' || value == null ? null : Number(value));
-const at = (day) => (day ? `${day}T00:00:00` : null);
-const blankRow = (echeance) => ({ num_quittance: '', echeance, tc: 'C', periode_mois: '', periode_annee: '', prime_net: '', frais_quit: '', taxe: '', prime_total: '', timbre: '', cout_attestation: '', transport: '', montant_quittance: '', solde_quittance: '', commission: '' });
+const at = (day) => (!day ? null : day.length > 10 ? `${day.slice(0, 16)}:00` : `${day}T00:00:00`);
+// echeance: the « Effet » of the legacy form; cout_attestation: its FSSR; frais_quit: its Coût de contrat
+const blankRow = (effet) => ({ num_quittance: '', echeance: withNow(String(effet).slice(0, 10)), date_saisie: today(), tc: 'C', type_quittance: 'P', debitee: false, tne: false, re: false, avenant: false, num_attestation: '', observation: '', periode_mois: '', periode_annee: '', prime_net: '', frais_quit: '', taxe: '', prime_total: '', timbre: '', cout_attestation: '', transport: '', montant_quittance: '', solde_quittance: '', commission: '' });
 const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
-// The years offered for the période: around this year and the year of the échéance.
+// The years offered for « Débitée le »: around this year and the year of the effet.
 const periodYears = (echeance) => {
   const current = new Date().getFullYear();
   const due = Number(String(echeance || '').slice(0, 4));
@@ -30,8 +31,8 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
   const { accessToken } = useAuth();
   const [client, setClient] = useState(initialClient);
   const [polices, setPolices] = useState(null);
-  // the police and the date d'émission are common; several quittances of that police can be entered at once (rows)
-  const [values, setValues] = useState({ num_int: '', date_emission: today() });
+  // the police is common to the rows
+  const [values, setValues] = useState({ num_int: '' });
   // TC: always C (comptant)
   const [rows, setRows] = useState(() => [blankRow(initialPolice?.effet || today())]);
   const [state, setState] = useState({ busy: false, error: '' });
@@ -39,12 +40,16 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
   // the commission rate of the police's branch (TBranche taux_comm, 0.09 = 9 %): commission = prime nette × taux, as the
   // quittance step of a new police computes it (it can still be typed)
   const [taux, setTaux] = useState(null);
+  const [branche, setBranche] = useState('');
   const commissionOf = (primeNette) => (primeNette === '' || taux == null ? '' : String(Math.round(Number(primeNette) * taux * 1000) / 1000));
   const setRow = (index, key, value) => setRows((current) => current.map((row, i) => {
     if (i !== index) return row;
     const next = { ...row, [key]: value, ...(key === 'prime_net' && taux != null ? { commission: commissionOf(value) } : {}) };
     return TOTAL_PARTS.has(key) ? { ...next, ...quittanceTotals(next) } : next;
   }));
+  // « Débitée le » ticked: this month by default, as the legacy form; unticked: no période
+  const setDebitee = (index, debitee) => setRows((current) => current.map((row, i) => (i !== index ? row
+    : { ...row, debitee, periode_mois: debitee ? today().slice(5, 7) : '', periode_annee: debitee ? today().slice(0, 4) : '' })));
   const removeRow = (index) => setRows((current) => current.filter((_, i) => i !== index));
 
   useEffect(() => {
@@ -68,6 +73,7 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
   // the branch of the police chosen, read from its number (as Gestion des polices does): its commission rate
   useEffect(() => {
     setTaux(null);
+    setBranche('');
     const police = (polices || []).find((item) => String(item.num_int).trim() === values.num_int);
     const number = String(police?.num_police || police?.num_int || '').trim();
     if (!number) return undefined;
@@ -81,6 +87,7 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
         const candidates = (body?.candidates || []).filter((item) => !police.code_compagnie || Number(item.code_compagnie) === Number(police.code_compagnie));
         const branch = candidates.find((item) => item.forme === 'annee') || candidates[0];
         setTaux(branch?.taux_comm == null ? null : Number(branch.taux_comm));
+        setBranche(branch?.nom_branche || '');
       });
     return () => { active = false; };
   }, [accessToken, polices, values.num_int]);
@@ -94,6 +101,7 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
 
   // The quittance is for a police en vigueur (or the police it was opened for).
   const shownPolices = (polices || []).filter((police) => inForce(police) || String(police.num_int).trim() === values.num_int);
+  const chosen = (polices || []).find((police) => String(police.num_int).trim() === values.num_int);
   const label = (police) => `${police.num_police || police.num_int} · ${police.nom_compagnie || ''}${police.risque ? ` · ${police.risque}` : ''}${inForce(police) ? '' : ` · ${String(police.etat || '').trim() || '?'}${police.expiration ? `, expirée le ${String(police.expiration).slice(0, 10).split('-').reverse().join('/')}` : ''}`}`;
 
   if (!client) return <ClientPickDialog kicker={`MODULE ${moduleId} · NOUVELLE QUITTANCE`} title="Pour quel client ?" onPick={setClient} onClose={onClose} />;
@@ -104,9 +112,9 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
     event.preventDefault();
     if (!values.num_int) { setState({ busy: false, error: 'Choisissez la police de la quittance.' }); return; }
     const missing = rows.findIndex((row) => num(row.prime_net) == null);
-    if (missing >= 0) { setState({ busy: false, error: rows.length > 1 ? `La prime nette de la quittance ${missing + 1} est obligatoire.` : 'La prime nette est obligatoire.' }); return; }
-    const halfPeriod = rows.findIndex((row) => Boolean(row.periode_mois) !== Boolean(row.periode_annee));
-    if (halfPeriod >= 0) { setState({ busy: false, error: `Choisissez le mois et l’année de la période${rows.length > 1 ? ` de la quittance ${halfPeriod + 1}` : ''}, ou laissez les deux vides.` }); return; }
+    if (missing >= 0) { setState({ busy: false, error: rows.length > 1 ? `Le Prime Net de la quittance ${missing + 1} est obligatoire.` : 'Le Prime Net est obligatoire.' }); return; }
+    const halfPeriod = rows.findIndex((row) => row.debitee && !(row.periode_mois && row.periode_annee));
+    if (halfPeriod >= 0) { setState({ busy: false, error: `Choisissez le mois et l’année de « Débitée le »${rows.length > 1 ? ` de la quittance ${halfPeriod + 1}` : ''}, ou décochez la case.` }); return; }
     setState({ busy: true, error: '' });
     const stored = [];
     let pending = rows;
@@ -115,9 +123,12 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
         const totals = quittanceTotals(row);
         const result = await createQuittance(accessToken, {
           num_int: values.num_int, code_client: client.code, num_quittance: row.num_quittance.trim() || null,
-          date_saisie: at(today()), date_emission: at(values.date_emission), echeance: at(row.echeance), tc: row.tc,
+          // one date on the form besides the effet: the date d'émission is the one of the saisie
+          date_saisie: at(row.date_saisie || today()), date_emission: at(row.date_saisie || today()), echeance: at(row.echeance), tc: row.tc,
+          type_quittance: row.type_quittance, num_attestation: row.num_attestation.trim() || null, observation: row.observation.trim() || null,
+          tne: row.tne, re: row.re, avenant: row.avenant,
           // without one, the quittance stays « sans période » until Réception comptant
-          ...(row.periode_mois ? { periode: `${row.periode_mois}/${row.periode_annee}` } : {}),
+          ...(row.debitee ? { periode: `${row.periode_mois}/${row.periode_annee}` } : {}),
           prime_net: num(row.prime_net), frais_quit: num(row.frais_quit), taxe: num(row.taxe), prime_total: num(totals.prime_total),
           timbre: num(row.timbre), cout_attestation: num(row.cout_attestation), transport: num(row.transport),
           commission: num(row.commission), montant_quittance: num(totals.montant_quittance), solde_quittance: num(totals.solde_quittance),
@@ -147,35 +158,63 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
 
   // In document.body: opened from Gestion des polices it would otherwise be a form inside the police's form
   return createPortal(<div className="module-links-backdrop" role="presentation" onSubmit={(event) => event.stopPropagation()}>
-    <form className="module-links-dialog" role="dialog" aria-modal="true" aria-labelledby="new-quittance-title" onSubmit={submit} noValidate>
+    <form className="module-links-dialog is-wide" role="dialog" aria-modal="true" aria-labelledby="new-quittance-title" onSubmit={submit} noValidate>
       <header><div><span>MODULE {moduleId} · NOUVELLE QUITTANCE</span><h3 id="new-quittance-title">Client {client.code} {client.nom}</h3></div><button type="button" onClick={onClose} aria-label="Fermer">×</button></header>
       {polices === null ? <p className="module-links-hint">Chargement des polices du client…</p>
         : !polices.length ? <p className="module-links-error">Ce client n’a aucune police : saisissez d’abord sa police (Gestion des polices · Nouvelle police).</p>
           : <>
-            <label className="module-links-field"><span>Police * <small>· {polices.filter(inForce).length} en vigueur sur {polices.length}</small></span>
-              <select value={values.num_int} onChange={(event) => set('num_int', event.target.value)}>
-                {!values.num_int && <option value="">{shownPolices.length ? 'Choisir une police…' : 'Aucune police en vigueur'}</option>}
-                {shownPolices.map((police) => <option key={police.num_int} value={String(police.num_int).trim()}>{label(police)}</option>)}
-              </select></label>
-            <label className="module-links-field"><span>Date émission</span><input type="date" value={values.date_emission} onChange={(event) => set('date_emission', event.target.value)} /></label>
-            {rows.map((row, index) => <fieldset key={index} className="module-links-quittance">
-              {rows.length > 1 && <legend>Quittance {index + 1}{!state.busy && <button type="button" className="module-links-remove" onClick={() => removeRow(index)} aria-label={`Retirer la quittance ${index + 1}`}>×</button>}</legend>}
-              <div className="module-links-grid">
-                <label className="module-links-field"><span>N° quittance</span><input value={row.num_quittance} maxLength={15} onChange={(event) => setRow(index, 'num_quittance', event.target.value)} placeholder="Automatique si vide" /></label>
-                <label className="module-links-field"><span>TC</span><select value={row.tc} onChange={(event) => setRow(index, 'tc', event.target.value)}><option value="C">C · comptant</option></select></label>
-                <label className="module-links-field"><span>Échéance</span><input type="date" value={row.echeance} onChange={(event) => setRow(index, 'echeance', event.target.value)} /></label>
-                <label className="module-links-field"><span>Période · mois</span><select value={row.periode_mois} onChange={(event) => setRow(index, 'periode_mois', event.target.value)}>
-                  <option value="">—</option>{MONTHS.map((name, month) => <option key={name} value={String(month + 1).padStart(2, '0')}>{String(month + 1).padStart(2, '0')} · {name}</option>)}</select></label>
-                <label className="module-links-field"><span>Période · année</span><select value={row.periode_annee} onChange={(event) => setRow(index, 'periode_annee', event.target.value)}>
-                  <option value="">—</option>{[...new Set([...periodYears(row.echeance), ...(row.periode_annee ? [Number(row.periode_annee)] : [])])].map((year) => <option key={year} value={String(year)}>{year}</option>)}</select></label>
-                <label className="module-links-field"><span>Prime nette *</span><input type="number" step="0.001" value={row.prime_net} onChange={(event) => setRow(index, 'prime_net', event.target.value)} /></label>
-                {[['frais_quit', 'Coût de quittance'], ['taxe', 'Taxes']].map(([key, text]) => <label key={key} className="module-links-field"><span>{text}</span><input type="number" step="0.001" min="0" value={row[key]} onChange={(event) => setRow(index, key, event.target.value)} /></label>)}
-                <label className="module-links-field"><span>Prime totale</span><input type="number" value={row.prime_total} readOnly title={COMPUTED_HINTS.prime_total} /></label>
-                {[['timbre', 'Timbre'], ['cout_attestation', 'Coût d’attestation'], ['transport', 'Frais de transport']].map(([key, text]) => <label key={key} className="module-links-field"><span>{text}</span><input type="number" step="0.001" min="0" value={row[key]} onChange={(event) => setRow(index, key, event.target.value)} /></label>)}
-                <label className="module-links-field"><span>Montant quittance</span><input type="number" value={row.montant_quittance} readOnly title={COMPUTED_HINTS.montant_quittance} /></label>
-                <label className="module-links-field"><span>{taux == null ? 'Commission' : `Commission (${Math.round(taux * 10000) / 100} % de la prime nette)`}</span><input type="number" step="0.001" value={row.commission} onChange={(event) => setRow(index, 'commission', event.target.value)} /></label>
-              </div>
-            </fieldset>)}
+            <div className="module-links-grid is-identity">
+              <label className="module-links-field"><span>N° Police * <small>· {polices.filter(inForce).length} en vigueur sur {polices.length}</small></span>
+                <select value={values.num_int} onChange={(event) => set('num_int', event.target.value)}>
+                  {!values.num_int && <option value="">{shownPolices.length ? 'Choisir une police…' : 'Aucune police en vigueur'}</option>}
+                  {shownPolices.map((police) => <option key={police.num_int} value={String(police.num_int).trim()}>{label(police)}</option>)}
+                </select></label>
+              <label className="module-links-field"><span>Compagnie</span><input value={chosen?.nom_compagnie || ''} readOnly /></label>
+              <label className="module-links-field"><span>Branche</span><input value={branche || chosen?.nom_branche || ''} readOnly /></label>
+              <label className="module-links-field"><span>Client</span><input value={`${client.code} ${client.nom || ''}`.trim()} readOnly /></label>
+            </div>
+            {rows.map((row, index) => {
+              const text = (key, title, props = {}) => <label className="module-links-field"><span>{title}</span><input value={row[key]} onChange={(event) => setRow(index, key, event.target.value)} {...props} /></label>;
+              const amount = (key, title, props = {}) => text(key, title, { type: 'number', step: '0.001', min: '0', ...props });
+              const total = (key, title) => <label className="module-links-field"><span>{title}</span><input type="number" value={row[key]} readOnly title={COMPUTED_HINTS[key]} /></label>;
+              const tick = (key, title) => <label className="module-links-check"><input type="checkbox" checked={row[key]} onChange={(event) => setRow(index, key, event.target.checked)} />{title}</label>;
+              return <fieldset key={index} className="module-links-quittance">
+                {rows.length > 1 && <legend>Quittance {index + 1}{!state.busy && <button type="button" className="module-links-remove" onClick={() => removeRow(index)} aria-label={`Retirer la quittance ${index + 1}`}>×</button>}</legend>}
+                {/* the fields of the legacy entry form, in its order */}
+                <div className="module-links-grid is-legacy">
+                  {text('num_quittance', 'N° Quittance', { maxLength: 15, placeholder: 'Automatique si vide' })}
+                  {text('echeance', 'Effet', { type: 'datetime-local' })}
+                  {text('date_saisie', 'Saisie', { type: 'date' })}
+                  {amount('prime_net', 'Prime Net *', { min: undefined })}
+                  {amount('frais_quit', 'Coût de contrat')}
+                  {amount('taxe', 'Taxe')}
+                  {amount('commission', taux == null ? 'Commission' : `Commission (${Math.round(taux * 10000) / 100} %)`, { min: undefined })}
+                  {total('prime_total', 'Prime Total')}
+                  {amount('cout_attestation', 'FSSR')}
+                  {amount('timbre', 'Timbre')}
+                  {total('montant_quittance', 'Mont. Quittance')}
+                  {total('solde_quittance', 'Solde')}
+                  <label className="module-links-field"><span>Type Quittance</span><select value={row.type_quittance} onChange={(event) => setRow(index, 'type_quittance', event.target.value)}>
+                    {QUITTANCE_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></label>
+                  {/* ticked: the quittance is débitée on that month; otherwise it waits in Réception comptant */}
+                  <div className="module-links-field is-debit">
+                    <label className="module-links-check"><input type="checkbox" checked={row.debitee} onChange={(event) => setDebitee(index, event.target.checked)} />Débitée le</label>
+                    <div className="module-links-period">
+                      <select aria-label="Débitée · mois" value={row.periode_mois} disabled={!row.debitee} onChange={(event) => setRow(index, 'periode_mois', event.target.value)}>
+                        <option value="">Mois</option>{MONTHS.map((name, month) => <option key={name} value={String(month + 1).padStart(2, '0')}>{String(month + 1).padStart(2, '0')} · {name}</option>)}</select>
+                      <select aria-label="Débitée · année" value={row.periode_annee} disabled={!row.debitee} onChange={(event) => setRow(index, 'periode_annee', event.target.value)}>
+                        <option value="">Année</option>{periodYears(row.echeance).map((year) => <option key={year} value={String(year)}>{year}</option>)}</select>
+                    </div>
+                  </div>
+                  <div className="module-links-checks">{tick('tne', 'T.N.E.')}{tick('re', 'RE')}</div>
+                  {amount('transport', 'Frais de transport')}
+                  {text('num_attestation', 'N° Attestation', { maxLength: 50 })}
+                  <div className="module-links-checks is-states">{tick('avenant', 'AVENANT')}
+                    {LATER_STATES.map((title) => <label key={title} className="module-links-check is-off" title="Renseigné ensuite par l’application"><input type="checkbox" checked={false} disabled readOnly />{title}</label>)}</div>
+                  <label className="module-links-field is-full"><span>Observation Quittance</span><input value={row.observation} maxLength={50} onChange={(event) => setRow(index, 'observation', event.target.value)} /></label>
+                </div>
+              </fieldset>;
+            })}
           </>}
       {state.error && <p className="module-links-error" role="alert">{state.error}</p>}
       <footer className="module-links-footer">

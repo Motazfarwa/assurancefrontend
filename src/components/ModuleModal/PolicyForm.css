@@ -678,6 +678,10 @@
 .policy-modal-expanded .pf-periode-row input:not([type="checkbox"]) { flex: 1 1 auto; }
 .policy-modal-expanded .pf-periode-row small { color: #7a8d96; font-size: 11px; font-weight: 500; }
 
+/* Quittance step: T.N.E., RE, AVENANT, then the states set later (greyed) */
+.policy-modal-expanded .pf-grid > .pf-quittance-checks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 4px 0; }
+.policy-modal-expanded .pf-quittance-checks .is-off { opacity: .55; cursor: default; }
+
 /* ===== Desktop: sections keep their full height, whatever is ticked =====
    Sections had min-height 0, so when ticking Tous risques / Dommages cumulés made the content taller than the window
    their grid rows shrank and the sections overlapped. Now every row takes its content's height and the form scrolls. */

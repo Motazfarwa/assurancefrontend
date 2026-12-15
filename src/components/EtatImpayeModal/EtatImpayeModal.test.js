@@ -131,6 +131,7 @@ test('the mémoire of a client at several compagnies shows only the one with the
   expect(await screen.findByText('076 161 00942492 32')).toBeInTheDocument();
   expect(note).toHaveTextContent('RIB076 161 00942492 32');
   expect(note).toHaveTextContent('Bénéficiaire : WALID JEMMALI');
+  expect(note).toHaveTextContent(/ci-dessous :Assurance JemmaliAttijari BankRIB/);
   expect(note).toHaveTextContent('copie de l’ordre de virement');
 }, 15000);
 

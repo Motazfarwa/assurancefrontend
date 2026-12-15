@@ -10,7 +10,7 @@ import PoliceFictiveWizard, { storeDraft } from "../FlotteDialog/PoliceFictiveWi
 import { policeErrors, quittanceErrors, REQUIRED_POLICY_FIELDS } from "./policyValidation";
 import CarteVerteDialog, { CarteVerteSummary } from "../CarteVerteDialog/CarteVerteDialog";
 import NewQuittanceDialog from "../QuittancesModal/NewQuittanceDialog";
-import { COMPUTED_HINTS, quittanceTotals, TOTAL_PARTS } from "./quittanceTotals";
+import { COMPUTED_HINTS, LATER_STATES, QUITTANCE_TYPES, quittanceTotals, TOTAL_PARTS } from "./quittanceTotals";
 import { setPoliceSignature } from "../../services/policeSignatureApi";
 
 // Prefixes of a police flotte (the legacy numbering: prefix + year + 5-digit counter), with the GAT branch they name.
@@ -89,7 +89,13 @@ const blankValues = {
     // Quittance
     date_saisie: new Date().toISOString().slice(0, 10),
     date_emission: new Date().toISOString().slice(0, 10),
-    with_periode: false, // the Période is entered only once this box is ticked
+    num_quittance: "", // automatic when empty
+    q_effet: "", // Effet of the quittance: the one of the police until it is changed
+    type_quittance: "P",
+    tne: false,
+    re: false,
+    avenant: false,
+    with_periode: false, // « Débitée le »: the month is entered only once this box is ticked
     periode: "",
     prime_net: "",
     commission: "",
@@ -329,6 +335,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
     const branchLength = Number(compagnies.find(item => String(item.code_compagnie) === String(values.code_compagnie))?.nbr_chiffre_code) || 3;
     const commissionOf = (primeNette) => (primeNette === "" || tauxComm == null ? "" : String(Math.round(Number(primeNette) * tauxComm * 1000) / 1000));
     // Prime totale, montant and solde follow their parts (quittanceTotals); commission = prime nette × taux de la branche.
+    const quittanceEffet = values.q_effet || (values.effet ? `${values.effet}T${values.heure_effet || "00:00"}` : "");
     const updateLinked = (key, value) => setValues(prev => {
         let next = { ...prev, [key]: value };
         if (isCreate && TOTAL_PARTS.has(key)) next = { ...next, ...quittanceTotals(next) };
@@ -734,7 +741,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
 
         for (const [key, value] of Object.entries(values)) {
             if (key === "heure_effet" || key === "signee" || key === "date_rappel" || key === "carte_verte" || key.startsWith("g_") || key.startsWith("cv_") || key.startsWith("dc_")) continue;
-            if (["revalorisation", "date_revalorisation", "date_envoi", "dommages_cumules", "with_periode"].includes(key)) continue;
+            if (["revalorisation", "date_revalorisation", "date_envoi", "dommages_cumules", "with_periode", "q_effet"].includes(key)) continue;
 
             let converted = value === "" ? null : value;
             if (DATE_FIELDS.includes(key)) converted = toTimestamp(value);
@@ -771,6 +778,9 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
         if (values.effet) police.heure_effet = `${values.effet}T${values.heure_effet}:00`;
         quittance.observation = values.observation || "";
         if (!values.with_periode) quittance.periode = null;
+        quittance.num_quittance = values.num_quittance.trim() || null;
+        quittance.echeance = quittanceEffet ? `${quittanceEffet.slice(0, 16)}:00` : null;
+        quittance.date_emission = quittance.date_saisie; // the form has one date besides the effet
 
         setSaving(true);
         try {
@@ -1491,34 +1501,63 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                 <h3>Informations Quittance</h3>
 
                 <div className="pf-grid">
+                    {/* the fields of the legacy entry form, in its order */}
+                    {[["N° Police", values.num_police], ["Compagnie", compagnies.find(item => String(item.code_compagnie) === String(values.code_compagnie))?.nom_compagnie],
+                        ["Branche", nomBrancheShown], ["Client", `${values.code_client} ${clientName || nomClient || ""}`.trim()]].map(([label, value]) => (
+                        <label className="pf-field" key={label}>
+                            <span>{label}</span>
+                            <input value={value || ""} readOnly />
+                        </label>
+                    ))}
                     <label className="pf-field">
-                        <span>N° Police</span>
-                        <input value={values.num_police} readOnly />
+                        <span>N° Quittance</span>
+                        <input value={values.num_quittance} maxLength={15} placeholder="Automatique si vide" readOnly={locked} onChange={e => update("num_quittance", e.target.value)} />
                     </label>
-                    {field("Date saisie", "date_saisie", "date")}
-                    {field("Date émission", "date_emission", "date")}
-                    {/* Période: its label from the start; the box opens the input beside it */}
+                    <label className="pf-field">
+                        <span>Effet</span>
+                        <input type="datetime-local" value={quittanceEffet} readOnly={locked} onChange={e => update("q_effet", e.target.value)} />
+                    </label>
+                    {field("Saisie", "date_saisie", "date")}
+                    {field("Prime Net", "prime_net", "number")}
+                    {field("Coût de contrat", "frais_quit", "number")}
+                    {field("Taxe", "taxe", "number")}
+                    {field(tauxComm == null ? "Commission" : `Commission (${Math.round(tauxComm * 10000) / 100} %)`, "commission", "number")}
+                    {field("Prime Total", "prime_total", "number")}
+                    {field("FSSR", "cout_attestation", "number")}
+                    {field("Timbre", "timbre", "number")}
+                    {field("Mont. Quittance", "montant_quittance", "number")}
+                    {field("Solde", "solde_quittance", "number")}
+                    <label className="pf-field">
+                        <span>Type Quittance</span>
+                        <select value={values.type_quittance} disabled={locked} onChange={e => update("type_quittance", e.target.value)}>
+                            {QUITTANCE_TYPES.map(type => <option key={type.value} value={type.value}>{type.label}</option>)}
+                        </select>
+                    </label>
+                    {/* Débitée le: the box opens the month beside it, this month by default */}
                     <div className="pf-field pf-periode-field">
-                        <span>Période{values.with_periode ? " *" : ""}</span>
+                        <span>Débitée le{values.with_periode ? " *" : ""}</span>
                         <div className="pf-periode-row">
-                            <input type="checkbox" aria-label="Saisir la période" checked={values.with_periode} onChange={e => update("with_periode", e.target.checked)} />
+                            <input type="checkbox" aria-label="Débitée" checked={values.with_periode} disabled={locked}
+                                onChange={e => { const on = e.target.checked; setValues(prev => ({ ...prev, with_periode: on, periode: on ? `${todayIso().slice(5, 7)}/${todayIso().slice(0, 4)}` : "" })); }} />
                             {values.with_periode
-                                ? <input aria-label="Période" value={values.periode} placeholder="mm/aaaa" onChange={e => update("periode", e.target.value)} />
+                                ? <input aria-label="Débitée le" value={values.periode} placeholder="mm/aaaa" readOnly={locked} onChange={e => update("periode", e.target.value)} />
                                 : <small>Cochez pour saisir</small>}
                         </div>
                         {err("periode")}
                     </div>
-                    {field("Prime nette", "prime_net", "number")}
-                    {field(tauxComm == null ? "Commission" : `Commission (${Math.round(tauxComm * 10000) / 100} % de la prime nette)`, "commission", "number")}
-                    {field("Coût de quittance", "frais_quit", "number")}
-                    {field("Taxes", "taxe", "number")}
-                    {field("Prime totale", "prime_total", "number")}
-                    {field("Timbre", "timbre", "number")}
-                    {field("Coût attestation", "cout_attestation", "number")}
                     {field("Frais de transport", "transport", "number")}
-                    {field("Montant quittance", "montant_quittance", "number")}
-                    {field("Solde quittance", "solde_quittance", "number")}
                     {field("N° Attestation", "num_attestation")}
+                    <div className="pf-check-row pf-quittance-checks">
+                        {check("T.N.E.", "tne")}
+                        {check("RE", "re")}
+                        {check("AVENANT", "avenant")}
+                        {LATER_STATES.map(title => (
+                            <label className="pf-check is-off" key={title} title="Renseigné ensuite par l’application">
+                                <input type="checkbox" checked={false} disabled readOnly />
+                                {title}
+                            </label>
+                        ))}
+                    </div>
                     {isAuto && <div className="pf-field">
                         <span>&nbsp;</span>
                         <div className="pf-check-row pf-check-yesno-row">
@@ -1568,7 +1607,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
 
             {isCreate && step === 2 && (
             <section className="pf-section pf-observation-section">
-                <h3>Observation</h3>
+                <h3>Observation Quittance</h3>
                 <textarea
                     className="pf-observation"
                     value={values.observation}

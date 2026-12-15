@@ -21,7 +21,22 @@
 .module-links-hint { margin: 0; color: #71808b; font-size: 12px; }
 .module-links-error { margin: 0; color: #b42318; font-size: 12px; }
 .module-links-footer { display: flex; justify-content: flex-end; gap: 10px; }
-@media (max-width: 560px) { .module-links-grid { grid-template-columns: 1fr; } }
+/* Nouvelle quittance: the fields of the legacy entry form, six per row */
+.module-links-dialog.is-wide { width: min(1080px, 100%); }
+.module-links-grid.is-identity { grid-template-columns: 2fr 1fr 1fr 1.4fr; }
+.module-links-grid.is-legacy { grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: end; }
+.module-links-grid input[readonly] { background: #f2f6f8; }
+.module-links-grid .is-debit, .module-links-grid .module-links-checks { grid-column: span 2; }
+.module-links-grid .module-links-checks.is-states { grid-column: span 5; }
+.module-links-grid .is-full { grid-column: 1 / -1; }
+.module-links-period { display: grid; grid-template-columns: 3fr 2fr; gap: 6px; }
+.module-links-period select:disabled { background: #f2f6f8; color: #8a9aa3; }
+.module-links-checks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; min-height: 34px; }
+.module-links-check { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: #4b5d6b; cursor: pointer; }
+.module-links-check input[type="checkbox"], .module-links-field .module-links-check input { width: 15px; height: 15px; min-height: 0; padding: 0; margin: 0; accent-color: #187d78; }
+.module-links-check.is-off { color: #9aa8b0; cursor: default; }
+@media (max-width: 900px) { .module-links-grid.is-legacy { grid-template-columns: repeat(3, minmax(0, 1fr)); } .module-links-grid.is-identity { grid-template-columns: 1fr 1fr; } .module-links-grid .module-links-checks.is-states { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .module-links-grid, .module-links-grid.is-legacy, .module-links-grid.is-identity { grid-template-columns: 1fr; } .module-links-grid > * { grid-column: 1 / -1 !important; } }
 .module-modal-header .module-links, .client-records-dialog header .module-links, .snr-header .module-links { margin-left: auto; justify-content: flex-end; }
 
 /* Nouvelle quittance: several quittances of one police entered at once */
