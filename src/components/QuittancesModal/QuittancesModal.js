@@ -3,7 +3,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { getClientByCode } from '../../services/clientApi';
 import { searchRecords, updateClientRecord } from '../../services/clientRecordsApi';
 import { isBordereauCompany, listCompanies } from '../../services/companyApi';
-import { EditRecordDialog, RECEIPT_EDIT_FIELDS, RecordsDialog } from '../../pages/ClientPreview/ClientPreviewPage';
+import { EditRecordDialog, receiptEditFields, RecordsDialog } from '../../pages/ClientPreview/ClientPreviewPage';
 import ModuleLinks from '../ModuleLinks/ModuleLinks';
 import NewQuittanceDialog from './NewQuittanceDialog';
 import QuittancePrintPreview from './QuittancePrintPreview';
@@ -99,7 +99,7 @@ export default function QuittancesModal({ moduleId, onClose, onNavigate, availab
   }, [accessToken, code]);
 
   const canEdit = (record) => Boolean(user?.isAdmin) || hasCommission(record);
-  const fields = RECEIPT_EDIT_FIELDS; // every field shown, only the commission and the observation editable
+  const fields = receiptEditFields(Boolean(user?.isAdmin)); // every field shown, some of them editable
 
   async function save(changes) {
     await updateClientRecord(accessToken, 'receipts', editing.num_quittance, changes);

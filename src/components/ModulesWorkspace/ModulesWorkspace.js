@@ -36,6 +36,7 @@ import OperationsJournalieresModal from '../JournalModal/OperationsJournalieres'
 import RistourneModal from '../RistourneModal/RistourneModal';
 import FraisGenerauxModal, { AfficherFraisModal } from '../FraisGenerauxModal/FraisGenerauxModal';
 import EtatComptesDepensesModal from '../FraisGenerauxModal/EtatComptesDepenses';
+import SuppressionDepenseModal from '../FraisGenerauxModal/SuppressionDepense';
 import DeclarationImpotModal from '../DeclarationImpotModal/DeclarationImpotModal';
 import MessageTypeModal from '../MessageTypeModal/MessageTypeModal';
 import RecetteModal from '../RecetteModal/RecetteModal';
@@ -95,6 +96,7 @@ export default function ModulesWorkspace() {
   const [fraisModule, setFraisModule] = useState(null);
   const [fraisListModule, setFraisListModule] = useState(null);
   const [comptesDepensesModule, setComptesDepensesModule] = useState(null);
+  const [suppressionDepenseModule, setSuppressionDepenseModule] = useState(null);
   const [messageModule, setMessageModule] = useState(null);
   const [showRecetteModal, setShowRecetteModal] = useState(false);
   const [reglementClientModule, setReglementClientModule] = useState(null);
@@ -181,6 +183,11 @@ export default function ModulesWorkspace() {
     if (module.form === 'comptes-depenses') {
       setActiveModuleId(module.id);
       setComptesDepensesModule(module);
+      return;
+    }
+    if (module.form === 'suppression-depense') {
+      setActiveModuleId(module.id);
+      setSuppressionDepenseModule(module);
       return;
     }
     if (module.form === 'message-memoire') {
@@ -425,6 +432,7 @@ export default function ModulesWorkspace() {
       {ristourneModule && <RistourneModal moduleId={ristourneModule.id} onClose={() => setRistourneModule(null)} />}
       {fraisModule && <FraisGenerauxModal moduleId={fraisModule.id} onClose={() => setFraisModule(null)} />}
       {declarationModule && user.isAdmin && <DeclarationImpotModal moduleId={declarationModule.id} onClose={() => { setDeclarationModule(null); setActiveModuleId(null); }} />}
+      {suppressionDepenseModule && <SuppressionDepenseModal moduleId={suppressionDepenseModule.id} onClose={() => setSuppressionDepenseModule(null)} />}
       {comptesDepensesModule && <EtatComptesDepensesModal moduleId={comptesDepensesModule.id} onClose={() => setComptesDepensesModule(null)} />}
       {messageModule && <MessageTypeModal moduleId={messageModule.id} onClose={() => setMessageModule(null)} />}
       {fraisListModule && <AfficherFraisModal moduleId={fraisListModule.id} onClose={() => setFraisListModule(null)} />}

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import QuittancesModal, { nextFilters } from './QuittancesModal';
-import { searchRecords } from '../../services/clientRecordsApi';
+import { searchRecords, updateClientRecord } from '../../services/clientRecordsApi';
 
 jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 't', user: { name: 'Admin', isAdmin: true } }) }));
 jest.mock('../../services/clientRecordsApi', () => ({ searchRecords: jest.fn(), updateClientRecord: jest.fn() }));
@@ -45,4 +45,17 @@ test('only the answer of the last search is shown', async () => {
   await act(async () => { answerFirst([{ num_quittance: 'OLD', num_police: 'P0' }]); });
   expect(screen.queryByText('OLD')).toBeNull();
   expect(screen.getByText('20260501052700')).toBeInTheDocument();
+});
+
+test('Modifier la quittance: the administrator changes the prime totale and the montant, the solde follows', async () => {
+  updateClientRecord.mockResolvedValue({});
+  searchRecords.mockResolvedValue([{ num_quittance: 'Q1', num_police: 'P1', code_client: '5007', nom_client: 'X', echeance: '2026-12-16', prime_net: 1000, prime_total: 1155, montant_quittance: 1155, solde_quittance: 1000, commission: 90 }]);
+  render(<QuittancesModal moduleId="120" onClose={() => {}} />);
+  fireEvent.click(await screen.findByText('Q1'));
+  expect(screen.getByLabelText('Prime nette')).toHaveAttribute('readonly');
+  fireEvent.change(await screen.findByLabelText('Prime totale'), { target: { value: '1160' } });
+  fireEvent.change(screen.getByLabelText('Montant quittance'), { target: { value: '1165' } });
+  expect(screen.getByLabelText('Solde quittance')).toHaveValue(1010); // 155 already paid
+  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+  await waitFor(() => expect(updateClientRecord).toHaveBeenCalledWith('t', 'receipts', 'Q1', { prime_total: 1160, montant_quittance: 1165 }));
 });

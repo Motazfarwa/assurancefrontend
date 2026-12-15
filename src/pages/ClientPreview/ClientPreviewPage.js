@@ -45,8 +45,21 @@ export const RECEIPT_FIELDS = [
   { key: 'cout_attestation', label: 'Coût attestation', type: 'number' }, { key: 'observation', label: 'Observation', maxLength: 50 },
 ];
 
-// « Modifier la quittance »: every field shown, only the commission and the observation can be changed.
-export const RECEIPT_EDIT_FIELDS = RECEIPT_FIELDS.map((field) => (['commission', 'observation'].includes(field.key) ? field : { ...field, readOnly: true }));
+// The solde follows the montant: what is already paid stays paid (the server computes it the same way, update_quittance).
+const soldeOf = (values, record) => {
+  if (values.montant_quittance === '') return initialValue(record, { key: 'solde_quittance' });
+  const paid = Number(record.montant_quittance || 0) - Number(record.solde_quittance || 0);
+  return String(Math.round((Number(values.montant_quittance) - paid) * 1000) / 1000);
+};
+// « Modifier la quittance »: every field shown; the commission and the observation can be changed, and by the
+// administrator the prime totale and the montant.
+export const receiptEditFields = (isAdmin) => {
+  const editable = ['commission', 'observation', ...(isAdmin ? ['prime_total', 'montant_quittance'] : [])];
+  return RECEIPT_FIELDS.map((field) => {
+    if (field.key === 'solde_quittance') return { ...field, readOnly: true, derive: soldeOf };
+    return editable.includes(field.key) ? field : { ...field, readOnly: true };
+  });
+};
 
 const CLAIM_COLUMNS = [['Num_Sinistre_Agence', 'N° sinistre'], ['Date_Sinistre', 'Date sinistre'], ['Lieu_Sinistre', 'Lieu'], ['Type_Sinistre', 'Type'], ['Garantie', 'Garantie'], ['Montant_Reglement', 'Règlement'], ['Regle', 'Réglé'], ['Cloture', 'Clôturé'], ['Observation', 'Observation']];
 
@@ -146,6 +159,9 @@ export function EditRecordDialog({ title, kicker, fields, record, onSave, onClos
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  // a computed field (derive) follows the others once one of them was changed
+  const shown = (field) => (field.derive && fields.some((other) => !other.readOnly && values[other.key] !== initialValue(record, other)) ? field.derive(values, record) : values[field.key]);
+
   async function submit(event) {
     event.preventDefault();
     const changes = {};
@@ -169,7 +185,7 @@ export function EditRecordDialog({ title, kicker, fields, record, onSave, onClos
     <form className="client-records-dialog" style={{ width: 'min(100%, 640px)' }} onSubmit={submit} role="dialog" aria-modal="true" aria-label={title}>
       <header><div><span>{kicker}</span><h2>{title}</h2></div><button type="button" onClick={onClose} aria-label="Fermer">×</button></header>
       <div className="client-edit-form">
-        {fields.map((field) => <label key={field.key}><span>{field.label}</span><input type={field.type || 'text'} step={field.type === 'number' ? 'any' : undefined} value={values[field.key]} maxLength={field.maxLength} readOnly={field.readOnly} onChange={(event) => setValues({ ...values, [field.key]: event.target.value })} /></label>)}
+        {fields.map((field) => <label key={field.key}><span>{field.label}</span><input type={field.type || 'text'} step={field.type === 'number' ? 'any' : undefined} value={shown(field)} maxLength={field.maxLength} readOnly={field.readOnly} onChange={(event) => setValues({ ...values, [field.key]: event.target.value })} /></label>)}
         {error && <p className="client-records-message is-error" role="alert">{error}</p>}
       </div>
       <footer><span /><div className="client-footer-actions"><button className="client-secondary-button" type="button" onClick={onClose}>Annuler</button><button className="client-primary-button" type="submit" disabled={saving}>{saving ? 'Enregistrement…' : 'Enregistrer'}</button></div></footer>
@@ -205,7 +221,7 @@ export default function ClientPreviewPage() {
   }, [accessToken, client.clientCode, client._persisted, setClient]);
   const canEdit = (record) => Boolean(user?.isAdmin) || hasCommission(record);
   const editFields = (fields) => (user?.isAdmin ? fields : fields.filter((field) => field.key === 'commission'));
-  const editingFields = (kind) => (kind === 'policies' ? editFields(POLICY_FIELDS) : RECEIPT_EDIT_FIELDS);
+  const editingFields = (kind) => (kind === 'policies' ? editFields(POLICY_FIELDS) : receiptEditFields(Boolean(user?.isAdmin)));
   const [policiesOpen, setPoliciesOpen] = useState(false);
   const [policiesState, setPoliciesState] = useState({ loading: false, error: '', records: [] });
   const [receiptsPolicy, setReceiptsPolicy] = useState(null);

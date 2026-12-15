@@ -26,3 +26,18 @@
 .frg-compte-head p { margin: 0; }
 .frg-compte-head span { font-style: italic; font-weight: 700; }
 .frg-compte-table tfoot td { font-weight: 700; }
+
+/* Suppression dépense / recette */
+.sup-dep-list { max-height: 260px; overflow: auto; margin-top: 12px; border: 1px solid #dbe5e7; border-radius: 6px; }
+.sup-dep-list table { margin: 0; min-width: 720px; }
+.sup-dep-list tbody tr { cursor: pointer; }
+.sup-dep-list tbody tr.is-selected td { background: #dff1ee; }
+.sup-dep-pick { padding: 0; border: 0; background: none; color: #187d78; font: inherit; font-weight: 700; cursor: pointer; }
+.sup-dep-done { color: #9a6700; }
+.sup-dep-actions { gap: 10px; }
+.sup-dep-delete { min-height: 38px; padding: 0 18px; border: 0; border-radius: 6px; background: #b42318; color: #fff; font: inherit; font-size: 11px; font-weight: 650; cursor: pointer; }
+.sup-dep-delete:disabled { opacity: .45; cursor: not-allowed; }
+.sup-dep-confirm { margin-top: 12px; padding: 12px 14px; border: 1px solid #f0b4ae; border-radius: 8px; background: #fff5f4; font-size: 13px; }
+.sup-dep-confirm p { margin: 0 0 10px; }
+.sup-dep-confirm div { display: flex; justify-content: flex-end; gap: 10px; }
+.sup-dep-confirm .expert-cancel { min-height: 38px; padding: 0 18px; }

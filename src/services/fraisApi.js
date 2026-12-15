@@ -27,6 +27,10 @@ export const getFraisOptions = (token) => request('/api/frais-generaux/options',
 export const listFrais = (token, params) => request(`/api/frais-generaux?${new URLSearchParams(params)}`, token);
 export const createFrais = (token, values) => request('/api/frais-generaux', token, { method: 'POST', body: JSON.stringify(values) });
 
+// Suppression dépense / recette: the latest ones of a type (or those found), and the deletion of one.
+export const listDeletableExpenses = (token, params) => request(`/api/frais-generaux/suppression?${new URLSearchParams(params)}`, token);
+export const deleteExpense = (token, nature, number) => request(`/api/frais-generaux/${nature}/${number}`, token, { method: 'DELETE' });
+
 // Etat détaillé des comptes dépenses: the comptes (types of frais), and the movements of one between two dates.
 export const listExpenseAccounts = (token) => request('/api/frais-generaux/comptes', token);
 export const getExpenseAccount = (token, params) => request(`/api/frais-generaux/compte?${new URLSearchParams(params)}`, token);
