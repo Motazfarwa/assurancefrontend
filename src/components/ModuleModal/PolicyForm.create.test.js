@@ -48,6 +48,9 @@ test('« Créer la police » stores the police, then its quittances with their c
   expect(screen.getByRole('checkbox', { name: 'Revalorisation' })).toBeChecked();
   const now = new Date();
   expect(screen.getByLabelText('Date de revalorisation').value).toBe(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
+  // the garanties under Tous risques, with their montant
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Dommages collision' }));
+  fireEvent.change(screen.getByLabelText('Montant'), { target: { value: '50000' } });
   // risque is required; immatriculation and observation are optional
   fireEvent.click(screen.getByRole('button', { name: 'Créer la police' }));
   expect(await screen.findByText(/Corrigez le champ signalé/)).toBeInTheDocument();
@@ -56,6 +59,7 @@ test('« Créer la police » stores the police, then its quittances with their c
   fireEvent.click(screen.getByRole('button', { name: 'Créer la police' }));
   await waitFor(() => expect(posts).toHaveLength(1));
   expect(posts[0].body.quittance).toBeNull();
+  expect(posts[0].body.dommages_cumules).toEqual({ collision: 50000 });
   expect(posts[0].body.police.expiration).toBeNull();
   expect(posts[0].body.police.terme).toBe(true);
   expect(posts[0].body.police.duree).toBe(6);

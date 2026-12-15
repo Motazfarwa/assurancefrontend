@@ -930,6 +930,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             const extras = {
                 // A Tous risques policy also stores its guarantees here: keep the two boxes exclusive.
                 dommages_cumules: Boolean(dc) && !loaded.tous_risque,
+                dc_recorded: Boolean(dc),
                 ...Object.fromEntries(DC_GUARANTEES.flatMap(([key]) => [[`dc_${key}`, Boolean(dc && key in dc)], [`dc_${key}_montant`, asText(dc?.[key])]])),
                 revalorisation: Boolean(reval),
                 date_revalorisation: asDate(reval?.date_revalorisation),
@@ -1415,6 +1416,10 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                 )}
                 {(values.tous_risque || values.dommages_cumules) && (
                     <div className="pf-dc-list">
+                        {/* a police older than the saving of these boxes: not the same as « nothing ticked » */}
+                        {!isCreate && loadedExisting && !values.dc_recorded && (
+                            <p className="pf-dc-missing">Garanties jamais enregistrées pour cette police{canModify ? " : cliquez sur « Modifier », cochez-les avec leurs montants, puis « Enregistrer »." : "."}</p>
+                        )}
                         {DC_GUARANTEES.map(([key, label]) => (
                             <div className="pf-dc-item" key={key}>
                                 {check(label, `dc_${key}`)}
