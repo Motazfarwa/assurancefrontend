@@ -208,6 +208,8 @@ export default function FraisGenerauxModal({ moduleId, onClose }) {
   }, [accessToken]);
 
   const nature = options?.natures.find((item) => item.code === form.nature);
+  // Frais Généraux: only the accounts of the frais généraux; a sortie or a recette diverse: all the accounts
+  const banks = (options?.banques || []).filter((bank) => form.nature !== 'D' || bank.frais_generaux !== false);
   const typeLabel = (code) => nature?.types.find((type) => type.code_type === code)?.libelle || code;
 
   function change(event) {
@@ -251,7 +253,7 @@ export default function FraisGenerauxModal({ moduleId, onClose }) {
             <label className="catalog-field"><span>Compte (banque)</span>
               <select name="code_banque" value={form.code_banque} onChange={change} disabled={!options}>
                 <option value="">—</option>
-                {options?.banques.map((bank) => <option key={bank.code_banque} value={bank.code_banque}>{bank.code_banque}{bank.nom_banque && bank.nom_banque !== bank.code_banque ? ` · ${bank.nom_banque}` : ''}</option>)}
+                {banks.map((bank) => <option key={bank.code_banque} value={bank.code_banque}>{bank.code_banque}{bank.nom_banque && bank.nom_banque !== bank.code_banque ? ` · ${bank.nom_banque}` : ''}</option>)}
               </select>
             </label>
             <label className="catalog-field"><span>Montant (DT)</span><input type="number" name="montant" value={form.montant} onChange={change} step="0.001" min="0.001" required /></label>
