@@ -1,0 +1,44 @@
+/* « Ordre virement » of the module 560: the window (on the chq-* styles), then the letters, one per A4 page */
+.chq-dialog.ov-dialog { width: min(860px, 100%); height: auto; max-height: 94vh; }
+.ov-body { display: grid; gap: 14px; align-content: start; }
+.ov-body > p { margin: 0; }
+.ov-body .ov-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.ov-body .ov-fields label { display: grid; gap: 4px; min-width: 0; color: #405967; font-size: 11px; font-weight: 650; }
+.ov-body .ov-fields input, .ov-body .ov-fields select { box-sizing: border-box; width: 100%; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid #cfdce3; border-radius: 7px; background: #fff; color: #233c4b; font: inherit; font-size: 13px; font-weight: 400; }
+.ov-body .ov-fields input[readonly] { background: #f2f6f7; }
+.ov-body .ov-fields input[aria-invalid] { border-color: #c0392b; background: #fdf0ee; }
+.ov-amounts { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid #cfe0dc; border-radius: 10px; background: #f5fbf9; }
+.ov-amounts > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; }
+.ov-amounts label { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.ov-amounts small { margin-left: auto; color: #6b5a2a; }
+.ov-amounts input[inputmode] { box-sizing: border-box; width: 130px; height: 34px; padding: 0 10px; border: 1px solid #cfdce3; border-radius: 7px; background: #fff; color: #233c4b; font: inherit; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.ov-amounts input[aria-invalid] { border-color: #c0392b; background: #fdf0ee; }
+.ov-amounts .ov-rs { padding-top: 8px; border-top: 1px solid #dbe9e5; font-size: 12px; }
+.ov-warn, .ov-error, .ov-notice { padding: 9px 12px; border-radius: 8px; }
+.ov-warn { background: #fff6e6; color: #8a6116; }
+.ov-error { background: #fdf0ee; color: #a1281b; }
+.ov-notice { background: #edf8f4; color: #217667; }
+.ov-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid #e4eaec; }
+.ov-actions button:disabled { opacity: .5; cursor: not-allowed; }
+@media (max-width: 600px) { .ov-body .ov-fields { grid-template-columns: 1fr; } }
+
+.ov-page { min-height: 100vh; padding: 16px; background: #e9eef0; }
+.ov-tools { display: flex; justify-content: center; gap: 8px; margin-bottom: 14px; }
+.ov-tools button { min-height: 38px; padding: 0 18px; border: 1px solid #1f7a6d; border-radius: 8px; background: #1f7a6d; color: #fff; font: 600 14px system-ui, sans-serif; cursor: pointer; }
+.ov-tools button + button { background: #fff; color: #1f7a6d; }
+.ov-letter { box-sizing: border-box; width: 210mm; max-width: 100%; min-height: 297mm; margin: 0 auto 16px; padding: 32mm 25mm 25mm; background: #fff; color: #111; font-family: "Times New Roman", Georgia, serif; font-size: 13pt; line-height: 1.45; }
+.ov-letter p { margin: 0 0 9mm; }
+.ov-letter .ov-right { text-align: right; }
+.ov-letter .ov-bank { margin: 12mm 0; }
+.ov-letter table { margin: 0 0 9mm; border-collapse: collapse; }
+.ov-letter th { padding: 1px 0; font-weight: 400; text-align: left; vertical-align: top; white-space: nowrap; }
+.ov-letter td { padding: 1px 0 1px 12px; vertical-align: top; }
+.ov-letter .ov-sign { margin-top: 18mm; }
+@media print {
+  @page ovA4 { size: A4; margin: 0; }
+  .ov-page, .ov-page * { visibility: visible; }
+  .ov-page { min-height: 0; padding: 0; background: none; }
+  .ov-tools { display: none; }
+  .ov-letter { page: ovA4; width: 210mm; min-height: 0; margin: 0; break-after: page; }
+  .ov-letter:last-child { break-after: auto; }
+}
