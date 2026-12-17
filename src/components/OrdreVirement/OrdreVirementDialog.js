@@ -4,7 +4,7 @@ import { getCashAdjustment, getCashPeriods, getCashSheet, getCompanyAccounts, li
 import { listTransferAccounts, saveTransferAccount } from '../../services/virementApi';
 import { cashSheetLines, journalDay } from '../JournalModal/FeuilleCaisse';
 import NewWindow, { openReportWindow } from '../NewWindow/NewWindow';
-import { amountSentence, completeRib, ibanOk, plainAmount, ribOk, showIban, showRib } from './virement';
+import { amountSentence, completeRib, ibanOk, ribOk, showIban, showRib } from './virement';
 import './OrdreVirement.css';
 
 const formatDate = (value) => (value ? String(value).slice(0, 10).split('-').reverse().join('/') : '');
@@ -20,10 +20,6 @@ const AGENCY = '0'; // the agency's own account, the same for every compagnie
 // MAGHREBIA and BH: the RS on the commission is kept from the solde and transferred apart to the agency (every feuille of
 // 2026 in the sorties diverses: « FC BH », « COM FC BH », « RS COM FC BH »); sometimes for LLOYD, never for the others.
 const RS_APART = ['3', '14'];
-// An amount typed: « 27 200,528 », « 27200.528 »; NaN when it is not one.
-const readAmount = (value) => { const typed = String(value).replace(/\s/g, '').replace(',', '.'); return /^\d+(\.\d{1,3})?$/.test(typed) ? Number(typed) : NaN; };
-
-const signedAmount = (amount) => `${amount < 0 ? '-' : ''}${plainAmount(Math.abs(amount))}`;
 
 // One letter to the bank, on an A4 page.
 function Letter({ date, debit, amount, payee, motif }) {
@@ -42,6 +38,8 @@ function Letter({ date, debit, amount, payee, motif }) {
 
 // « Ordre virement » (module 560): the letters of a feuille de caisse, made every half month for each compagnie: its solde
 // paid to the compagnie, the commission nette paid to the agency, and its RS when it is transferred apart (RS_APART).
+// Only the compagnie, the feuille, its N° and the date are asked: the amounts are those of the feuille, the bank details those
+// kept (the administrator enters them once under « Coordonnées bancaires »). Aperçu opens the letters at once.
 export default function OrdreVirementDialog({ onClose }) {
   const { accessToken } = useAuth();
   const [companies, setCompanies] = useState([]);
@@ -49,14 +47,12 @@ export default function OrdreVirementDialog({ onClose }) {
   const [periods, setPeriods] = useState(null); // the feuilles of the compagnie, the latest first
   const [jour, setJour] = useState('');
   const [amounts, setAmounts] = useState(null); // { solde, commission, rs } of the feuille
-  const [typed, setTyped] = useState({}); // the amounts changed by the user, per letter
-  const [rsApart, setRsApart] = useState(false);
   const [numero, setNumero] = useState('');
   const [date, setDate] = useState(localToday);
   const [accounts, setAccounts] = useState(null); // { comptes, modifiable }
   const [draft, setDraft] = useState(null); // the compagnie's details being typed
   const [agency, setAgency] = useState(null); // the agency's details being typed
-  const [wanted, setWanted] = useState({ solde: true, commission: true, rs: true });
+  const [showBank, setShowBank] = useState(false); // the administrator's « Coordonnées bancaires »
   const [report, setReport] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -80,7 +76,7 @@ export default function OrdreVirementDialog({ onClose }) {
   useEffect(() => {
     setPeriods(null);
     setJour('');
-    setRsApart(RS_APART.includes(compagnie));
+    setShowBank(false);
     setNotice('');
     setError('');
     if (!compagnie) return undefined;
@@ -116,7 +112,6 @@ export default function OrdreVirementDialog({ onClose }) {
   // The amounts: those of the « Détails » of the feuille de caisse, the solde as rounded there when it was.
   useEffect(() => {
     setAmounts(null);
-    setTyped({});
     setNumero('');
     if (!compagnie || !jour) return undefined;
     let active = true;
@@ -143,16 +138,15 @@ export default function OrdreVirementDialog({ onClose }) {
   const sheet = periods?.find((item) => item.jour === jour);
   const same = (values, code) => Object.keys(EMPTY).every((key) => values[key] === (accounts?.comptes[code]?.[key] || ''));
   const unsaved = Boolean(draft && agency && accounts) && (!same(draft, compagnie) || !same(agency, AGENCY));
+  const rsApart = RS_APART.includes(compagnie);
   const letters = amounts && draft && agency ? [
     { key: 'solde', label: `Solde à ${company?.nom_compagnie || 'la compagnie'}`, computed: round3(amounts.solde - (rsApart ? amounts.rs : 0)), payee: draft,
       motif: numero.trim() ? `Règlement Feuille De Caisse N°${numero.trim()}` : `Règlement Feuille De Caisse du ${formatDate(jour)}` },
     { key: 'commission', label: 'Commission nette à l’agence', computed: amounts.commission, payee: agency, motif: `Commission Feuille De Caisse du ${formatDate(jour)}` },
     ...(rsApart ? [{ key: 'rs', label: 'RS sur commission à l’agence', computed: amounts.rs, payee: agency, motif: `RS Commission Feuille De Caisse du ${formatDate(jour)}` }] : []),
-  ].map((letter) => ({ ...letter, amount: typed[letter.key] === undefined ? letter.computed : readAmount(typed[letter.key]) })) : [];
-  const chosen = letters.filter((letter) => wanted[letter.key] && !(letter.amount <= 0)); // an amount badly typed blocks the aperçu
-  const amountsOk = chosen.every((letter) => letter.amount > 0);
-  const complete = letters.length > 0 && debitOk(draft) && chosen.every((letter) => payeeOk(letter.payee));
-  const ready = chosen.length > 0 && amountsOk && Boolean(date) && !unsaved && complete;
+  ].map((letter) => ({ ...letter, amount: letter.computed })) : [];
+  const chosen = letters.filter((letter) => letter.amount > 0); // nothing to transfer: no letter
+  const complete = Boolean(draft) && debitOk(draft) && chosen.every((letter) => payeeOk(letter.payee));
   const readOnly = !accounts?.modifiable;
 
   async function save() {
@@ -173,8 +167,25 @@ export default function OrdreVirementDialog({ onClose }) {
     }
   }
 
+  // Why the letters cannot be shown yet, else ''.
+  function missing() {
+    if (!compagnie) return 'Choisissez la compagnie.';
+    if (!periods) return 'Chargement des feuilles de caisse…';
+    if (!jour) return `Aucune feuille de caisse pour ${company?.nom_compagnie || 'cette compagnie'}.`;
+    if (!date) return 'Choisissez la date de la lettre.';
+    if (!amounts || !draft || !agency) return 'Calcul des montants en cours : réessayez dans un instant.';
+    if (!chosen.length) return `Rien à virer pour la feuille de caisse du ${formatDate(jour)}.`;
+    if (!complete) return readOnly ? `Coordonnées bancaires de ${company?.nom_compagnie} incomplètes : l’administrateur doit les saisir.`
+      : `Coordonnées bancaires de ${company?.nom_compagnie} incomplètes : complétez-les puis enregistrez-les.`;
+    if (unsaved) return 'Enregistrez les coordonnées bancaires avant l’aperçu.';
+    return '';
+  }
+
   function preview() {
-    setError('');
+    setNotice('');
+    const reason = missing();
+    setError(reason);
+    if (reason) { if (!readOnly && (unsaved || (amounts && !complete))) setShowBank(true); return; }
     try {
       const title = `Ordre de virement ${company.nom_compagnie} ${formatDate(jour)}`;
       setReport({ popup: openReportWindow(title), title, date, debit: draft, letters: chosen });
@@ -208,32 +219,21 @@ export default function OrdreVirementDialog({ onClose }) {
           <label>Date de la lettre<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
         </div>
         {sheet && !sheet.validation && <p className="ov-warn">La feuille de caisse du {formatDate(jour)} n’est pas encore validée : ses montants peuvent changer.</p>}
-        {compagnie && jour && !amounts && !error && <p>Calcul des montants…</p>}
-        {letters.length > 0 && <>
-          <div className="ov-amounts">
-            {letters.map((letter) => <div key={letter.key}>
-              <label><input type="checkbox" checked={chosen.includes(letter)} disabled={letter.amount <= 0} onChange={(event) => setWanted({ ...wanted, [letter.key]: event.target.checked })} />{letter.label}</label>
-              <small>{letter.amount <= 0 ? 'Rien à virer' : ''}{typed[letter.key] !== undefined && letter.amount !== letter.computed ? ` Calculé : ${signedAmount(letter.computed)}` : ''}</small>
-              <input aria-label={`Montant : ${letter.label}`} inputMode="decimal" value={typed[letter.key] ?? signedAmount(letter.computed)} aria-invalid={Number.isNaN(letter.amount) || undefined}
-                onChange={(event) => setTyped({ ...typed, [letter.key]: event.target.value })} /> DT
-            </div>)}
-            <label className="ov-rs"><input type="checkbox" checked={rsApart} onChange={(event) => { setRsApart(event.target.checked); setTyped({}); }} />Retenir la RS sur commission du solde et la virer à l’agence</label>
-          </div>
+        {showBank && !readOnly && draft && agency && <>
           <fieldset className="chq-group ov-fields"><legend>Compte à débiter</legend>
             {input(draft, setDraft, 'banque_debit', 'Banque (destinataire de la lettre)')}
             {input(draft, setDraft, 'compte_debit', 'N° de compte (RIB, 20 chiffres)', (value) => (ribOk(value) ? showRib(value) : value), Boolean(draft.compte_debit) && !ribOk(draft.compte_debit))}
           </fieldset>
           <fieldset className="chq-group ov-fields"><legend>Compte de {company?.nom_compagnie}</legend>{payeeFields(draft, setDraft)}</fieldset>
           <fieldset className="chq-group ov-fields"><legend>Compte de l’agence (commissions, toutes les compagnies)</legend>{payeeFields(agency, setAgency)}</fieldset>
-          {!complete && <p className="ov-warn">{readOnly ? 'Coordonnées bancaires incomplètes : l’administrateur doit les saisir.' : 'Complétez les coordonnées bancaires, puis enregistrez-les : elles seront reprises la prochaine fois.'}</p>}
-          {complete && unsaved && !readOnly && <p className="ov-warn">Enregistrez les coordonnées bancaires avant l’aperçu.</p>}
         </>}
         {error && <p className="ov-error" role="alert">{error}</p>}
         {notice && <p className="ov-notice" role="status">{notice}</p>}
       </div>
       <footer className="ov-actions">
-        {!readOnly && unsaved && amounts && <button type="button" className="chq-tool" onClick={save} disabled={saving}>{saving ? 'Enregistrement…' : 'Enregistrer les coordonnées'}</button>}
-        <button type="button" className="chq-import" onClick={preview} disabled={!ready}>Aperçu</button>
+        {!readOnly && compagnie && draft && !showBank && <button type="button" className="chq-tool" onClick={() => setShowBank(true)}>Coordonnées bancaires</button>}
+        {!readOnly && showBank && unsaved && <button type="button" className="chq-tool" onClick={save} disabled={saving}>{saving ? 'Enregistrement…' : 'Enregistrer les coordonnées'}</button>}
+        <button type="button" className="chq-import" onClick={preview}>Aperçu</button>
         <button type="button" className="chq-tool" onClick={onClose}>Fermer</button>
       </footer>
     </section>

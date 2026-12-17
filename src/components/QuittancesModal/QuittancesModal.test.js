@@ -75,6 +75,22 @@ test('Modifier la quittance: the fields of the legacy form; a part of the prime 
   await waitFor(() => expect(updateClientRecord).toHaveBeenCalledWith('t', 'receipts', 'Q1', { taxe: 140, prime_total: 1160, montant_quittance: 1160, periode: '12/2026', tne: true, infoquittance: 'Note' }));
 });
 
+test('Modifier la quittance: a legacy taxe with many decimals is shown to the millime and not resent unchanged', async () => {
+  updateClientRecord.mockClear();
+  searchRecords.mockResolvedValue([{
+    num_quittance: 'Q3', num_police: 'P3', num_int: 'P3', code_client: '5007', nom_client: 'X', echeance: '2025-01-01T00:00:00', tc: 'T', type_quittance: 'P',
+    prime_net: 911.255, Taxe: 111.75059999999999, prime_total: 1023.006, timbre: 0, montant_quittance: 1053.845, solde_quittance: 0, commission: 120.5, TNE: 'N', RE: 'N', AV: 'N',
+  }]);
+  const onClose = jest.fn();
+  render(<QuittancesModal moduleId="120" onClose={onClose} />);
+  fireEvent.click(await screen.findByText('Q3'));
+  const dialog = await screen.findByRole('dialog', { name: 'Modifier la quittance Q3' });
+  expect(within(dialog).getByLabelText('Taxe')).toHaveValue(111.751);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Modifier la quittance Q3' })).not.toBeInTheDocument());
+  expect(updateClientRecord).not.toHaveBeenCalled();
+});
+
 test('Modifier la quittance: a ristourne has no TC; a montant below what is paid is refused before sending', async () => {
   updateClientRecord.mockResolvedValue({});
   searchRecords.mockResolvedValue([{ num_quittance: 'Q2', num_police: 'P1', code_client: '5007', echeance: '2026-12-04T00:00:00', tc: 'C', type_quittance: 'P', prime_net: 100, prime_total: 100, montant_quittance: 100, solde_quittance: 40, commission: 9 }]);

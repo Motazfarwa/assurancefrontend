@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import OrdreVirementDialog from './OrdreVirementDialog';
 import { amountSentence, completeRib, ibanOk, inWords, ribOk } from './virement';
@@ -28,7 +28,12 @@ const choose = async (name) => {
   render(<OrdreVirementDialog onClose={() => {}} />);
   await screen.findByRole('option', { name });
   userEvent.selectOptions(screen.getByLabelText('Compagnie'), name);
-  await screen.findByText('Compte à débiter');
+  await waitFor(() => expect(screen.getByLabelText('Feuille de caisse du')).toHaveValue('2020-12-15'));
+  await act(() => new Promise((resolve) => { setTimeout(resolve, 0); })); // the amounts and the bank details of the feuille
+};
+const apercu = async () => {
+  userEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  return within(screen.getByTestId('apercu')).getAllByRole('article');
 };
 const spaces = (value) => value.replace(/ /g, ' ');
 
@@ -49,12 +54,13 @@ test('the RIB are completed only when sure', () => {
   expect(ribOk('04076161009424923238')).toBe(false);
 });
 
-test('GAT: the two letters of the feuille, as the model', async () => {
+test('GAT: only the 4 fields; Aperçu shows the two letters of the feuille, as the model', async () => {
   await choose('GAT');
+  expect(screen.queryByText('Compte à débiter')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText(/Montant/)).not.toBeInTheDocument();
   expect(screen.getByLabelText('Feuille de caisse du')).toHaveValue('2020-12-15'); // the latest half month reached
   userEvent.type(screen.getByLabelText('N° feuille de caisse'), '202611459');
-  userEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
-  const [solde, commission] = within(screen.getByTestId('apercu')).getAllByRole('article');
+  const [solde, commission] = await apercu();
   expect(solde).toHaveTextContent('Compte : 04 076 161 0094249232 37');
   expect(solde).toHaveTextContent(/la somme de Vingt Sept Mille Deux Cents Dinars ,52\d Millimes/);
   expect(solde).toHaveTextContent('GAT ASSURANCES');
@@ -65,50 +71,48 @@ test('GAT: the two letters of the feuille, as the model', async () => {
   expect(commission).toHaveTextContent('Commission Feuille De Caisse du 15/12/2020');
 });
 
-test('another compagnie: nothing invented, its details are typed once and saved before the aperçu', async () => {
+test('Aperçu is always enabled and says what is missing', async () => {
+  render(<OrdreVirementDialog onClose={() => {}} />);
+  await screen.findByRole('option', { name: 'GAT' });
+  userEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Choisissez la compagnie.');
+  expect(screen.queryByTestId('apercu')).not.toBeInTheDocument();
+});
+
+test('another compagnie: nothing invented, the administrator types its details once and saves them', async () => {
   saveTransferAccount.mockImplementation((token, code, values) => Promise.resolve(values));
   await choose('BH');
+  userEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Coordonnées bancaires de BH incomplètes');
+  expect(screen.queryByTestId('apercu')).not.toBeInTheDocument();
   expect(screen.getByLabelText(/N° de compte/)).toHaveValue('04 076 161 0094992211 63'); // from Gestion des banques
   expect(screen.getAllByLabelText('IBAN')[0]).toHaveValue('');
-  expect(screen.getByRole('button', { name: 'Aperçu' })).toBeDisabled();
   userEvent.type(screen.getAllByLabelText('Bénéficiaire')[0], 'X');
   userEvent.type(screen.getAllByLabelText('Banque du bénéficiaire')[0], 'Y');
   userEvent.type(screen.getAllByLabelText('Adresse')[0], 'Z');
   userEvent.type(screen.getAllByLabelText('IBAN')[0], gat.iban);
+  userEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Enregistrez les coordonnées bancaires');
   userEvent.click(screen.getByRole('button', { name: 'Enregistrer les coordonnées' }));
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Aperçu' })).toBeEnabled());
+  await screen.findByText('Coordonnées bancaires enregistrées.');
   expect(saveTransferAccount).toHaveBeenCalledTimes(1);
   expect(saveTransferAccount).toHaveBeenCalledWith('t', '14', expect.objectContaining({ beneficiaire: 'X', iban: gat.iban }));
+  expect(await apercu()).toHaveLength(3);
 });
 
 test('BH: the RS on the commission is kept from the solde and transferred apart', async () => {
   listTransferAccounts.mockResolvedValue({ comptes: { 0: agence, 14: { ...gat, beneficiaire: 'BH' } }, modifiable: true });
   await choose('BH');
-  const value = (label) => Number(screen.getByLabelText(label).value.replace(/\s/g, '').replace(',', '.'));
-  expect(value('Montant : RS sur commission à l’agence')).toBeCloseTo(669.408, 2); // 10 % of 7011 - 316,923
-  expect(value('Montant : Solde à BH')).toBeCloseTo(27200.525 - 669.408, 2);
-  userEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
-  const letters = within(screen.getByTestId('apercu')).getAllByRole('article');
+  const letters = await apercu();
   expect(letters).toHaveLength(3);
+  expect(letters[0]).toHaveTextContent(/26 531,1\d\d\) DT/); // 27 200,525 - 669,408
+  expect(letters[2]).toHaveTextContent(/\(669,40\d\) DT/); // 10 % of 7011 - 316,923
   expect(letters[2]).toHaveTextContent('RS Commission Feuille De Caisse du 15/12/2020');
 });
 
-test('an amount can be corrected; one badly typed blocks the aperçu', async () => {
-  await choose('GAT');
-  expect(screen.queryByLabelText(/Montant : RS/)).not.toBeInTheDocument();
-  const solde = screen.getByLabelText('Montant : Solde à GAT');
-  userEvent.clear(solde);
-  userEvent.type(solde, '27 000,5x');
-  expect(screen.getByRole('button', { name: 'Aperçu' })).toBeDisabled();
-  userEvent.type(solde, '{backspace}');
-  expect(screen.getByText(/Calculé : 27/)).toBeInTheDocument();
-  userEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
-  expect(within(screen.getByTestId('apercu')).getAllByRole('article')[0]).toHaveTextContent('Vingt Sept Mille Dinars ,500 Millimes');
-});
-
-test('an employee prints the letters but does not change the bank details', async () => {
+test('an employee prints the letters and does not see the bank details', async () => {
   listTransferAccounts.mockResolvedValue({ comptes: { 0: agence, 9: gat }, modifiable: false });
   await choose('GAT');
-  expect(screen.getAllByLabelText('IBAN')[0]).toHaveAttribute('readonly');
-  expect(screen.getByRole('button', { name: 'Aperçu' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Coordonnées bancaires' })).not.toBeInTheDocument();
+  expect(await apercu()).toHaveLength(2);
 });
