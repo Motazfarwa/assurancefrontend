@@ -770,3 +770,14 @@ fieldset.pf-lock-contents { display: contents; }
 @media (min-width: 901px) {
   .policy-modal-expanded .is-view .pf-grid.pf-grid-identification > .pf-field { grid-column: span 2; }
 }
+
+/* The quittances of the police clicked, in a window over the list */
+.pf-client-polices tbody tr.is-current { background: #e3f2ee; font-weight: 700; }
+.pf-police-receipts .client-polices-header h2 { margin: 3px 0 0; font-size: 18px; }
+.pf-police-receipts .client-polices-header p { margin: 3px 0 0; color: #5f7a83; font-size: 12px; }
+.pf-police-receipts-body { min-height: 120px; padding: 16px 24px 22px; overflow: auto; font-size: 12px; }
+.pf-police-receipts-body .pf-receipts { width: 100%; border-collapse: collapse; }
+.pf-police-receipts-body .pf-receipts th { position: sticky; top: -16px; padding: 9px 12px; background: #edf3f5; color: #173247; text-align: left; white-space: nowrap; }
+.pf-police-receipts-body .pf-receipts td { padding: 8px 12px; border-top: 1px solid #e5ecef; white-space: nowrap; }
+.pf-police-receipts-body .pf-receipts .is-number { text-align: right; font-variant-numeric: tabular-nums; }
+.pf-police-receipts-body .pf-receipts-empty { padding: 24px; color: #5f7a83; text-align: center; }

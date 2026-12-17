@@ -41,6 +41,7 @@ const openClient = async (numero = '053202535665') => {
   render(<div className="policy-modal-expanded"><PolicyForm initialClient="2973" /></div>);
   fireEvent.click(await within(await policesTable()).findByText(numero));
   await waitFor(() => expect(screen.getByRole('textbox', { name: 'N° Police' })).toHaveValue(numero));
+  fireEvent.click(screen.getByRole('button', { name: 'Fermer les quittances' }));
 };
 
 test('a client typed lists its polices instead of the quittances, without N° police; a click shows the police and its quittances', async () => {
@@ -56,13 +57,20 @@ test('a client typed lists its polices instead of the quittances, without N° po
   expect(screen.queryByRole('textbox', { name: 'N° Police' })).toBeNull();
   expect(screen.queryByRole('region', { name: 'Visualisation des quittances' })).toBeNull();
 
+  // a click: its quittances in a window, the police in the form, the list still there
   fireEvent.click(within(table).getByText('6320200013'));
-  expect(await within(await screen.findByRole('region', { name: 'Visualisation des quittances' })).findByText('Q1')).toBeInTheDocument();
+  const receipts = await screen.findByRole('dialog', { name: /Visualisation des quittances/ });
+  expect(await within(receipts).findByText('Q1')).toBeInTheDocument();
+  expect(within(receipts).getByText('POLICE N° 6320200013 · CARTE')).toBeInTheDocument();
   expect(screen.getByRole('textbox', { name: 'N° Police' })).toHaveValue('6320200013');
-  expect(screen.queryByRole('region', { name: 'Visualisation des polices' })).toBeNull();
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(within(table).getAllByRole('row')[3]).toHaveAttribute('aria-selected', 'true');
 
-  fireEvent.click(screen.getByRole('button', { name: '← Polices du client' }));
-  expect(within(await policesTable()).getByText('053202535665')).toBeInTheDocument();
+  // another police: its own quittances only
+  fireEvent.click(within(table).getByText('011202324153'));
+  const other = await screen.findByRole('dialog', { name: 'Visualisation des quittances (0)' });
+  expect(within(other).getByText('Aucune quittance à afficher')).toBeInTheDocument();
   expect(screen.queryByText('Q1')).toBeNull();
 });
 
@@ -79,7 +87,8 @@ test('a N° police typed without client shows that police at once', async () => 
   fireEvent.change(screen.getByRole('textbox', { name: 'N° Police' }), { target: { value: '053202535665' } });
   expect(await screen.findByDisplayValue('MRP RUE ALI', {}, { timeout: 3000 })).toBeInTheDocument();
   expect(screen.getByLabelText('Code client')).toHaveValue('2973');
-  expect(screen.getByRole('region', { name: 'Visualisation des quittances' })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole('row', { name: /^053202535665/ })).toHaveAttribute('aria-selected', 'true'));
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 test('the police is locked until "Modifier"; "Enregistrer" stores only what changed', async () => {
@@ -89,7 +98,9 @@ test('the police is locked until "Modifier"; "Enregistrer" stores only what chan
   expect(risque.closest('fieldset')).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Modifier' }));
   expect(risque.closest('fieldset')).not.toBeDisabled();
-  expect(screen.getByRole('button', { name: '← Polices du client' })).toBeDisabled();
+  fireEvent.click(within(await policesTable()).getByText('6320200013')); // another police is not opened meanwhile
+  expect(screen.getByRole('textbox', { name: 'N° Police' })).toHaveValue('053202535665');
+  expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.change(risque, { target: { value: 'MRP RUE ALI BALHAOUANE' } });
   fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
   await waitFor(() => expect(puts).toHaveLength(1));
