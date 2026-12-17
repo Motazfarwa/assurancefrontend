@@ -42,6 +42,7 @@
 .his-detail-meta dd { margin: 2px 0 0; color: #1f3644; font-size: 13px; font-weight: 650; }
 .his-detail-body { flex: 1; min-height: 0; padding: 14px 20px; overflow: auto; }
 .his-detail-intro { margin: 0 0 10px; color: #2c4350; font-size: 12px; font-weight: 650; }
+.his-detail-text { margin: 0 0 14px; color: #1f3644; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
 .his-detail-intro small { color: #7a8d96; font-weight: 500; }
 .his-detail-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .his-detail-table th { position: sticky; top: -14px; padding: 7px 10px; background: #eef4f6; color: #405967; font-size: 10px; text-align: left; }

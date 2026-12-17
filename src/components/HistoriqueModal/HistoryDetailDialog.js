@@ -9,12 +9,13 @@ const INTRO = {
   modification: 'Champs modifiés, avec leur valeur avant et après :',
   creation: 'Valeurs enregistrées à la création :',
   suppression: 'Valeurs de l’enregistrement supprimé :',
+  filtres: 'Filtres choisis pour cet état :',
   donnees: 'Données envoyées par l’utilisateur :',
   tentative: 'Données de l’action refusée :',
 };
 
 // What exactly one action of the history did (administrator): the fields changed (before → after), or the values
-// added / deleted. Opened from the Historique des actions and from the notifications.
+// added / deleted, after its description (every action has one, the old ones too). Opened from the Historique des actions and from the notifications.
 export default function HistoryDetailDialog({ n, onClose }) {
   const { accessToken } = useAuth();
   const [state, setState] = useState({ loading: true, error: '', action: null });
@@ -51,7 +52,12 @@ export default function HistoryDetailDialog({ n, onClose }) {
           <div><dt>Mouvement</dt><dd><span className={`his-move his-move-${action.code ?? 0}`}>{action.mvt === 'Suppresion' ? 'Suppression' : action.mvt}</span></dd></div>
         </dl>
         <div className="his-detail-body">
-          {!details ? <p className="his-detail-empty">Pas de détail pour cette action : elle a été enregistrée avant le suivi détaillé, ou par l’ancien logiciel.</p> : <>
+          <p className="his-detail-intro">Description de l’action :</p>
+          <p className="his-detail-text">{action.description?.phrase || action.design}</p>
+          {!details && action.description?.valeurs?.length > 0 && <table className="his-detail-table">
+            <tbody>{action.description.valeurs.map((item) => <tr key={item.champ}><td>{item.champ}</td><td>{item.valeur}</td></tr>)}</tbody>
+          </table>}
+          {details && <>
             <p className="his-detail-intro">{INTRO[details.type] || 'Détail :'}{details.table ? <small> (table {details.table})</small> : null}</p>
             {changes && (changes.length ? <table className="his-detail-table">
               <thead><tr><th>Champ</th><th>Avant</th><th>Après</th></tr></thead>
