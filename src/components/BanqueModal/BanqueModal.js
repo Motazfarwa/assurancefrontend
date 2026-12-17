@@ -72,7 +72,7 @@ export default function BanqueModal({ moduleId = '740', onClose }) {
       code_banque: bank.code_banque.trim(), nom_banque: bank.nom_banque.trim(), num_compte_b: bank.num_compte_b || null,
       credit_ini: Number(bank.credit_ini || 0), date_ini: day(bank.date_ini) || null, type_dep: bank.type_dep,
       code_compagnie: bank.type_dep === 'T' ? Number(bank.code_compagnie) : null, archive: Boolean(bank.archive),
-      // the propriétaire: the bénéficiaire printed under the RIB on the mémoire de règlement
+      // « Banque de l'agence » (nom_proprietaire) and « Bénéficiaire » (prenom_proprietaire): printed with the RIB on the mémoire de règlement
       nom_proprietaire: (bank.nom_proprietaire || '').trim() || null, prenom_proprietaire: (bank.prenom_proprietaire || '').trim() || null,
     };
     try {
@@ -173,8 +173,8 @@ export default function BanqueModal({ moduleId = '740', onClose }) {
             <label className="catalog-field cmp-span-3"><span>Crédit en cours (DT)</span><input value={dt(bank.credit)} readOnly /></label>
             <label className="catalog-field cmp-span-3"><span>Date D/C initial</span><input type="date" value={day(bank.date_ini)} onChange={(event) => change('date_ini', event.target.value)} readOnly={!editing} /></label>
             <label className="catalog-field cmp-span-3"><span>Date maj du compte</span><input value={frDate(bank.date_maj)} readOnly /></label>
-            <label className="catalog-field cmp-span-3"><span>Nom du propriétaire</span><input value={bank.nom_proprietaire || ''} onChange={(event) => change('nom_proprietaire', event.target.value.toUpperCase())} readOnly={!editing} maxLength={60} /></label>
-            <label className="catalog-field cmp-span-3"><span>Prénom du propriétaire</span><input value={bank.prenom_proprietaire || ''} onChange={(event) => change('prenom_proprietaire', event.target.value.toUpperCase())} readOnly={!editing} maxLength={60} /></label>
+            <label className="catalog-field cmp-span-3"><span>Banque de l'agence</span><input value={bank.nom_proprietaire || ''} onChange={(event) => change('nom_proprietaire', event.target.value)} readOnly={!editing} maxLength={60} placeholder="Ex. Attijari Bank" /></label>
+            <label className="catalog-field cmp-span-3"><span>Bénéficiaire</span><input value={bank.prenom_proprietaire || ''} onChange={(event) => change('prenom_proprietaire', event.target.value)} readOnly={!editing} maxLength={60} placeholder="Ex. Assurance Jemmali" /></label>
           </div>
         </div>
 

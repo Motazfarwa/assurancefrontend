@@ -37,6 +37,7 @@ import RistourneModal from '../RistourneModal/RistourneModal';
 import FraisGenerauxModal, { AfficherFraisModal } from '../FraisGenerauxModal/FraisGenerauxModal';
 import EtatComptesDepensesModal from '../FraisGenerauxModal/EtatComptesDepenses';
 import SuppressionDepenseModal from '../FraisGenerauxModal/SuppressionDepense';
+import ReglementTechniqueModal from '../FraisGenerauxModal/ReglementTechnique';
 import DeclarationImpotModal from '../DeclarationImpotModal/DeclarationImpotModal';
 import MessageTypeModal from '../MessageTypeModal/MessageTypeModal';
 import RecetteModal from '../RecetteModal/RecetteModal';
@@ -94,6 +95,7 @@ export default function ModulesWorkspace() {
   const [quittancesModule, setQuittancesModule] = useState(null);
   const [ristourneModule, setRistourneModule] = useState(null);
   const [fraisModule, setFraisModule] = useState(null);
+  const [reglementTechniqueModule, setReglementTechniqueModule] = useState(null);
   const [fraisListModule, setFraisListModule] = useState(null);
   const [comptesDepensesModule, setComptesDepensesModule] = useState(null);
   const [suppressionDepenseModule, setSuppressionDepenseModule] = useState(null);
@@ -175,9 +177,14 @@ export default function ModulesWorkspace() {
       setDeclarationModule(module);
       return;
     }
-    if (module.form === 'frais-generaux') {
+    if (module.form === 'frais-generaux' || module.form === 'sorties-diverses' || module.form === 'recettes-diverses') {
       setActiveModuleId(module.id);
       setFraisModule(module);
+      return;
+    }
+    if (module.form === 'reglement-technique') {
+      setActiveModuleId(module.id);
+      setReglementTechniqueModule(module);
       return;
     }
     if (module.form === 'comptes-depenses') {
@@ -430,7 +437,8 @@ export default function ModulesWorkspace() {
       {reconciliationModule && <ReconciliationPoliceModal moduleId={reconciliationModule.id} onClose={() => setReconciliationModule(null)} />}
       {operationsModule && <OperationsJournalieresModal key={operationsModule.id} moduleId={operationsModule.id} familyKey={operationsModule.form === 'operations-financieres' ? 'financier' : 'production'} onClose={() => setOperationsModule(null)} />}
       {ristourneModule && <RistourneModal moduleId={ristourneModule.id} onClose={() => setRistourneModule(null)} />}
-      {fraisModule && <FraisGenerauxModal moduleId={fraisModule.id} onClose={() => setFraisModule(null)} />}
+      {fraisModule && <FraisGenerauxModal key={fraisModule.id} moduleId={fraisModule.id} nature={{ 'sorties-diverses': 'S', 'recettes-diverses': 'E' }[fraisModule.form] || 'D'} onClose={() => setFraisModule(null)} />}
+      {reglementTechniqueModule && <ReglementTechniqueModal moduleId={reglementTechniqueModule.id} onClose={() => setReglementTechniqueModule(null)} />}
       {declarationModule && user.isAdmin && <DeclarationImpotModal moduleId={declarationModule.id} onClose={() => { setDeclarationModule(null); setActiveModuleId(null); }} />}
       {suppressionDepenseModule && <SuppressionDepenseModal moduleId={suppressionDepenseModule.id} onClose={() => setSuppressionDepenseModule(null)} />}
       {comptesDepensesModule && <EtatComptesDepensesModal moduleId={comptesDepensesModule.id} onClose={() => setComptesDepensesModule(null)} />}

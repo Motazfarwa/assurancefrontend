@@ -200,10 +200,10 @@
 .eti-remarque { margin: 14px 0 0; padding: 8px 12px; border: 1px solid #dbe5e7; border-left: 3px solid #1d7a6f; border-radius: 5px; background: #f9fcfc; color: #12232e; font-size: 9.5px; font-weight: 700; line-height: 1.4; }
 .eti-remarque p { margin: 0 0 4px; }
 .eti-remarque p:last-child { margin-bottom: 0; }
-.eti-remarque .eti-rib { display: inline-flex; align-items: center; gap: 8px; margin: 1px 0 5px; padding: 2px 9px; border: 1px solid #5b6b73; border-radius: 3px; background: #fff; }
-.eti-remarque .eti-rib span { font-size: 8.5px; font-weight: 700; letter-spacing: .06em; color: #5b6b73; }
-.eti-remarque .eti-rib b { font-size: 11px; letter-spacing: .04em; }
-.eti-remarque .eti-beneficiaire { margin: -1px 0 6px; }
-.eti-remarque .eti-beneficiaire b { color: #12232e; letter-spacing: .02em; }
+.eti-remarque .eti-compte { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 7px; }
+.eti-remarque .eti-compte > div { flex: 1 1 140px; min-width: 0; padding: 3px 9px 4px; border: 1px solid #5b6b73; border-radius: 3px; background: #fff; }
+.eti-remarque .eti-compte > .eti-compte-rib { flex-grow: 1.35; }
+.eti-remarque .eti-compte dt { font-size: 7.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #5b6b73; }
+.eti-remarque .eti-compte dd { margin: 1px 0 0; font-size: 11px; font-weight: 800; letter-spacing: .02em; overflow-wrap: anywhere; }
 .eti-bulk-table .eti-bulk-section th { padding: 7px 10px; background: #eaf3f2; color: #1d5f57; font-size: 12px; font-weight: 750; text-align: left; }
 .eti-bulk-table .eti-bulk-section small { color: #5b6b73; font-weight: 600; }

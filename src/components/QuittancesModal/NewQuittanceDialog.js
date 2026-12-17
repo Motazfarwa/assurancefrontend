@@ -11,7 +11,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const num = (value) => (value === '' || value == null ? null : Number(value));
 const at = (day) => (!day ? null : day.length > 10 ? `${day.slice(0, 16)}:00` : `${day}T00:00:00`);
 // echeance: the « Effet » of the legacy form; cout_attestation: its FSSR; frais_quit: its Coût de contrat
-const blankRow = (effet) => ({ num_quittance: '', echeance: withNow(String(effet).slice(0, 10)), date_saisie: today(), tc: 'C', type_quittance: 'P', debitee: false, tne: false, re: false, avenant: false, num_attestation: '', observation: '', periode_mois: '', periode_annee: '', prime_net: '', frais_quit: '', taxe: '', prime_total: '', timbre: '', cout_attestation: '', transport: '', montant_quittance: '', solde_quittance: '', commission: '' });
+const blankRow = (effet) => ({ num_quittance: '', echeance: withNow(String(effet).slice(0, 10)), date_saisie: today(), tc: 'C', type_quittance: 'P', debitee: false, tne: false, re: false, avenant: false, num_attestation: '', observation: '', infoquittance: '', periode_mois: '', periode_annee: '', prime_net: '', frais_quit: '', taxe: '', prime_total: '', timbre: '', cout_attestation: '', transport: '', montant_quittance: '', solde_quittance: '', commission: '' });
 const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
 // The years offered for « Débitée le »: around this year and the year of the effet.
 const periodYears = (echeance) => {
@@ -126,7 +126,7 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
           // one date on the form besides the effet: the date d'émission is the one of the saisie
           date_saisie: at(row.date_saisie || today()), date_emission: at(row.date_saisie || today()), echeance: at(row.echeance), tc: row.tc,
           type_quittance: row.type_quittance, num_attestation: row.num_attestation.trim() || null, observation: row.observation.trim() || null,
-          tne: row.tne, re: row.re, avenant: row.avenant,
+          infoquittance: row.infoquittance.trim() || null, tne: row.tne, re: row.re, avenant: row.avenant,
           // without one, the quittance stays « sans période » until Réception comptant
           ...(row.debitee ? { periode: `${row.periode_mois}/${row.periode_annee}` } : {}),
           prime_net: num(row.prime_net), frais_quit: num(row.frais_quit), taxe: num(row.taxe), prime_total: num(totals.prime_total),
@@ -212,6 +212,7 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
                   <div className="module-links-checks is-states">{tick('avenant', 'AVENANT')}
                     {LATER_STATES.map((title) => <label key={title} className="module-links-check is-off" title="Renseigné ensuite par l’application"><input type="checkbox" checked={false} disabled readOnly />{title}</label>)}</div>
                   <label className="module-links-field is-full"><span>Observation Quittance</span><input value={row.observation} maxLength={50} onChange={(event) => setRow(index, 'observation', event.target.value)} /></label>
+                  <label className="module-links-field is-full"><span>Informations supplémentaires</span><textarea rows={2} value={row.infoquittance} maxLength={200} onChange={(event) => setRow(index, 'infoquittance', event.target.value)} /></label>
                 </div>
               </fieldset>;
             })}

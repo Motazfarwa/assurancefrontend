@@ -1,9 +1,9 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import QuittancesModal, { nextFilters } from './QuittancesModal';
 import { searchRecords, updateClientRecord } from '../../services/clientRecordsApi';
 
 jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 't', user: { name: 'Admin', isAdmin: true } }) }));
-jest.mock('../../services/clientRecordsApi', () => ({ searchRecords: jest.fn(), updateClientRecord: jest.fn() }));
+jest.mock('../../services/clientRecordsApi', () => ({ searchRecords: jest.fn(), updateClientRecord: jest.fn(), listQuittanceAttestations: () => Promise.resolve([{ num_attestation: 'N° A1', observation: '', date_attestation: '2026-12-16' }]) }));
 jest.mock('../../services/companyApi', () => ({ listCompanies: () => Promise.resolve([]), isBordereauCompany: () => true }));
 
 const month = { date_min: '2026-11-01', date_max: '2026-11-30' };
@@ -47,15 +47,46 @@ test('only the answer of the last search is shown', async () => {
   expect(screen.getByText('20260501052700')).toBeInTheDocument();
 });
 
-test('Modifier la quittance: the administrator changes the prime totale and the montant, the solde follows', async () => {
+test('Modifier la quittance: the fields of the legacy form; a part of the prime recomputes the totals, the solde follows', async () => {
   updateClientRecord.mockResolvedValue({});
-  searchRecords.mockResolvedValue([{ num_quittance: 'Q1', num_police: 'P1', code_client: '5007', nom_client: 'X', echeance: '2026-12-16', prime_net: 1000, prime_total: 1155, montant_quittance: 1155, solde_quittance: 1000, commission: 90 }]);
+  searchRecords.mockResolvedValue([{
+    num_quittance: 'Q1', num_police: 'P1', num_int: 'P1', code_client: '5007', nom_client: 'X', nom_compagnie: 'GAT', branche: 'AUTO', echeance: '2026-12-04T10:30:00', date_saisie: '2026-12-16T00:00:00',
+    tc: 'C', Periode: '', type_quittance: 'P', prime_net: 1000, frais_quit: 20, Taxe: 135, prime_total: 1155, timbre: 0, cout_attestation: 0, transport: 0,
+    montant_quittance: 1155, solde_quittance: 1000, commission: 90, TNE: 'N', RE: 'N', AV: 'N', Num_Attestation: '', observation: 'SERIE 1', infoquittance: null,
+    Date_Reglement: '2026-12-17T00:00:00', Comptabiliser: 'N',
+  }]);
   render(<QuittancesModal moduleId="120" onClose={() => {}} />);
   fireEvent.click(await screen.findByText('Q1'));
-  expect(screen.getByLabelText('Prime nette')).toHaveAttribute('readonly');
-  fireEvent.change(await screen.findByLabelText('Prime totale'), { target: { value: '1160' } });
-  fireEvent.change(screen.getByLabelText('Montant quittance'), { target: { value: '1165' } });
-  expect(screen.getByLabelText('Solde quittance')).toHaveValue(1010); // 155 already paid
-  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
-  await waitFor(() => expect(updateClientRecord).toHaveBeenCalledWith('t', 'receipts', 'Q1', { prime_total: 1160, montant_quittance: 1165 }));
+  const dialog = await screen.findByRole('dialog', { name: 'Modifier la quittance Q1' });
+  expect(within(dialog).getByLabelText('Compagnie')).toHaveValue('GAT');
+  expect(within(dialog).getByLabelText('Coût de contrat')).toHaveValue(20);
+  expect(within(dialog).getByRole('checkbox', { name: /Réglée/ })).toBeChecked();
+  expect(await within(dialog).findByText('N° A1')).toBeInTheDocument(); // the attestations of the quittance
+  fireEvent.change(within(dialog).getByLabelText('Taxe'), { target: { value: '140' } }); // Prime Total = 1000 + 20 + 140
+  expect(within(dialog).getByLabelText('Prime Total')).toHaveValue(1160);
+  expect(within(dialog).getByLabelText('Mont. Quittance')).toHaveValue(1160);
+  expect(within(dialog).getByLabelText('Solde')).toHaveValue(1005); // 155 already paid
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'T.N.E.' }));
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Débitée le' }));
+  fireEvent.change(within(dialog).getByLabelText('Débitée · mois'), { target: { value: '12' } });
+  fireEvent.change(within(dialog).getByLabelText('Débitée · année'), { target: { value: '2026' } });
+  fireEvent.change(within(dialog).getByLabelText('Informations supplémentaires'), { target: { value: 'Note' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
+  await waitFor(() => expect(updateClientRecord).toHaveBeenCalledWith('t', 'receipts', 'Q1', { taxe: 140, prime_total: 1160, montant_quittance: 1160, periode: '12/2026', tne: true, infoquittance: 'Note' }));
+});
+
+test('Modifier la quittance: a ristourne has no TC; a montant below what is paid is refused before sending', async () => {
+  updateClientRecord.mockResolvedValue({});
+  searchRecords.mockResolvedValue([{ num_quittance: 'Q2', num_police: 'P1', code_client: '5007', echeance: '2026-12-04T00:00:00', tc: 'C', type_quittance: 'P', prime_net: 100, prime_total: 100, montant_quittance: 100, solde_quittance: 40, commission: 9 }]);
+  render(<QuittancesModal moduleId="120" onClose={() => {}} />);
+  fireEvent.click(await screen.findByText('Q2'));
+  const dialog = await screen.findByRole('dialog', { name: 'Modifier la quittance Q2' });
+  fireEvent.change(within(dialog).getByLabelText('Mont. Quittance'), { target: { value: '50' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('60.000 DT sont déjà réglés');
+  fireEvent.change(within(dialog).getByLabelText('Mont. Quittance'), { target: { value: '100' } });
+  fireEvent.change(within(dialog).getByLabelText('Type Quittance'), { target: { value: 'R' } });
+  expect(within(dialog).getByLabelText('TC')).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
+  await waitFor(() => expect(updateClientRecord).toHaveBeenCalledWith('t', 'receipts', 'Q2', { type_quittance: 'R' }));
 });

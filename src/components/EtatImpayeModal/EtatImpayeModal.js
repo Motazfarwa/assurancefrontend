@@ -362,8 +362,10 @@ export function accountOf(banques, codeCompagnie) {
     .filter((bank) => !bank.archive && (bank.type_dep || 'T') === 'T' && String(bank.code_compagnie) === String(codeCompagnie) && String(bank.num_compte_b || '').trim())
     .sort((a, b) => String(a.code_banque).localeCompare(String(b.code_banque)))[0];
   if (!account) return null;
-  const beneficiaire = [account.prenom_proprietaire, account.nom_proprietaire].map((part) => String(part || '').trim()).filter(Boolean).join(' ');
-  return { rib: String(account.num_compte_b).trim(), beneficiaire, banque: bankName(account) };
+  // « Bénéficiaire » and « Banque de l'agence » of Gestion des banques; empty: Assurance Jemmali, and Attijari Bank for an
+  // account held there (as company_rib of memoire.py)
+  const beneficiaire = String(account.prenom_proprietaire || '').trim() || 'Assurance Jemmali';
+  return { rib: String(account.num_compte_b).trim(), beneficiaire, banque: String(account.nom_proprietaire || '').trim() || bankName(account) };
 }
 // « Attijari Bank » only for an account held there (its name in Gestion des banques, or a RIB starting with 04, the code of
 // Attijari): the compte ASTREE is at the ATB, the line is then left out. As bank_name of memoire.py.
@@ -400,10 +402,12 @@ function MemoirePage({ client }) {
     {/* no account of the compagnie in Gestion des banques: no virement note (no RIB made up) */}
     {account && <div className="eti-remarque" aria-label="Règlement par virement">
       <p>{MEMOIRE_REMARQUE[0]}</p>
-      <p>Assurance Jemmali</p>
-      {account.banque && <p>{account.banque}</p>}
-      <p className="eti-rib"><span>RIB</span><b>{account.rib}</b></p>
-      {account.beneficiaire && <p className="eti-beneficiaire">Bénéficiaire : <b>{account.beneficiaire}</b></p>}
+      {/* one row of boxes: Bénéficiaire, Banque, RIB */}
+      <dl className="eti-compte">
+        <div><dt>Bénéficiaire</dt><dd>{account.beneficiaire}</dd></div>
+        {account.banque && <div><dt>Banque</dt><dd>{account.banque}</dd></div>}
+        <div className="eti-compte-rib"><dt>RIB</dt><dd>{account.rib}</dd></div>
+      </dl>
       <p>{MEMOIRE_REMARQUE[2]}</p>
       <p>{MEMOIRE_REMARQUE[3]}</p>
     </div>}

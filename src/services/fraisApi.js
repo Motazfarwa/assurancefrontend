@@ -25,6 +25,11 @@ async function request(path, accessToken, options = {}) {
 // Frais généraux of the agency (TDepense of nature D or F, administrateur only): options of the form, list and entry.
 export const getFraisOptions = (token) => request('/api/frais-generaux/options', token);
 export const listFrais = (token, params) => request(`/api/frais-generaux?${new URLSearchParams(params)}`, token);
+export const getNextExpenseNumber = (token, nature) => request(`/api/frais-generaux/prochain?nature=${encodeURIComponent(nature)}`, token);
+// Saisie règlement sinistre / ristourne (dépense technique): options, the police searched, and the entry.
+export const getTechniqueOptions = (token) => request('/api/frais-generaux/technique/options', token);
+export const findTechniquePolice = (token, numero) => request(`/api/frais-generaux/technique/police?numero=${encodeURIComponent(numero)}`, token);
+export const createTechnique = (token, values) => request('/api/frais-generaux/technique', token, { method: 'POST', body: JSON.stringify(values) });
 export const createFrais = (token, values) => request('/api/frais-generaux', token, { method: 'POST', body: JSON.stringify(values) });
 
 // Suppression dépense / recette: the latest ones of a type (or those found), and the deletion of one.

@@ -44,3 +44,7 @@
 .module-links-quittance legend { display: flex; align-items: center; gap: 8px; padding: 0 6px; font-size: 12px; font-weight: 700; color: #187d78; }
 .module-links-remove { border: 0; background: none; color: #b42318; font-size: 16px; line-height: 1; cursor: pointer; padding: 0 2px; }
 .module-links-add { justify-self: start; }
+/* Modifier la quittance: the attestations of the quittance */
+.module-links-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.module-links-table th { padding: 5px 8px; background: #eef4f6; color: #2c4350; text-align: left; font-weight: 700; }
+.module-links-table td { padding: 5px 8px; border-bottom: 1px solid #edf1f2; }

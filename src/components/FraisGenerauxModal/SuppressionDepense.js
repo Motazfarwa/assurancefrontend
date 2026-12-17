@@ -16,7 +16,7 @@ const formatDate = (value) => (value ? String(value).slice(0, 10).split('-').rev
 
 // The « Type de Dépense/Recette » of the legacy screen (TDepense.Typ_dep)
 export const EXPENSE_KINDS = [['D', 'Frais Généraux (W. JEMMALI)'], ['T', 'Dépenses techniques'], ['S', 'Sorties diverses'], ['E', 'Recettes diverses'], ['F', 'Frais Généraux (M. JEMMALI)']];
-const MODES = { C: 'Chèque', V: 'Virement', E: 'Espèces', T: 'Traite', B: 'Carte bancaire' };
+const MODES = { C: 'Chèque', V: 'Virement', E: 'Espèces', T: 'Traite', B: 'Carte bancaire', P: 'Prélèvement' };
 const kindLabel = (code) => EXPENSE_KINDS.find(([key]) => key === code)?.[1] || code;
 const bankLabel = (item) => [item.code_banque, item.num_compte].filter(Boolean).join(' · ');
 

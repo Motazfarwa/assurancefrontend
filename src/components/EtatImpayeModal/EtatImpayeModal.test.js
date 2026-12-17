@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import EtatImpayeModal from './EtatImpayeModal';
+import EtatImpayeModal, { accountOf } from './EtatImpayeModal';
 import { getClientReglements } from '../../services/reglementClientApi';
 import { listBanques } from '../../services/banqueApi';
 import { getClientLinks, getMemoireContacts, getRecoveryRate, getUnpaidStatement, sendMemoire } from '../../services/unpaidApi';
@@ -14,7 +14,7 @@ jest.mock('../../services/reglementClientApi', () => ({ getClientReglements: jes
 
 beforeEach(() => {
   listBanques.mockResolvedValue([
-    { code_banque: 'GAT ATTIJ 9232', num_compte_b: '076 161 00942492 32', code_compagnie: 9, type_dep: 'T', archive: false, nom_proprietaire: 'JEMMALI', prenom_proprietaire: 'WALID' },
+    { code_banque: 'GAT ATTIJ 9232', num_compte_b: '076 161 00942492 32', code_compagnie: 9, type_dep: 'T', archive: false, nom_proprietaire: 'Attijari Bank Tunisie', prenom_proprietaire: 'Cabinet Jemmali' },
     { code_banque: 'BIAT CARTE', num_compte_b: 'BIAT 6110 00 629 0 5', code_compagnie: 4, type_dep: 'T', archive: true },
   ]);
   getUnpaidStatement.mockResolvedValue({ limit: 5000, items: [{
@@ -129,9 +129,8 @@ test('the mémoire of a client at several compagnies shows only the one with the
   expect(note).not.toHaveTextContent('Remarque');
   // the RIB: the compagnie's account in Gestion des banques
   expect(await screen.findByText('076 161 00942492 32')).toBeInTheDocument();
-  expect(note).toHaveTextContent('RIB076 161 00942492 32');
-  expect(note).toHaveTextContent('Bénéficiaire : WALID JEMMALI');
-  expect(note).toHaveTextContent(/ci-dessous :Assurance JemmaliAttijari BankRIB/);
+  // one row of boxes: the Bénéficiaire and the Banque de l'agence of Gestion des banques, then the RIB
+  expect(note).toHaveTextContent(/ci-dessous :BénéficiaireCabinet JemmaliBanqueAttijari Bank TunisieRIB076 161 00942492 32Nous vous prions/);
   expect(note).toHaveTextContent('copie de l’ordre de virement');
 }, 15000);
 
@@ -146,3 +145,10 @@ test('no virement note when the compagnie has no active account in Gestion des b
   expect(listBanques).toHaveBeenCalled();
   expect(screen.queryByLabelText('Règlement par virement')).not.toBeInTheDocument();
 }, 15000);
+
+test('the account of the mémoire: Bénéficiaire and Banque de l\'agence of Gestion des banques, else Assurance Jemmali and the Attijari rule', () => {
+  const bank = { code_banque: 'ATTIJARI LLOYD', num_compte_b: '076 161 00949921 46', code_compagnie: 2, type_dep: 'T', archive: false };
+  expect(accountOf([{ ...bank, nom_proprietaire: 'Attijari Bank', prenom_proprietaire: 'Cabinet Jemmali' }], 2)).toEqual({ rib: '076 161 00949921 46', beneficiaire: 'Cabinet Jemmali', banque: 'Attijari Bank' });
+  expect(accountOf([bank], 2)).toEqual({ rib: '076 161 00949921 46', beneficiaire: 'Assurance Jemmali', banque: 'Attijari Bank' });
+  expect(accountOf([{ ...bank, code_banque: 'ATB ASTREE 032', num_compte_b: '032 1100 0263 48' }], 2)).toEqual({ rib: '032 1100 0263 48', beneficiaire: 'Assurance Jemmali', banque: '' });
+});

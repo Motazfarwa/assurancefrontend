@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import EditQuittanceDialog from '../../components/QuittancesModal/EditQuittanceDialog';
 import { useAuth } from '../../auth/AuthContext';
 import { useClient } from '../../contexts/ClientContext';
 import { navigate } from '../../navigation';
@@ -6,7 +7,6 @@ import { listClientRecords, searchRecords, updateClientRecord } from '../../serv
 import { getClientByCode, nationalityLabel } from '../../services/clientApi';
 import { listCompanies } from '../../services/companyApi';
 import { downloadClientExcel } from '../../services/clientExcelExport';
-import FlotteDialog from '../../components/FlotteDialog/FlotteDialog';
 import '../ClientManagement/ClientManagementPage.css';
 
 function Detail({ label, value }) {
@@ -36,30 +36,7 @@ const POLICY_FIELDS = [
   { key: 'commission', label: 'Commission', type: 'number' }, { key: 'prime_total', label: 'Prime totale', type: 'number' },
   { key: 'obser', label: 'Observation' },
 ];
-export const RECEIPT_FIELDS = [
-  { key: 'date_emission', label: 'Date émission', type: 'date' }, { key: 'echeance', label: 'Échéance', type: 'date' },
-  { key: 'periode', column: 'Periode', label: 'Période' }, { key: 'prime_net', label: 'Prime nette', type: 'number' },
-  { key: 'prime_total', label: 'Prime totale', type: 'number' }, { key: 'commission', label: 'Commission', type: 'number' },
-  { key: 'montant_quittance', label: 'Montant quittance', type: 'number' }, { key: 'solde_quittance', label: 'Solde quittance', type: 'number' },
-  { key: 'taxe', column: 'Taxe', label: 'Taxe', type: 'number' }, { key: 'timbre', label: 'Timbre', type: 'number' },
-  { key: 'cout_attestation', label: 'Coût attestation', type: 'number' }, { key: 'observation', label: 'Observation', maxLength: 50 },
-];
-
-// The solde follows the montant: what is already paid stays paid (the server computes it the same way, update_quittance).
-const soldeOf = (values, record) => {
-  if (values.montant_quittance === '') return initialValue(record, { key: 'solde_quittance' });
-  const paid = Number(record.montant_quittance || 0) - Number(record.solde_quittance || 0);
-  return String(Math.round((Number(values.montant_quittance) - paid) * 1000) / 1000);
-};
-// « Modifier la quittance »: every field shown; the commission and the observation can be changed, and by the
-// administrator the prime totale and the montant.
-export const receiptEditFields = (isAdmin) => {
-  const editable = ['commission', 'observation', ...(isAdmin ? ['prime_total', 'montant_quittance'] : [])];
-  return RECEIPT_FIELDS.map((field) => {
-    if (field.key === 'solde_quittance') return { ...field, readOnly: true, derive: soldeOf };
-    return editable.includes(field.key) ? field : { ...field, readOnly: true };
-  });
-};
+// « Modifier la quittance »: EditQuittanceDialog (the fields of the legacy form).
 
 const CLAIM_COLUMNS = [['Num_Sinistre_Agence', 'N° sinistre'], ['Date_Sinistre', 'Date sinistre'], ['Lieu_Sinistre', 'Lieu'], ['Type_Sinistre', 'Type'], ['Garantie', 'Garantie'], ['Montant_Reglement', 'Règlement'], ['Regle', 'Réglé'], ['Cloture', 'Clôturé'], ['Observation', 'Observation']];
 
@@ -135,7 +112,7 @@ export function durationText(policy) {
   return unit ? `${duree} ${unit}` : String(duree);
 }
 
-function PolicyDetailDialog({ policy, onClose, actions }) {
+function PolicyDetailDialog({ policy, onClose }) {
   const value = (key) => {
     if (key === 'etat') return [String(policy.etat || '').trim(), policyStatus(policy)].filter(Boolean).join(' · ') || '—';
     if (key === 'duree') return durationText(policy);
@@ -149,7 +126,7 @@ function PolicyDetailDialog({ policy, onClose, actions }) {
       <dl className="policy-detail-grid">
         {POLICY_DETAILS.map(([key, label]) => <div key={key} className={key === 'risque' || key === 'obser' ? 'is-wide' : undefined}><dt>{label}</dt><dd>{value(key)}</dd></div>)}
       </dl>
-      <footer><div className="client-row-actions policy-detail-actions">{actions}</div><button className="client-secondary-button" type="button" onClick={onClose}>Fermer</button></footer>
+      <footer><div className="client-row-actions policy-detail-actions" /><button className="client-secondary-button" type="button" onClick={onClose}>Fermer</button></footer>
     </section>
   </div>;
 }
@@ -221,7 +198,6 @@ export default function ClientPreviewPage() {
   }, [accessToken, client.clientCode, client._persisted, setClient]);
   const canEdit = (record) => Boolean(user?.isAdmin) || hasCommission(record);
   const editFields = (fields) => (user?.isAdmin ? fields : fields.filter((field) => field.key === 'commission'));
-  const editingFields = (kind) => (kind === 'policies' ? editFields(POLICY_FIELDS) : receiptEditFields(Boolean(user?.isAdmin)));
   const [policiesOpen, setPoliciesOpen] = useState(false);
   const [policiesState, setPoliciesState] = useState({ loading: false, error: '', records: [] });
   const [receiptsPolicy, setReceiptsPolicy] = useState(null);
@@ -231,7 +207,6 @@ export default function ClientPreviewPage() {
   const [policyFilters, setPolicyFilters] = useState(blankPolicyFilters);
   const [companies, setCompanies] = useState([]);
   const [detailPolicy, setDetailPolicy] = useState(null);
-  const [fleetPolicy, setFleetPolicy] = useState(null); // policy whose "Véhicules de la flotte" is open
   const [receiptFilters, setReceiptFilters] = useState({ code_client: '', nom_client: '', num_quittance: '', date_saisie: '' });
   const [receiptsScoped, setReceiptsScoped] = useState(true); // until a filter is edited, only the opened policy's receipts
   const [editing, setEditing] = useState(null);
@@ -308,12 +283,6 @@ export default function ClientPreviewPage() {
     setReceiptsScoped(true);
     setReceiptsState({ loading: true, error: '', records: [] });
     setReceiptsPolicy(policy);
-  }
-
-  // After a change in the fleet: the list and the detail window show the new count of vehicles.
-  async function fleetChanged() {
-    const records = await loadPolicies();
-    setDetailPolicy((current) => (current ? records.find((item) => String(item.num_int).trim() === String(current.num_int).trim()) || current : current));
   }
 
   async function saveEdit(changes) {
@@ -416,11 +385,11 @@ export default function ClientPreviewPage() {
         { key: 'date_fin', label: 'au', type: 'date', value: policyFilters.date_fin },
         { key: 'obs', label: 'Obs.', value: policyFilters.obs, placeholder: 'Observation' },
       ]} onFilterChange={(key, value) => setPolicyFilters((current) => ({ ...current, [key]: value }))} statusTabs={{ options: POLICY_STATUSES, value: policyFilters.statut, onChange: (statut) => setPolicyFilters((current) => ({ ...current, statut })) }} onRowClick={setDetailPolicy} onClose={() => { setPoliciesOpen(false); setDetailPolicy(null); }} actions={(policy) => <><button type="button" onClick={() => showReceipts(policy)}>Quittances</button><button type="button" onClick={() => showClaims(policy)}>Sinistres</button></>} />}
-      {detailPolicy && <PolicyDetailDialog policy={detailPolicy} onClose={() => setDetailPolicy(null)} actions={<><button type="button" onClick={() => showReceipts(detailPolicy)}>Quittances</button><button type="button" onClick={() => showClaims(detailPolicy)}>Sinistres</button><button type="button" onClick={() => setFleetPolicy(detailPolicy)}>{isFleet(detailPolicy) || detailPolicy.vehicules_client ? `Véhicules de la flotte${detailPolicy.nb_vehicules ? ` (${detailPolicy.nb_vehicules})` : ''}` : 'Gérer en flotte'}</button>{canEdit(detailPolicy) && <button type="button" className="is-primary" onClick={() => setEditing({ kind: 'policies', record: { ...detailPolicy, risque: detailPolicy.risque_police ?? detailPolicy.risque } })}>{user?.isAdmin ? 'Modifier' : 'Modifier la commission'}</button>}</>} />}
+      {detailPolicy && <PolicyDetailDialog policy={detailPolicy} onClose={() => setDetailPolicy(null)} />}
       {claimsPolicy && <RecordsDialog nested kicker={`POLICE ${claimsPolicy.num_police || claimsPolicy.num_int} · SINISTRES`} title="Sinistres de la police" columns={CLAIM_COLUMNS} {...claimsState} onClose={() => setClaimsPolicy(null)} />}
-      {fleetPolicy && <FlotteDialog numInt={fleetPolicy.num_int} onChanged={fleetChanged} onClose={() => setFleetPolicy(null)} />}
       {receiptsPolicy && <RecordsDialog nested wide kicker="MODULE 130" title="Quittances de la police" subtitle={<>N° police : <b>{receiptsPolicy.num_police || receiptsPolicy.num_int}</b></>} columns={RECEIPT_COLUMNS} {...receiptsState} filters={[{ key: 'code_client', label: 'Code client', value: receiptFilters.code_client, placeholder: 'Tous', maxLength: 8 }, { key: 'nom_client', label: 'Nom client', value: receiptFilters.nom_client, placeholder: 'Nom ou prénom' }, { key: 'num_quittance', label: 'N° quittance', value: receiptFilters.num_quittance, placeholder: 'Ex : 2026…' }, { key: 'date_saisie', label: 'Date saisie', value: receiptFilters.date_saisie, type: 'date' }]} onFilterChange={(key, value) => { setReceiptsScoped(false); setReceiptFilters((current) => ({ ...current, [key]: value })); }} onClose={() => setReceiptsPolicy(null)} actions={(receipt) => canEdit(receipt) && <button type="button" onClick={() => setEditing({ kind: 'receipts', record: receipt })}>{user?.isAdmin ? 'Modifier' : 'Modifier la commission'}</button>} />}
-      {editing && <EditRecordDialog key={editing.record.num_quittance || editing.record.num_int} kicker={editing.kind === 'policies' ? 'MODULE 110' : 'MODULE 130'} title={editing.kind === 'policies' ? `Modifier la police ${editing.record.num_police || editing.record.num_int}` : `Modifier la quittance ${editing.record.num_quittance}`} fields={editingFields(editing.kind)} record={editing.record} onSave={saveEdit} onClose={() => setEditing(null)} />}
+      {editing?.kind === 'receipts' && <EditQuittanceDialog key={editing.record.num_quittance} moduleId="130" record={editing.record} isAdmin={Boolean(user?.isAdmin)} onSave={saveEdit} onClose={() => setEditing(null)} />}
+      {editing?.kind === 'policies' && <EditRecordDialog key={editing.record.num_int} kicker="MODULE 110" title={`Modifier la police ${editing.record.num_police || editing.record.num_int}`} fields={editFields(POLICY_FIELDS)} record={editing.record} onSave={saveEdit} onClose={() => setEditing(null)} />}
     </main>
   );
 }

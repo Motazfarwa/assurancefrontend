@@ -227,6 +227,13 @@ const RECEIPT_COLUMNS = [
     ["solde_quittance", "Solde", "money"]
 ];
 
+// « Visualisation des polices »: every police of the client typed (code or nom client), the latest first.
+const POLICE_COLUMNS = [
+    ["num_police", "N° Police"], ["nom_compagnie", "Compagnie"], ["nom_branche", "Branche"], ["risque", "Risque"],
+    ["num_imat", "Immatriculation"], ["effet", "Effet", "date"], ["expiration", "Expiration", "date"], ["etat", "État"],
+    ["prime_total", "Prime totale", "money"]
+];
+
 // Receipt rows come with mixed-case column names depending on the endpoint: use lower case and derive "Reg".
 const normalizeReceipt = (row) => {
     const lower = Object.fromEntries(Object.entries(row || {}).map(([key, value]) => [key.toLowerCase(), value]));
@@ -1574,6 +1581,36 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                     {cvOpen && <CarteVerteDialog value={values} echeance={values.expiration}
                         onCancel={() => setCvOpen(false)}
                         onSave={(carte) => { setValues(prev => ({ ...prev, ...carte, carte_verte: true })); setCvOpen(false); }} />}
+                </div>
+            </section>
+            )}
+
+            {!isCreate && values.code_client.trim() && (
+            <section className="pf-section pf-quittance-info pf-span-full" aria-label="Visualisation des polices">
+                <h3>Visualisation des polices{clientPolices?.length ? ` (${clientPolices.length})` : ""}</h3>
+                <div className="pf-receipts-wrap">
+                    <table className="pf-receipts pf-client-polices">
+                        <thead><tr>{POLICE_COLUMNS.map(([, label]) => <th key={label}>{label}</th>)}</tr></thead>
+                        <tbody>
+                            {clientPolices === null ? (
+                                <tr><td colSpan={POLICE_COLUMNS.length} className="pf-receipts-empty">Chargement des polices…</td></tr>
+                            ) : clientPolices.length === 0 ? (
+                                <tr><td colSpan={POLICE_COLUMNS.length} className="pf-receipts-empty">Aucune police pour ce client</td></tr>
+                            ) : clientPolices.map(item => {
+                                const current = String(item.num_int || "").trim() === loadedRef.current.numInt;
+                                return (
+                                    // a click shows that police and its quittances (by its internal number: two clients may share a N° police)
+                                    <tr key={item.num_int || item.num_police} className={current ? "is-current" : undefined} aria-selected={current}
+                                        title={editing ? undefined : "Afficher cette police et ses quittances"}
+                                        onClick={() => { if (!editing && !current) { setAllPolices(!isInForce(item)); lookup({ num_int: String(item.num_int || "").trim() }, new AbortController().signal); } }}>
+                                        {POLICE_COLUMNS.map(([key, , kind]) => (
+                                            <td key={key} className={kind === "money" ? "is-number" : undefined}>{formatCell(typeof item[key] === "string" ? item[key].trim() : item[key], kind)}</td>
+                                        ))}
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
                 </div>
             </section>
             )}

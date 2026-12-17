@@ -3,7 +3,8 @@ import { useAuth } from '../../auth/AuthContext';
 import { getClientByCode } from '../../services/clientApi';
 import { searchRecords, updateClientRecord } from '../../services/clientRecordsApi';
 import { isBordereauCompany, listCompanies } from '../../services/companyApi';
-import { EditRecordDialog, receiptEditFields, RecordsDialog } from '../../pages/ClientPreview/ClientPreviewPage';
+import { RecordsDialog } from '../../pages/ClientPreview/ClientPreviewPage';
+import EditQuittanceDialog from './EditQuittanceDialog';
 import ModuleLinks from '../ModuleLinks/ModuleLinks';
 import NewQuittanceDialog from './NewQuittanceDialog';
 import QuittancePrintPreview from './QuittancePrintPreview';
@@ -99,7 +100,6 @@ export default function QuittancesModal({ moduleId, onClose, onNavigate, availab
   }, [accessToken, code]);
 
   const canEdit = (record) => Boolean(user?.isAdmin) || hasCommission(record);
-  const fields = receiptEditFields(Boolean(user?.isAdmin)); // every field shown, some of them editable
 
   async function save(changes) {
     await updateClientRecord(accessToken, 'receipts', editing.num_quittance, changes);
@@ -159,6 +159,6 @@ export default function QuittancesModal({ moduleId, onClose, onNavigate, availab
           ? nextFilters(current, 'code_client', client.code, (({ date_min, date_max }) => ({ date_min, date_max }))(blankFilters()))
           : nextFilters(current, 'num_quittance', number, (({ date_min, date_max }) => ({ date_min, date_max }))(blankFilters()))));
       }} />}
-    {editing && <EditRecordDialog key={editing.num_quittance} kicker={`MODULE ${moduleId}`} title={`Modifier la quittance ${editing.num_quittance}`} fields={fields} record={editing} onSave={save} onClose={() => setEditing(null)} />}
+    {editing && <EditQuittanceDialog key={editing.num_quittance} moduleId={moduleId} record={editing} isAdmin={Boolean(user?.isAdmin)} onSave={save} onClose={() => setEditing(null)} />}
   </>;
 }

@@ -70,3 +70,13 @@ export async function createQuittance(accessToken, payload) {
   }
   return body;
 }
+
+// The attestations of a quittance (« Attestation » list of the legacy form).
+export async function listQuittanceAttestations(accessToken, numQuittance) {
+  const response = await fetch(`${API_BASE_URL}/api/quittances/${encodeURIComponent(numQuittance)}/attestations`, {
+    headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` },
+  });
+  const body = await response.json().catch(() => []);
+  if (!response.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'Attestations indisponibles.');
+  return Array.isArray(body) ? body : [];
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
-import { createFrais, getFraisOptions, listFrais } from '../../services/fraisApi';
+import { createFrais, getFraisOptions, getNextExpenseNumber, listFrais } from '../../services/fraisApi';
 import NewWindow, { openReportWindow } from '../NewWindow/NewWindow';
 import '../ExpertManagementModal/ExpertManagementModal.css';
 import '../CompanyManagementModal/CompanyManagementModal.css';
@@ -182,12 +182,16 @@ export function AfficherFraisModal({ moduleId, onClose }) {
   </div>;
 }
 
-// Module "Saisie frais généraux": the agency's expenses (salaires, loyers, téléphone…), entered by nature and type
-// (they are listed in the module "État des frais généraux").
-export default function FraisGenerauxModal({ moduleId, onClose }) {
+// The three entry modules of TDepense natures: frais généraux (400), sorties diverses (404), recettes diverses (406).
+export const ENTRY_TITLES = { D: 'Saisie frais généraux', S: 'Saisie sorties diverses', E: 'Saisie recettes diverses' };
+
+// Module "Saisie frais généraux" (or sorties / recettes diverses): the agency's expenses (salaires, loyers, téléphone…),
+// entered by type, one nature per module (they are listed in the module "État des frais généraux").
+export default function FraisGenerauxModal({ moduleId, nature: natureCode = 'D', onClose }) {
   const { accessToken } = useAuth();
   const [options, setOptions] = useState(null);
-  const [form, setForm] = useState(entry);
+  const [form, setForm] = useState(() => entry(natureCode));
+  const [nextNumber, setNextNumber] = useState(null); // the N° dépense the entry gets (given at the save)
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -204,8 +208,9 @@ export default function FraisGenerauxModal({ moduleId, onClose }) {
     getFraisOptions(accessToken)
       .then((body) => { if (!active) return; setOptions(body); setForm((values) => ({ ...values, code_banque: body.banque_par_nature?.[values.nature] || '' })); })
       .catch((loadError) => { if (active) setError(loadError.message); });
+    getNextExpenseNumber(accessToken, natureCode).then((body) => { if (active) setNextNumber(body.num_dep); }).catch(() => {});
     return () => { active = false; };
-  }, [accessToken]);
+  }, [accessToken, natureCode]);
 
   const nature = options?.natures.find((item) => item.code === form.nature);
   // Frais Généraux: only the accounts of the frais généraux; a sortie or a recette diverse: all the accounts
@@ -214,8 +219,7 @@ export default function FraisGenerauxModal({ moduleId, onClose }) {
 
   function change(event) {
     const { name, value } = event.target;
-    if (name === 'nature') setForm(entry(value, options?.banque_par_nature?.[value] || ''));
-    else setForm((values) => ({ ...values, [name]: value }));
+    setForm((values) => ({ ...values, [name]: value }));
   }
 
   async function save(event) {
@@ -223,7 +227,8 @@ export default function FraisGenerauxModal({ moduleId, onClose }) {
     setBusy(true); setError(''); setNotice('');
     try {
       const saved = await createFrais(accessToken, { ...form, montant: Math.round(Number(form.montant) * 1000) / 1000, date_piece: null });
-      setNotice(`Frais n° ${saved.num_dep} enregistré : ${typeLabel(form.code_type)}, ${fmt(form.montant)} DT.`);
+      setNotice(`${natureCode === 'E' ? 'Recette' : natureCode === 'S' ? 'Sortie' : 'Frais'} n° ${saved.num_dep} enregistré${natureCode === 'D' ? '' : 'e'} : ${typeLabel(form.code_type)}, ${fmt(form.montant)} DT.`);
+      setNextNumber(saved.num_dep + 1);
       setForm((values) => ({ ...entry(values.nature, values.code_banque), mode: values.mode, date_dep: values.date_dep }));
       typeRef.current?.focus();
     } catch (saveError) { setError(saveError.message); }
@@ -232,13 +237,11 @@ export default function FraisGenerauxModal({ moduleId, onClose }) {
 
   return <div className="expert-modal-backdrop">
     <section className="catalog-modal frg-modal" role="dialog" aria-modal="true" aria-labelledby="frg-title">
-      <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali</small></span></div><div className="expert-title"><span>COMPTABILITÉ · MODULE {moduleId}</span><h2 id="frg-title">Saisie frais généraux</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
+      <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali</small></span></div><div className="expert-title"><span>COMPTABILITÉ · MODULE {moduleId}</span><h2 id="frg-title">{ENTRY_TITLES[natureCode] || ENTRY_TITLES.D}</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       <div className="catalog-body">
         <form className="catalog-section" onSubmit={save}>
           <div className="frg-grid">
-            <label className="catalog-field"><span>Nature frais</span>
-              <select name="nature" value={form.nature} onChange={change} disabled={!options}>{options?.natures.map((item) => <option key={item.code} value={item.code}>{item.libelle}</option>)}</select>
-            </label>
+            <label className="catalog-field"><span>Nature frais</span><input value={nature?.libelle || ''} readOnly tabIndex={-1} /></label>
             <label className="catalog-field frg-type"><span>Type frais</span>
               <select ref={typeRef} name="code_type" value={form.code_type} onChange={change} required disabled={!options} autoFocus>
                 <option value="">Choisir le type de frais…</option>
@@ -248,6 +251,8 @@ export default function FraisGenerauxModal({ moduleId, onClose }) {
             <label className="catalog-field"><span>Mode paiement</span>
               <select name="mode" value={form.mode} onChange={change} disabled={!options}>{options?.modes.map((mode) => <option key={mode.code} value={mode.code}>{mode.libelle}</option>)}</select>
             </label>
+            {/* given at the save (under a lock): another user saving first takes it, this entry gets the following one */}
+            <label className="catalog-field"><span>N° dépense</span><input value={nextNumber ?? ''} readOnly tabIndex={-1} title="Numéro attribué à l'enregistrement" /></label>
             <label className="catalog-field"><span>N° pièce</span><input name="num_piece" value={form.num_piece} onChange={change} maxLength={20} autoComplete="off" /></label>
             <label className="catalog-field"><span>Date</span><input type="date" name="date_dep" value={form.date_dep} onChange={change} required /></label>
             <label className="catalog-field"><span>Compte (banque)</span>

@@ -41,3 +41,14 @@
 .sup-dep-confirm p { margin: 0 0 10px; }
 .sup-dep-confirm div { display: flex; justify-content: flex-end; gap: 10px; }
 .sup-dep-confirm .expert-cancel { min-height: 38px; padding: 0 18px; }
+
+/* Saisie règlement sinistre / ristourne */
+.frg-span-2 { grid-column: span 2; }
+.frg-span-3 { grid-column: span 3; }
+.rgt-search { display: flex; gap: 6px; }
+.rgt-search input { flex: 1; min-width: 0; }
+.rgt-search button { min-height: 34px; padding: 0 10px; font: inherit; font-size: 11px; font-weight: 650; white-space: nowrap; }
+.rgt-hint { margin: 10px 0 0; color: #31515f; font-size: 12px; }
+@media (max-width: 760px) {
+  .frg-span-3 { grid-column: 1 / -1; }
+}

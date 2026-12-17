@@ -25,7 +25,10 @@ beforeEach(() => {
     if (u.includes('/api/polices/compagnies')) return ok([{ code_compagnie: 9, nom_compagnie: 'GAT', nbr_chiffre_code: 3 }, { code_compagnie: 3, nom_compagnie: 'CARTE', nbr_chiffre_code: 2 }]);
     if (u.includes('/api/polices/client/')) return ok(polices);
     if (u.includes('/api/polices/numero-branche')) return ok({ candidates: [] });
-    if (u.includes('/api/polices/detail')) return ok(detail(new URL(u).searchParams.get('num_police')));
+    if (u.includes('/api/polices/detail')) {
+      const params = new URL(u).searchParams;
+      return ok(detail(params.get('num_police') || polices.find((row) => row.num_int === params.get('num_int'))?.num_police));
+    }
     if (u.includes('/api/clients/')) return ok({ nom_client: 'JEMMALI WALID', items: [] });
     return ok({});
   };
@@ -73,6 +76,19 @@ test('"Annuler" puts the police back as it was', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Annuler' }));
   expect(screen.getByDisplayValue('MRP RUE ALI')).toBeInTheDocument();
   expect(puts).toHaveLength(0);
+});
+
+test('« Visualisation des polices » lists every police of the client; a click shows that police', async () => {
+  await openClient();
+  const table = await screen.findByLabelText('Visualisation des polices');
+  const rows = () => within(table).getAllByRole('row').slice(1);
+  await waitFor(() => expect(rows()).toHaveLength(4)); // the ones out of force too
+  expect(within(table).getByText('6320200013')).toBeInTheDocument();
+  expect(within(table).getByRole('heading', { name: 'Visualisation des polices (4)' })).toBeInTheDocument();
+  await waitFor(() => expect(rows()[0]).toHaveAttribute('aria-selected', 'true'));
+  fireEvent.click(within(table).getByText('6320200013'));
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'N° Police' }).value).toBe('6320200013'));
+  expect(rows()[2]).toHaveAttribute('aria-selected', 'true');
 });
 
 test('an employee sees the police without the "Modifier" button', async () => {
