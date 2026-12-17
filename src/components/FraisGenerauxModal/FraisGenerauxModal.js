@@ -15,9 +15,12 @@ const formatDate = (value) => (value ? String(value).slice(0, 10).split('-').rev
 const today = () => new Date().toISOString().slice(0, 10);
 const monthStart = () => `${today().slice(0, 8)}01`;
 
-// État des frais généraux: the dépenses (frais généraux W.J), the recettes (recettes diverses) or both.
-export const ETAT_NATURES = [['D', 'Dépenses'], ['E', 'Recettes'], ['T', 'Tous']];
-const ETAT_TITLES = { D: 'Dépenses (frais généraux)', E: 'Recettes diverses', T: 'Dépenses et recettes' };
+// The état (module 401) consults what the modules 400, 404, 406 and 408 enter, one nature or all (R: the règlements
+// sinistre / ristourne, the dépenses techniques, of nature T in the rows).
+export const ETAT_NATURES = [['T', 'Tous'], ['D', 'Frais généraux'], ['E', 'Recettes diverses'], ['S', 'Sorties diverses'], ['R', 'Sinistres et ristournes']];
+const ETAT_TITLES = { ...Object.fromEntries(ETAT_NATURES), T: 'Frais généraux, recettes, sorties diverses, sinistres et ristournes' };
+export const ETAT_MODULE_TITLE = 'État frais généraux / Recettes diverses / Sorties diverses / Sinistres et ristournes';
+const ROW_NATURES = [['D', 'Frais généraux'], ['S', 'Sorties diverses'], ['T', 'Sinistres et ristournes'], ['E', 'Recettes diverses']];
 
 const entry = (nature = 'D', banque = '') => ({ nature, code_type: '', mode: 'C', date_dep: today(), num_piece: '', code_banque: banque, montant: '', observation: '' });
 
@@ -39,10 +42,12 @@ function FraisSheet({ nature, natureLabel, debut, fin, options, presentation = '
   // The printed état: in the order of the dates (the oldest first), then of the N°.
   const byDate = (items) => [...items].sort((a, b) => String(a.date_dep || '').slice(0, 10).localeCompare(String(b.date_dep || '').slice(0, 10)) || Number(a.num_dep) - Number(b.num_dep));
   // Tous: after Observation, the Montant of the line (recette - dépense: a dépense is negative) and the amount again
-  // in « Dépense » or in « Recette » (the other one left empty), each column with its total. Dépenses only: a
-  // « Dépense » column; recettes only: a « Recette » column.
+  // in « Dépense » or in « Recette » (the other one left empty), each column with its total, and before it the total of
+  // each nature. Recettes only: a « Recette » column; another nature: a « Dépense » column. Sinistres et ristournes: the
+  // police, the client and the N° of the sinistre or of the ristourne too.
   const both = nature === 'T';
-  const columns = both ? 10 : 8;
+  const technique = nature === 'R';
+  const columns = both ? 10 : technique ? 11 : 8;
   const isRecette = (item) => item.nature === 'E';
   const signed = (item) => (isRecette(item) ? 1 : -1) * Number(item.montant || 0);
   if (presentation === 'global') return <FraisRecap nature={nature} debut={debut} fin={fin} state={state} onClose={onClose} />;
@@ -56,12 +61,12 @@ function FraisSheet({ nature, natureLabel, debut, fin, options, presentation = '
           <div className="jrn-agency jrn-printed"><span>Date : {formatDate(today())}</span></div>
         </header>
         {state.loading ? <p className="jrn-sheet-state">Chargement…</p> : state.error ? <p className="jrn-sheet-state" role="alert">{state.error}</p> : <table className="jrn-sheet-table frg-sheet-table">
-          <thead><tr><th>N°</th><th>Date</th><th>Type frais</th><th>Mode</th><th>N° pièce</th><th>Compte</th><th>Observation</th>
+          <thead><tr><th>N°</th><th>Date</th><th>Type frais</th><th>Mode</th><th>N° pièce</th><th>Compte</th>{technique && <><th>N° police</th><th>Client</th><th>N° sinistre / ristourne</th></>}<th>Observation</th>
             {both ? <><th>Montant</th><th>Dépense</th><th>Recette</th></> : <th>{nature === 'E' ? 'Recette' : 'Dépense'}</th>}</tr></thead>
           <tbody>
             {byDate(data.items).map((item) => <tr key={`${item.nature}-${item.num_dep}`}>
               <td>{item.num_dep}</td><td>{formatDate(item.date_dep)}</td>
-              <td>{item.libelle || item.code_type}</td><td>{modeLabel(item.mode)}</td><td>{item.num_piece}</td><td>{item.code_banque}</td><td>{item.observation}</td>
+              <td>{item.libelle || item.code_type}</td><td>{modeLabel(item.mode)}</td><td>{item.num_piece}</td><td>{item.code_banque}</td>{technique && <><td>{item.num_police}</td><td>{[item.code_client, item.nom_client].filter(Boolean).join(' ')}</td><td>{item.reference}</td></>}<td>{item.observation}</td>
               {both ? <>
                 <td className="num">{fmt(signed(item))}</td>
                 <td className="num">{isRecette(item) ? '' : fmt(item.montant)}</td>
@@ -71,6 +76,11 @@ function FraisSheet({ nature, natureLabel, debut, fin, options, presentation = '
             {!data.items.length && <tr><td colSpan={columns} className="jrn-sheet-state">Aucun frais sur la période.</td></tr>}
           </tbody>
           <tfoot>
+            {both && ROW_NATURES.map(([code, label]) => {
+              const rows = data.items.filter((item) => item.nature === code);
+              const total = rows.reduce((sum, item) => sum + Number(item.montant || 0), 0);
+              return rows.length > 0 && <tr key={code}><td colSpan={7}>{label} ({rows.length})</td><td className="num">{fmt(code === 'E' ? total : -total)}</td><td className="num">{code === 'E' ? '' : fmt(total)}</td><td className="num">{code === 'E' ? fmt(total) : ''}</td></tr>;
+            })}
             {both ? <tr>
               <td colSpan={7}>Total ({data.items.filter((item) => !isRecette(item)).length} dépense(s), {data.items.filter(isRecette).length} recette(s))</td>
               <td className="num">{fmt(Number(data.total_recettes || 0) - Number(data.total_depenses || 0))}</td>
@@ -101,7 +111,7 @@ function FraisRecap({ nature, debut, fin, state, onClose }) {
       <article className="jrn-sheet">
         <header className="jrn-sheet-head">
           <div className="jrn-agency">{AGENCY_PYRAMID.map((line) => <span key={line}>{line}</span>)}</div>
-          <div className="jrn-sheet-title"><h1>ETAT RECAP DES FRAIS GENERAUX</h1><p>Période du {formatDate(debut)} au {formatDate(fin)}</p></div>
+          <div className="jrn-sheet-title"><h1>{nature === 'T' || nature === 'D' ? 'ETAT RECAP DES FRAIS GENERAUX' : `ETAT RECAP : ${ETAT_TITLES[nature]}`}</h1><p>Période du {formatDate(debut)} au {formatDate(fin)}</p></div>
           <div className="jrn-agency jrn-printed"><span>Date : {formatDate(today())}</span></div>
         </header>
         {state.loading ? <p className="jrn-sheet-state">Chargement…</p> : state.error ? <p className="jrn-sheet-state" role="alert">{state.error}</p> : <>
@@ -123,12 +133,12 @@ function FraisRecap({ nature, debut, fin, state, onClose }) {
   </div>;
 }
 
-// Module "État des frais généraux": the frais of a nature over a period, as an aperçu in a tab of its own (they are
-// entered in "Saisie frais généraux").
+// Module 401, the état of the frais généraux, recettes diverses, sorties diverses, sinistres et ristournes: one nature or
+// all over a period, as an aperçu in a tab of its own (they are entered in the modules 400, 404, 406 and 408).
 export function AfficherFraisModal({ moduleId, onClose }) {
   const { accessToken } = useAuth();
   const [options, setOptions] = useState(null);
-  const [nature, setNature] = useState('T'); // Tous by default: the dépenses and the recettes
+  const [nature, setNature] = useState('T'); // Tous by default
   const [presentation, setPresentation] = useState('detail'); // détaillé: every frais; global: the cumul per type
   const [period, setPeriod] = useState({ debut: monthStart(), fin: today() });
   const [report, setReport] = useState(null); // { popup, nature, debut, fin } of the open aperçu
@@ -158,7 +168,7 @@ export function AfficherFraisModal({ moduleId, onClose }) {
 
   return <div className="expert-modal-backdrop">
     <section className="catalog-modal frg-modal" role="dialog" aria-modal="true" aria-labelledby="frg-list-title">
-      <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali</small></span></div><div className="expert-title"><span>COMPTABILITÉ · MODULE {moduleId}</span><h2 id="frg-list-title">État des frais généraux</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
+      <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali</small></span></div><div className="expert-title"><span>COMPTABILITÉ · MODULE {moduleId}</span><h2 id="frg-list-title" className="frg-long-title">{ETAT_MODULE_TITLE}</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       <div className="catalog-body">
         <div className="catalog-section frg-preview">
           <label className="catalog-field"><span>Nature</span>
@@ -173,7 +183,7 @@ export function AfficherFraisModal({ moduleId, onClose }) {
         </div>
         {reversed && <div className="expert-error catalog-message rst-message" role="alert">La date de fin précède la date de début.</div>}
         {error && <div className="expert-error catalog-message rst-message" role="alert">{error}</div>}
-        <p className="jrn-hint">Les dépenses (frais généraux), les recettes diverses, ou « Tous » : les deux ensemble avec le total de chacune, sur la période (date du frais), avec le type, le mode, la pièce et le compte. « Global » : le récapitulatif, le cumul de chaque type de frais.</p>
+        <p className="jrn-hint">Une nature, ou « Tous » : toutes ensemble avec le total de chacune, sur la période (date de la dépense), avec le type, le mode, la pièce et le compte. « Global » : le récapitulatif, le cumul de chaque type.</p>
       </div>
     </section>
     {report && <NewWindow popup={report.popup} title={`${natureLabel(report.nature)} du ${formatDate(report.debut)} au ${formatDate(report.fin)}`} onClose={() => setReport(null)}>
@@ -186,7 +196,7 @@ export function AfficherFraisModal({ moduleId, onClose }) {
 export const ENTRY_TITLES = { D: 'Saisie frais généraux', S: 'Saisie sorties diverses', E: 'Saisie recettes diverses' };
 
 // Module "Saisie frais généraux" (or sorties / recettes diverses): the agency's expenses (salaires, loyers, téléphone…),
-// entered by type, one nature per module (they are listed in the module "État des frais généraux").
+// entered by type, one nature per module (they are listed in the module 401).
 export default function FraisGenerauxModal({ moduleId, nature: natureCode = 'D', onClose }) {
   const { accessToken } = useAuth();
   const [options, setOptions] = useState(null);

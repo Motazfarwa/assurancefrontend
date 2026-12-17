@@ -1,9 +1,11 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import FraisGenerauxModal, { AfficherFraisModal } from './FraisGenerauxModal';
+import { listFrais } from '../../services/fraisApi';
 import { INSURANCE_MODULES } from '../../data/insuranceModules';
 
 jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 't' }) }));
-jest.mock('../NewWindow/NewWindow', () => ({ __esModule: true, default: () => null, openReportWindow: jest.fn() }));
+jest.mock('../NewWindow/NewWindow', () => ({ __esModule: true, default: ({ children }) => children, openReportWindow: jest.fn() }));
 jest.mock('../../services/fraisApi', () => ({
   createFrais: jest.fn(), listFrais: jest.fn(), getNextExpenseNumber: () => Promise.resolve({ num_dep: 10671 }),
   getFraisOptions: () => Promise.resolve({ natures: [{ code: 'D', libelle: 'Frais Généraux (W.J)', types: [] }, { code: 'S', libelle: 'Sorties diverses', types: [] }, { code: 'E', libelle: 'Recettes diverses', types: [] }], modes: [{ code: 'C', libelle: 'Chèque' }], banques: [{ code_banque: 'ATTIJARI FGX', frais_generaux: true }, { code_banque: 'ATTIJARI GAT', frais_generaux: false }], banque_par_nature: { D: 'ATTIJARI FGX', S: 'ATTIJARI FGX', E: 'ATTIJARI FGX' } }),
@@ -40,14 +42,40 @@ test('the modules 404, 406 and 408 exist', () => {
   expect(INSURANCE_MODULES.find((module) => module.id === '408')).toMatchObject({ form: 'reglement-technique' });
 });
 
-test('"État des frais généraux" is a module of its own: nature, period, aperçu', async () => {
-  expect(INSURANCE_MODULES.find((module) => module.id === '401')).toMatchObject({ title: 'État des frais généraux', form: 'frais-generaux-liste' });
-  render(<AfficherFraisModal moduleId="401" onClose={() => {}} />);
-  expect(screen.getByRole('heading', { name: 'État des frais généraux' })).toBeInTheDocument();
-  // Dépenses, Recettes or Tous (both); no Sorties diverses
-  expect(await screen.findByRole('option', { name: 'Dépenses' })).toBeInTheDocument();
-  expect(screen.getByRole('option', { name: 'Recettes' })).toBeInTheDocument();
-  expect(screen.getByRole('option', { name: 'Tous' })).toBeInTheDocument();
-  expect(screen.queryByRole('option', { name: /Sorties/ })).not.toBeInTheDocument();
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Aperçu' })).toBeEnabled());
+describe('module 401: every nature consulted from one état', () => {
+  const title = 'État frais généraux / Recettes diverses / Sorties diverses / Sinistres et ristournes';
+  const row = (nature, num_dep, montant, more = {}) => ({ nature, num_dep, montant, date_dep: '2026-12-02', code_type: `${nature}01`, libelle: `type ${nature}`, mode: 'C', ...more });
+  const open = async (nature) => {
+    render(<AfficherFraisModal moduleId="401" onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Aperçu' })).toBeEnabled());
+    if (nature) userEvent.selectOptions(screen.getByLabelText('Nature'), nature);
+    userEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  };
+
+  test('its name and its natures', async () => {
+    expect(INSURANCE_MODULES.find((module) => module.id === '401')).toMatchObject({ title, form: 'frais-generaux-liste' });
+    render(<AfficherFraisModal moduleId="401" onClose={() => {}} />);
+    expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
+    const natures = within(screen.getByLabelText('Nature')).getAllByRole('option').map((option) => option.textContent);
+    expect(natures).toEqual(['Tous', 'Frais généraux', 'Recettes diverses', 'Sorties diverses', 'Sinistres et ristournes']);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Aperçu' })).toBeEnabled());
+  });
+
+  test('Tous: the total of each nature, then of all', async () => {
+    listFrais.mockResolvedValue({ items: [row('D', 1, 10), row('S', 2, 20), row('T', 3, 30), row('E', 4, 100)], total: 160, total_depenses: 60, total_recettes: 100 });
+    await open();
+    expect(await screen.findByRole('row', { name: /^Sinistres et ristournes \(1\) -30,000 30,000/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /^Sorties diverses \(1\) -20,000 20,000/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /^Total \(3 dépense\(s\), 1 recette\(s\)\) 40,000 60,000 100,000/ })).toBeInTheDocument();
+    expect(listFrais).toHaveBeenLastCalledWith('t', expect.objectContaining({ nature: 'T' }));
+  });
+
+  test('Sinistres et ristournes: the police, the client and the N°', async () => {
+    listFrais.mockResolvedValue({ items: [row('T', 3, 30, { num_police: '011202122599', code_client: '4118', nom_client: 'CLIENT X', reference: '20260132519F' })], total: 30, total_depenses: 30, total_recettes: 0 });
+    await open('Sinistres et ristournes');
+    expect(await screen.findByRole('cell', { name: '4118 CLIENT X' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '20260132519F' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '011202122599' })).toBeInTheDocument();
+    expect(listFrais).toHaveBeenLastCalledWith('t', expect.objectContaining({ nature: 'R' }));
+  });
 });
