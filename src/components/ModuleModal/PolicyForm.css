@@ -761,6 +761,12 @@ fieldset.pf-lock-contents { display: contents; }
 .pf-signature-state { margin: 0; padding: 8px 0; color: #294553; font-weight: 650; }
 .pf-dc-missing { grid-column: 1 / -1; margin: 0; padding: 7px 10px; border-left: 3px solid #d08a1d; background: #fdf6e9; color: #6b4a12; font-size: 12px; line-height: 1.4; }
 
-/* « Visualisation des polices »: a row opens that police; the police shown is marked */
+/* « Visualisation des polices »: a row opens that police */
 .pf-client-polices tbody tr { cursor: pointer; }
-.pf-client-polices tbody tr.is-current { background: #e3f2ee; font-weight: 700; cursor: default; }
+.pf-client-polices tbody tr:focus-visible { outline: 2px solid #1f7a6d; outline-offset: -2px; }
+.policy-modal-expanded .is-view .pf-receipts-wrap:has(> .pf-client-polices) { max-height: clamp(150px, 38vh, 380px); }
+
+/* « Gestion des polices », identification: compagnie, branche, date création; then code client, nom client, N° police */
+@media (min-width: 901px) {
+  .policy-modal-expanded .is-view .pf-grid.pf-grid-identification > .pf-field { grid-column: span 2; }
+}

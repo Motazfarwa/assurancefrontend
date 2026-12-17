@@ -331,7 +331,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
     const [nomBranche, setNomBranche] = useState(""); // the branch name the database gives with a loaded police
     const [branchCandidates, setBranchCandidates] = useState(null); // companies / branches the N° police can belong to
     const [clientPolices, setClientPolices] = useState(null); // the client's polices, the latest first
-    const [allPolices, setAllPolices] = useState(false); // "Gestion des polices": the polices not in force are offered too
+    const rowLookup = useRef(null); // "Gestion des polices": the request of the police clicked, dropped when the client changes
     const [editing, setEditing] = useState(null); // "Modifier": the values before the change (null: the police is only shown)
     const [newPolice, setNewPolice] = useState(false); // a client with polices: a new number is being typed instead
     const [showClientPolices, setShowClientPolices] = useState(false);
@@ -566,7 +566,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             const result = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : "Impossible d’enregistrer les modifications.");
             setEditing(null);
-            await lookup({ num_police: values.num_police }, new AbortController().signal);
+            await lookup({ num_int: loadedRef.current.numInt }, new AbortController().signal);
             setMessage(`Police ${values.num_police} modifiée.`);
         } catch (err) {
             setError(err.message);
@@ -655,19 +655,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                     if (list.length) setNewPolice(true);
                     return;
                 }
-                // "Gestion des polices": a police typed (of this client) stays shown, even out of force; otherwise the
-                // client's latest police in force is shown.
-                if (!list.length) { setAllPolices(false); lookup({ code_client: code }, controller.signal); return; }
-                const typed = list.find(item => item.num_police === loadedRef.current.num && loadedRef.current.client === code);
-                setAllPolices(Boolean(typed) && !isInForce(typed));
-                if (typed) return;
-                const shown = list.find(isInForce);
-                if (shown) { setValues(prev => ({ ...prev, num_police: shown.num_police })); return; }
-                loadedRef.current = { num: "", client: code, numInt: "" };
-                setValues(prev => ({ ...freshValues(), code_client: prev.code_client, num_police: "" }));
-                setQuittances([]);
-                setNomBranche("");
-                setMessage(`Aucune police en vigueur pour ce client : ${list.length} police${list.length > 1 ? "s" : ""} expirée${list.length > 1 ? "s" : ""}, suspendue${list.length > 1 ? "s" : ""} ou résiliée${list.length > 1 ? "s" : ""} (« voir toutes »).`);
+                // "Gestion des polices": the polices are listed; the one clicked is then shown with its quittances.
             } catch (err) {
                 if (err.name !== "AbortError") setClientPolices([]);
             }
@@ -690,9 +678,25 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
         setNewPolice(false);
         if (clientPolices?.length) handleNumberChange(clientPolices[0].num_police);
     };
-    // "Gestion des polices" offers the polices in force ("voir toutes": every police of the client).
-    const inForce = (clientPolices || []).filter(isInForce);
-    const shownPolices = isCreate || allPolices ? clientPolices || [] : inForce;
+    // "Gestion des polices": a client typed shows the list of its polices, without N° police nor quittances, until one is
+    // clicked (or its number was typed): that police is then shown with its quittances.
+    const choosingPolice = !isCreate && Boolean(values.code_client.trim()) && !loadedExisting;
+    const showPolice = (item) => {
+        rowLookup.current?.abort();
+        rowLookup.current = new AbortController();
+        lookup({ num_int: String(item.num_int || "").trim() }, rowLookup.current.signal);
+    };
+    // Another client, or the same one to come back to its polices: nothing of the police shown before is kept.
+    const showPolicesOf = (code) => {
+        rowLookup.current?.abort();
+        loadedRef.current = { num: "", client: "", numInt: "" };
+        setValues({ ...freshValues(), code_client: code });
+        setQuittances([]);
+        setNomBranche("");
+        setLoading(false);
+        setMessage("");
+        setError("");
+    };
     const policeLabel = (item) => [
         item.num_police,
         item.nom_compagnie,
@@ -1036,11 +1040,64 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
     };
     const pickClient = (record) => {
         setNameQuery(null);
-        update("code_client", String(record.clientCode));
+        showPolicesOf(String(record.clientCode));
     };
     const nameMatches = nameQuery?.trim() && allClients
         ? rankClients(allClients.filter(record => record.clientCode), nameQuery).slice(0, 12)
         : [];
+
+    const numPoliceField = (
+        <div className="pf-field pf-field-wide pf-num-police">
+            <span>N° Police *{isCreate && <button type="button" className="pf-num-add" onClick={startNewPolice} title="Ajouter une nouvelle police (saisir son numéro)" aria-label="Nouvelle police">＋</button>}{isCreate && clientPolices?.length > 0 && <small className="pf-num-count"> · {clientPolices.length} police{clientPolices.length > 1 ? "s" : ""} pour ce client</small>}{!isCreate && loadedExisting && values.code_client.trim() && <small className="pf-num-count"> · <button type="button" className="pf-link-button" disabled={Boolean(editing)} onClick={() => showPolicesOf(values.code_client)}>← Polices du client</button></small>}</span>
+            {isCreate && clientPolices?.length > 1 && !newPolice ? (
+                <select
+                    aria-label="N° Police"
+                    value={clientPolices.some(item => item.num_police === values.num_police) ? values.num_police : ""}
+                    onChange={e => (e.target.value === NEW_POLICE ? startNewPolice() : handleNumberChange(e.target.value))}
+                >
+                    <option value="" disabled>Choisir une police du client…</option>
+                    {clientPolices.map(item => <option key={item.num_int || item.num_police} value={item.num_police}>{policeLabel(item)}</option>)}
+                    <option value={NEW_POLICE}>＋ Nouvelle police (saisir le numéro)</option>
+                </select>
+            ) : (
+                <input
+                    aria-label="N° Police"
+                    readOnly={Boolean(editing) || (!isCreate && loadedExisting && Boolean(values.code_client.trim()))}
+                    value={values.num_police}
+                    maxLength={15}
+                    onChange={e => { typingNumber.current = true; handleNumberChange(e.target.value); }}
+                    onKeyDown={suggestionKeys}
+                    onBlur={() => setTimeout(() => setSuggestions(current => ({ ...current, open: false })), 150)}
+                    autoComplete="off"
+                    placeholder="Saisir le N° police"
+                />
+            )}
+            {suggestions.open && !editing && (
+                <ul className="pf-num-suggestions" id="pf-num-suggestions" role="listbox" aria-label="Polices correspondantes">
+                    {suggestions.items.map((item, index) => (
+                        <li key={`${item.num_police}-${item.num_int}`} role="option" aria-selected={index === suggestions.active}
+                            className={index === suggestions.active ? "is-active" : undefined}
+                            onMouseDown={e => { e.preventDefault(); pickSuggestion(item); }}>
+                            <b>{item.num_police}</b>
+                            <span>{[item.code_client, item.nom_client].filter(Boolean).join(" ")}</span>
+                            <small>{[item.nom_compagnie, item.num_imat, item.etat === "AN" || item.etat === "RV" ? "en vigueur" : item.etat].filter(Boolean).join(" · ")}</small>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {isCreate && values.flotte && <label className="pf-flotte-prefix">
+                <span>Préfixe flotte</span>
+                <select value={flottePrefix} onChange={e => setFlottePrefix(e.target.value)}>
+                    {FLOTTE_PREFIXES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+                <small>{flotteAuto ? "N° automatique : préfixe + année + compteur" : "Numéro saisi"}</small>
+            </label>}
+            {isCreate && clientPolices?.length > 0 && (newPolice
+                ? <button type="button" className="pf-link-button pf-num-switch" onClick={backToClientPolices}>← Polices du client</button>
+                : clientPolices.length === 1 && <button type="button" className="pf-link-button pf-num-switch" onClick={startNewPolice}>＋ Nouvelle police</button>)}
+            {err("num_police")}
+        </div>
+    );
 
     return (
          <>
@@ -1051,6 +1108,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
            <button
                type="button"
                className="pf-view-client-button"
+               disabled={Boolean(editing)}
                onClick={() => {
                setShowClientPolices(true);
                 }}
@@ -1098,59 +1156,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                         )}
                     </label>
 
-                    <div className="pf-field pf-field-wide pf-num-police">
-                        <span>N° Police *{isCreate && <button type="button" className="pf-num-add" onClick={startNewPolice} title="Ajouter une nouvelle police (saisir son numéro)" aria-label="Nouvelle police">＋</button>}{clientPolices?.length > 0 && (isCreate
-                            ? <small className="pf-num-count"> · {clientPolices.length} police{clientPolices.length > 1 ? "s" : ""} pour ce client</small>
-                            : <small className="pf-num-count"> · {inForce.length} en vigueur sur {clientPolices.length}{inForce.length < clientPolices.length && <> · <button type="button" className="pf-link-button" disabled={Boolean(editing)} onClick={() => setAllPolices(!allPolices)}>{allPolices ? "en vigueur seulement" : "voir toutes"}</button></>}</small>)}</span>
-                        {(isCreate ? clientPolices?.length > 1 : clientPolices?.length > 0 && (shownPolices.length !== 1 || shownPolices.length !== clientPolices.length)) && !newPolice ? (
-                            <select
-                                aria-label="N° Police"
-                                disabled={Boolean(editing)}
-                                value={shownPolices.some(item => item.num_police === values.num_police) ? values.num_police : ""}
-                                onChange={e => (e.target.value === NEW_POLICE ? startNewPolice() : handleNumberChange(e.target.value))}
-                            >
-                                <option value="" disabled>{isCreate || shownPolices.length ? "Choisir une police du client…" : "Aucune police en vigueur"}</option>
-                                {shownPolices.map(item => <option key={item.num_int || item.num_police} value={item.num_police}>{policeLabel(item)}</option>)}
-                                {isCreate && <option value={NEW_POLICE}>＋ Nouvelle police (saisir le numéro)</option>}
-                            </select>
-                        ) : (
-                            <input
-                                aria-label="N° Police"
-                                readOnly={Boolean(editing)}
-                                value={values.num_police}
-                                maxLength={15}
-                                onChange={e => { typingNumber.current = true; handleNumberChange(e.target.value); }}
-                                onKeyDown={suggestionKeys}
-                                onBlur={() => setTimeout(() => setSuggestions(current => ({ ...current, open: false })), 150)}
-                                autoComplete="off"
-                                placeholder="Saisir le N° police"
-                            />
-                        )}
-                        {suggestions.open && !editing && (
-                            <ul className="pf-num-suggestions" id="pf-num-suggestions" role="listbox" aria-label="Polices correspondantes">
-                                {suggestions.items.map((item, index) => (
-                                    <li key={`${item.num_police}-${item.num_int}`} role="option" aria-selected={index === suggestions.active}
-                                        className={index === suggestions.active ? "is-active" : undefined}
-                                        onMouseDown={e => { e.preventDefault(); pickSuggestion(item); }}>
-                                        <b>{item.num_police}</b>
-                                        <span>{[item.code_client, item.nom_client].filter(Boolean).join(" ")}</span>
-                                        <small>{[item.nom_compagnie, item.num_imat, item.etat === "AN" || item.etat === "RV" ? "en vigueur" : item.etat].filter(Boolean).join(" · ")}</small>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                        {isCreate && values.flotte && <label className="pf-flotte-prefix">
-                            <span>Préfixe flotte</span>
-                            <select value={flottePrefix} onChange={e => setFlottePrefix(e.target.value)}>
-                                {FLOTTE_PREFIXES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                            </select>
-                            <small>{flotteAuto ? "N° automatique : préfixe + année + compteur" : "Numéro saisi"}</small>
-                        </label>}
-                        {isCreate && clientPolices?.length > 0 && (newPolice
-                            ? <button type="button" className="pf-link-button pf-num-switch" onClick={backToClientPolices}>← Polices du client</button>
-                            : clientPolices.length === 1 && <button type="button" className="pf-link-button pf-num-switch" onClick={startNewPolice}>＋ Nouvelle police</button>)}
-                        {err("num_police")}
-                    </div>
+                    {isCreate && numPoliceField}
 
                     <label className="pf-field pf-field-branche-nom">
                         <span>Nom branche</span>
@@ -1162,13 +1168,24 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                         />
                     </label>
 
+                    <label className="pf-field pf-field-narrow">
+                        <span>Date création{isCreate ? " *" : ""}</span>
+                        <input
+                            type="date"
+                            readOnly={locked}
+                            value={values.date_creation}
+                            onChange={e => update("date_creation", e.target.value)}
+                        />
+                        {err("date_creation")}
+                    </label>
+
                     {!isCreate && (
                     <label className="pf-field pf-field-narrow">
                         <span>Code client</span>
                         <input
                             value={values.code_client}
                             readOnly={Boolean(clientCode) || Boolean(editing)}
-                            onChange={e => { setNameQuery(null); update("code_client", e.target.value); }}
+                            onChange={e => { setNameQuery(null); showPolicesOf(e.target.value); }}
                         />
                     </label>
                     )}
@@ -1201,16 +1218,8 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                     </div>
                     )}
 
-                    <label className="pf-field pf-field-narrow">
-                        <span>Date création{isCreate ? " *" : ""}</span>
-                        <input
-                            type="date"
-                            readOnly={locked}
-                            value={values.date_creation}
-                            onChange={e => update("date_creation", e.target.value)}
-                        />
-                        {err("date_creation")}
-                    </label>
+                    {/* a client's polices are listed below: the N° police only comes with the police chosen */}
+                    {!isCreate && !choosingPolice && numPoliceField}
                     {isAuto && field("Immatriculation", "num_imat")}
                 </div>
             </section>
@@ -1585,9 +1594,9 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             </section>
             )}
 
-            {!isCreate && values.code_client.trim() && (
+            {choosingPolice && (
             <section className="pf-section pf-quittance-info pf-span-full" aria-label="Visualisation des polices">
-                <h3>Visualisation des polices{clientPolices?.length ? ` (${clientPolices.length})` : ""}</h3>
+                <h3>Visualisation des polices{clientPolices?.length ? ` (${clientPolices.length}, dont ${clientPolices.filter(isInForce).length} en vigueur)` : ""}</h3>
                 <div className="pf-receipts-wrap">
                     <table className="pf-receipts pf-client-polices">
                         <thead><tr>{POLICE_COLUMNS.map(([, label]) => <th key={label}>{label}</th>)}</tr></thead>
@@ -1596,27 +1605,23 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                                 <tr><td colSpan={POLICE_COLUMNS.length} className="pf-receipts-empty">Chargement des polices…</td></tr>
                             ) : clientPolices.length === 0 ? (
                                 <tr><td colSpan={POLICE_COLUMNS.length} className="pf-receipts-empty">Aucune police pour ce client</td></tr>
-                            ) : clientPolices.map(item => {
-                                const current = String(item.num_int || "").trim() === loadedRef.current.numInt;
-                                return (
-                                    // a click shows that police and its quittances (by its internal number: two clients may share a N° police)
-                                    <tr key={item.num_int || item.num_police} className={current ? "is-current" : undefined} aria-selected={current}
-                                        title={editing ? undefined : "Afficher cette police et ses quittances"}
-                                        onClick={() => { if (!editing && !current) { setAllPolices(!isInForce(item)); lookup({ num_int: String(item.num_int || "").trim() }, new AbortController().signal); } }}>
-                                        {POLICE_COLUMNS.map(([key, , kind]) => (
-                                            <td key={key} className={kind === "money" ? "is-number" : undefined}>{formatCell(typeof item[key] === "string" ? item[key].trim() : item[key], kind)}</td>
-                                        ))}
-                                    </tr>
-                                );
-                            })}
+                            ) : clientPolices.map(item => (
+                                // a click shows that police and its quittances (by its internal number: two clients may share a N° police)
+                                <tr key={item.num_int || item.num_police} tabIndex={0} title="Afficher cette police et ses quittances"
+                                    onClick={() => showPolice(item)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); showPolice(item); } }}>
+                                    {POLICE_COLUMNS.map(([key, , kind]) => (
+                                        <td key={key} className={kind === "money" ? "is-number" : undefined}>{formatCell(typeof item[key] === "string" ? item[key].trim() : item[key], kind)}</td>
+                                    ))}
+                                </tr>
+                            ))}
                         </tbody>
                     </table>
                 </div>
             </section>
             )}
 
-            {!isCreate && (
-            <section className="pf-section pf-quittance-info pf-span-full">
+            {!isCreate && !choosingPolice && (
+            <section className="pf-section pf-quittance-info pf-span-full" aria-label="Visualisation des quittances">
                 <h3>Visualisation des quittances</h3>
 
                 <div className="pf-receipts-wrap">
@@ -1717,7 +1722,8 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
         onClose={() => setShowClientPolices(false)}
         onSelect={(police) => {
           // Selecting a policy shows its details (the lookup effect loads them).
-          update("num_police", String(police.num_police || "").trim());
+          if (isCreate) update("num_police", String(police.num_police || "").trim());
+          else showPolice(police);
           setShowClientPolices(false);
         }}
       />
