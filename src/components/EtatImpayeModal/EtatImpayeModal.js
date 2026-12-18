@@ -372,6 +372,13 @@ export function accountOf(banques, codeCompagnie) {
 // agence_of_ville of agences.py.
 const HAMMAMET_VILLE = /(^|[^a-z])(h+a+m+a*m*e*t|m'*\s*r[ae]z+gu?a)/i;
 export const agenceOfVille = (ville) => (HAMMAMET_VILLE.test(String(ville || '')) ? 'hammamet' : 'tunis');
+// The users who choose the agency of the mémoires de règlement: the administrator and Bouazzi M.
+const AGENCE_USERS = ['bouazzi m.'];
+export function canChooseAgence(user) {
+  if (!user) return false;
+  return Boolean(user.isAdmin) || AGENCE_USERS.includes(String(user.username || user.name || '').trim().toLowerCase());
+}
+
 export const AGENCE_CHOICES = [['', 'Toutes les agences'], ['tunis', 'Agence Tunis'], ['hammamet', 'Agence Hammamet']];
 
 // The RIB as printed on the mémoire: its digits by 4, joined by « - » (0407-6161-0094-9921-4664); a N° holding letters
@@ -557,10 +564,10 @@ function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans,
   // highest amount to pay; the bar's totals and the mémoires sent are those of what is shown.
   const memoire = Boolean(dossier || detail);
   const { accessToken: banquesToken, user } = useAuth();
-  // The administrator chooses the mémoires of one agency (its clients by their ville); the other users already receive
-  // only those of their agency from the server.
+  // The administrator and Bouazzi M. choose the mémoires of one agency (its clients by their ville); the other users
+  // already receive only those of their agency from the server.
   const [agence, setAgence] = useState('');
-  const chooseAgence = Boolean(user?.isAdmin) && detail && !dossier && !groups;
+  const chooseAgence = canChooseAgence(user) && detail && !dossier && !groups;
   const [banques, setBanques] = useState([]);
   useEffect(() => {
     if (!memoire) return undefined;
