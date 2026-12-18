@@ -367,6 +367,14 @@ export function accountOf(banques, codeCompagnie) {
   const beneficiaire = String(account.prenom_proprietaire || '').trim() || 'Assurance Jemmali';
   return { rib: String(account.num_compte_b).trim(), beneficiaire, banque: String(account.nom_proprietaire || '').trim() || bankName(account) };
 }
+// The RIB as printed on the mémoire: its digits by 4, joined by « - » (0407-6161-0094-9921-4664); a N° holding letters
+// (an old partial one, « ATB 20 1107 0090 33 ») as kept. As rib_display of memoire.py.
+export function ribDisplay(rib) {
+  const value = String(rib || '').trim();
+  const digits = value.replace(/\D/g, '');
+  if (!digits || /[^\d\s-]/.test(value)) return value;
+  return digits.match(/.{1,4}/g).join('-');
+}
 // « Attijari Bank » only for an account held there (its name in Gestion des banques, or a RIB starting with 04, the code of
 // Attijari): the compte ASTREE is at the ATB, the line is then left out. As bank_name of memoire.py.
 function bankName(account) {
@@ -406,7 +414,7 @@ function MemoirePage({ client }) {
       <dl className="eti-compte">
         <div><dt>Bénéficiaire</dt><dd>{account.beneficiaire}</dd></div>
         {account.banque && <div><dt>Banque</dt><dd>{account.banque}</dd></div>}
-        <div className="eti-compte-rib"><dt>RIB</dt><dd>{account.rib}</dd></div>
+        <div className="eti-compte-rib"><dt>RIB</dt><dd>{ribDisplay(account.rib)}</dd></div>
       </dl>
       <p>{MEMOIRE_REMARQUE[2]}</p>
       <p>{MEMOIRE_REMARQUE[3]}</p>
