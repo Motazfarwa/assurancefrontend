@@ -892,8 +892,6 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
             <legend>Partie adverse</legend>
             {input('Tiers', 'Tiers1', { span: 6, maxLength: 50 })}
             {choose('Compagnie adverse', 'Code_Compagnie_Advers1', lookups.compagnies_adverses, { none: '0', noneLabel: '(Aucune)' })}
-            {vehicleBranch && input('Immatriculation', 'Num_Imat1', { maxLength: 12 })}
-            {input('N° police', 'Num_Int1', { maxLength: 15 })}
             {input('N° sinistre adverse', 'Num_Sinistre_Compagnie_Advers1', { maxLength: 20 })}
           </fieldset>
 
