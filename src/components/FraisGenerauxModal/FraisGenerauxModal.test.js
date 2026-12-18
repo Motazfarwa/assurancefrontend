@@ -64,9 +64,9 @@ describe('module 401: every nature consulted from one état', () => {
   test('Tous: the total of each nature, then of all', async () => {
     listFrais.mockResolvedValue({ items: [row('D', 1, 10), row('S', 2, 20), row('T', 3, 30), row('E', 4, 100)], total: 160, total_depenses: 60, total_recettes: 100 });
     await open();
-    expect(await screen.findByRole('row', { name: /^Sinistres et ristournes \(1\) -30,000 30,000/ })).toBeInTheDocument();
-    expect(screen.getByRole('row', { name: /^Sorties diverses \(1\) -20,000 20,000/ })).toBeInTheDocument();
-    expect(screen.getByRole('row', { name: /^Total \(3 dépense\(s\), 1 recette\(s\)\) 40,000 60,000 100,000/ })).toBeInTheDocument();
+    expect(await screen.findByRole('row', { name: /^Sinistres et ristournes \(1\) 30,000$/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /^Sorties diverses \(1\) 20,000$/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /^Total \(3 dépense\(s\), 1 recette\(s\)\) 60,000 100,000$/ })).toBeInTheDocument();
     expect(listFrais).toHaveBeenLastCalledWith('t', expect.objectContaining({ nature: 'T' }));
   });
 
