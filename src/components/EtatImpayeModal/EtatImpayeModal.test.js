@@ -4,7 +4,8 @@ import { getClientReglements } from '../../services/reglementClientApi';
 import { listBanques } from '../../services/banqueApi';
 import { getClientLinks, getMemoireContacts, getRecoveryRate, getUnpaidStatement, sendMemoire } from '../../services/unpaidApi';
 
-jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 't', user: { name: 'Admin' } }) }));
+let mockUser = { name: 'Admin' };
+jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 't', user: mockUser }) }));
 jest.mock('../../services/unpaidApi', () => ({
   getUnpaidStatement: jest.fn(), getRecoveryRate: jest.fn(), getClientLinks: jest.fn(), listStatementCompanies: () => Promise.resolve({ items: [] }),
   getMemoireContacts: jest.fn(), sendMemoire: jest.fn(), downloadMemoirePdf: jest.fn(), fetchMemoirePdf: jest.fn(), saveFile: jest.fn(),
@@ -157,4 +158,31 @@ test('the RIB of the mémoire is written by 4 digits joined by « - »; an old N
   expect(ribDisplay('04 076 1610094992146 64')).toBe('0407-6161-0094-9921-4664');
   expect(ribDisplay('ATB 20 1107 0090 33')).toBe('ATB 20 1107 0090 33');
   expect(ribDisplay('')).toBe('');
+});
+
+test('Détaillé: the administrator chooses the mémoires of the agence Tunis or Hammamet (by the ville); an employee has no choice', async () => {
+  const quittance = (code, nom, ville, solde) => ({ code_client: code, nom_client: nom, ville, num_quittance: `Q${code}`, num_int: `P${code}`, tc: 'C', echeance: '2026-11-12', montant_quittance: solde, regle: 0, solde, type_client: 'P', code_compagnie: 9, nom_compagnie: 'GAT' });
+  getUnpaidStatement.mockResolvedValue({ limit: 5000, items: [quittance('249', 'TECHNIC MARKETING', 'TUNIS', 541.037), quittance('392', 'BEN SALAH', 'HAMMAMET NORD', 100), quittance('410', 'TRABELSI', "M'RAZGA", 50), quittance('500', 'GHARBI', 'HAMMAM LIF', 20)] });
+  mockUser = { name: 'Admin', isAdmin: true };
+  const { unmount } = render(<EtatImpayeModal onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('radio', { name: 'Détaillé' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  const agence = await screen.findByLabelText('Agence des mémoires');
+  expect(screen.getByRole('button', { name: 'Envoyer (4 clients)' })).toBeInTheDocument();
+  fireEvent.change(agence, { target: { value: 'hammamet' } });
+  expect(screen.getByRole('button', { name: 'Envoyer (2 clients)' })).toBeInTheDocument();
+  expect(screen.getByText('BEN SALAH')).toBeInTheDocument();
+  expect(screen.queryByText('GHARBI')).not.toBeInTheDocument(); // Hammam-Lif is not Hammamet
+  fireEvent.change(agence, { target: { value: 'tunis' } });
+  expect(screen.getByRole('button', { name: 'Envoyer (2 clients)' })).toBeInTheDocument();
+  expect(screen.getByText('TECHNIC MARKETING')).toBeInTheDocument();
+  expect(screen.queryByText('BEN SALAH')).not.toBeInTheDocument();
+  unmount();
+  mockUser = { name: 'May M.' };
+  render(<EtatImpayeModal onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('radio', { name: 'Détaillé' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  expect(await screen.findByRole('button', { name: 'Envoyer (4 clients)' })).toBeInTheDocument();
+  expect(screen.queryByLabelText('Agence des mémoires')).not.toBeInTheDocument();
+  mockUser = { name: 'Admin' };
 });

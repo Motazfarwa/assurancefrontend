@@ -207,3 +207,6 @@
 .eti-remarque .eti-compte dd { margin: 1px 0 0; font-size: 11px; font-weight: 800; letter-spacing: .02em; overflow-wrap: anywhere; }
 .eti-bulk-table .eti-bulk-section th { padding: 7px 10px; background: #eaf3f2; color: #1d5f57; font-size: 12px; font-weight: 750; text-align: left; }
 .eti-bulk-table .eti-bulk-section small { color: #5b6b73; font-weight: 600; }
+.eti-agence { display: flex; align-items: center; gap: 6px; color: #5f7480; font-size: 12px; font-weight: 700; }
+.eti-agence select { height: 34px; padding: 0 8px; border: 1px solid #cfdbe2; border-radius: 8px; background: #fff; color: #173247; font: inherit; font-weight: 600; }
+@media print { .eti-agence { display: none; } }

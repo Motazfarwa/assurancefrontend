@@ -367,6 +367,13 @@ export function accountOf(banques, codeCompagnie) {
   const beneficiaire = String(account.prenom_proprietaire || '').trim() || 'Assurance Jemmali';
   return { rib: String(account.num_compte_b).trim(), beneficiaire, banque: String(account.nom_proprietaire || '').trim() || bankName(account) };
 }
+// The agency of a client, from the ville of its mémoire: Hammamet for a ville Hammamet or Mrezga, however it is written
+// (HAMMAMET NORD, HAMMAET, M'RAZGA, MREZGUA), Tunis for any other one (Hammam-Lif, Mhamdia… are not Hammamet). As
+// agence_of_ville of agences.py.
+const HAMMAMET_VILLE = /(^|[^a-z])(h+a+m+a*m*e*t|m'*\s*r[ae]z+gu?a)/i;
+export const agenceOfVille = (ville) => (HAMMAMET_VILLE.test(String(ville || '')) ? 'hammamet' : 'tunis');
+export const AGENCE_CHOICES = [['', 'Toutes les agences'], ['tunis', 'Agence Tunis'], ['hammamet', 'Agence Hammamet']];
+
 // The RIB as printed on the mémoire: its digits by 4, joined by « - » (0407-6161-0094-9921-4664); a N° holding letters
 // (an old partial one, « ATB 20 1107 0090 33 ») as kept. As rib_display of memoire.py.
 export function ribDisplay(rib) {
@@ -549,7 +556,11 @@ function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans,
   // Mémoire de règlement (a client searched by code, or Détaillé): each client keeps only its compagnie with the
   // highest amount to pay; the bar's totals and the mémoires sent are those of what is shown.
   const memoire = Boolean(dossier || detail);
-  const { accessToken: banquesToken } = useAuth();
+  const { accessToken: banquesToken, user } = useAuth();
+  // The administrator chooses the mémoires of one agency (its clients by their ville); the other users already receive
+  // only those of their agency from the server.
+  const [agence, setAgence] = useState('');
+  const chooseAgence = Boolean(user?.isAdmin) && detail && !dossier && !groups;
   const [banques, setBanques] = useState([]);
   useEffect(() => {
     if (!memoire) return undefined;
@@ -557,7 +568,8 @@ function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans,
     listBanques(banquesToken).then((rows) => { if (active) setBanques(Array.isArray(rows) ? rows : rows?.items || []); }).catch(() => {});
     return () => { active = false; };
   }, [banquesToken, memoire]);
-  const clients = useMemo(() => byClient(rawItems).map((client) => (memoire ? { ...client, rows: topCompany(client.rows) } : client)), [rawItems, memoire]);
+  const clients = useMemo(() => byClient(rawItems).map((client) => (memoire ? { ...client, rows: topCompany(client.rows) } : client))
+    .filter((client) => !chooseAgence || !agence || agenceOfVille(client.ville) === agence), [rawItems, memoire, chooseAgence, agence]);
   const items = useMemo(() => (memoire ? clients.flatMap((client) => client.rows) : rawItems), [memoire, clients, rawItems]);
   const grandTotal = useMemo(() => total(items), [items]);
   useEffect(() => {
@@ -595,6 +607,9 @@ function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans,
       <div className="eti-preview-title"><strong>{heading}</strong>
         <span>{groups ? `Mise en demeure · auto particuliers : ${groups[0].rows.length} (${money.format(total(groups[0].rows))} TND) · autres : ${groups[1].rows.length} (${money.format(total(groups[1].rows))} TND) · ` : ''}{sans ? 'Sans pièce' : 'Avec pièce'} · {items.length} quittance{items.length > 1 ? 's' : ''} · {clients.length} client{clients.length > 1 ? 's' : ''}{detail || dossier ? ` · ${pages} page${pages > 1 ? 's' : ''}` : ''} · total {money.format(grandTotal)} TND</span></div>
       <div className="eti-preview-actions">
+        {chooseAgence && <label className="eti-agence"><span>Agence</span><select value={agence} onChange={(event) => setAgence(event.target.value)} aria-label="Agence des mémoires">
+          {AGENCE_CHOICES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select></label>}
         {(single || many) && <button type="button" className="expert-cancel eti-send-button" onClick={() => setSending(true)}>{many ? `Envoyer (${clients.length} clients)` : 'Envoyer'}</button>}
         <button type="button" className="expert-submit" onClick={() => window.print()}>Imprimer</button>
         <button type="button" className="expert-close" onClick={onClose} aria-label="Fermer">×</button>
