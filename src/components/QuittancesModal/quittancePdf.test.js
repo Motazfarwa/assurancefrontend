@@ -16,7 +16,7 @@ test('the quittance is a one-page PDF with the form of the company', () => {
   const pdf = text(drawQuittance(DATA));
   expect(pdf.startsWith('%PDF-1.4')).toBe(true);
   expect(pdf.trim().endsWith('%%EOF')).toBe(true);
-  ['QUITTANCE DE PRIME', 'GROUPE DES ASSURANCES DE', 'TUNISIE', '92-94 Avenue H\xe9di Cheker-TUNIS', 'JEMMALI WALID', '(144)', '(202501239811)',
+  ['QUITTANCE DE PRIME', 'GROUPE DES ASSURANCES DE', 'TUNISIE', '92-94 avenue H\xe9di Chaker,', '1002 Tunis \\(Belv\xe9d\xe8re\\)', 'JEMMALI WALID', '(144)', '(202501239811)',
     '(HYDRITEC SYSTEMS)', '(1.428,425)', '(40,000)', '(178,791)', '(3,000)', '(0,800)', '(1.651,016)', '(006063)', 'Pour la Compagnie',
     'Quittance pay\xe9e le : 05/10/2026', '(01)', '(10)', '(2026)', '(31)', '(03)', '(2027)'].forEach((piece) => expect(pdf).toContain(piece));
   // the xref points at each object
@@ -32,6 +32,28 @@ test('a company without its printed header prints its name from the database', (
   expect(pdf).toContain('(STAR)');
   expect(pdf).toContain('(Square Avenue de Paris)');
   expect(pdf).not.toContain('JEMMALI WALID');
+});
+
+test('each company prints the address the agency gave, inside the header', () => {
+  // eslint-disable-next-line global-require
+  const { PdfDocument } = require('../../services/pdfWriter');
+  const width = new PdfDocument();
+  const addresses = {
+    MAGHREBIA: ['64, rue de Palestine,', '1002 Tunis'],
+    ASTREE: ['45, avenue Kheireddine Pacha,', '1002 Tunis (Montplaisir)'],
+    'BH ASSURANCES': ['Lotissement AFH/BC5,', 'Centre Urbain Nord, 1003 Tunis'],
+    CARTE: ['Immeuble CARTE - Lot BC4,', 'Centre Urbain Nord, 1082 Tunis'],
+    LLOYD: ['Immeuble Lloyd Assurances,', 'Avenue de la Monnaie,', 'Les Berges du Lac 2, 1053 Tunis'],
+    GAT: ['92-94 avenue H\xe9di Chaker,', '1002 Tunis (Belv\xe9d\xe8re)'],
+  };
+  Object.entries(addresses).forEach(([nom, lines]) => {
+    const pdf = text(drawQuittance({ ...DATA, compagnie: { ...DATA.compagnie, nom, adresse: `Adresse ${nom}`, ville: 'Tunis' } }));
+    lines.forEach((line) => {
+      expect(pdf).toContain(`(${line.replace(/[()]/g, (c) => `\\${c}`)})`); // ( ) are escaped in the PDF
+      expect(width.textWidth(line, 11 * (277 / 705) * (72 / 25.4), true)).toBeLessThan(250 * (277 / 705)); // within the header (mm)
+    });
+    expect(pdf).not.toContain(`(Adresse ${nom})`);
+  });
 });
 
 test('each company prints its own logo, a file of public/logos/compagnies', () => {

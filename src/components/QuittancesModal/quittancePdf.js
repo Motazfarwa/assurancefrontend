@@ -62,9 +62,11 @@ export function drawQuittance(data, images = {}, payment = paymentOf(data)) {
 
   // the company
   const names = header?.lines || [compagnie.nom];
-  const contact = header ? [header.adresse, header.contact] : [meaningful(compagnie.adresse), meaningful(compagnie.ville)];
+  const contact = header ? [...[].concat(header.adresse || []), header.contact] : [meaningful(compagnie.adresse), meaningful(compagnie.ville)];
   names.forEach((line, index) => bold(line, 185, 47 + index * 16, 14, 'center'));
-  contact.filter(Boolean).forEach((line, index) => bold(line, 185, 84 + index * 16, 11, 'center'));
+  // under the name, at most 3 lines down to the title band (the address of a one-line name starts higher)
+  const first = names.length > 1 ? 84 : 68;
+  contact.filter(Boolean).forEach((line, index) => bold(line, 185, first + index * (names.length > 1 ? 14 : 16), 11, 'center'));
   if (images.logo) pdf.image(images.logo, X(355), Y(45), 125 * UNIT, 65 * UNIT);
   else if (header?.brand) {
     pdf.text(header.brand.text, X(417), Y(92), { size: SIZE(44), bold: true, align: 'center', color: header.brand.color });
