@@ -7,6 +7,7 @@ import { writeNamedWindow } from '../NewWindow/NewWindow';
 import '../ExpertManagementModal/ExpertManagementModal.css';
 import '../CompanyManagementModal/CompanyManagementModal.css';
 import DocumentImportDialog from '../DocumentImportDialog/DocumentImportDialog';
+import { ribOk } from '../OrdreVirement/virement';
 import './BanqueModal.css';
 
 // What an account is for (TBanque.Type_Dep), as on the legacy screen.
@@ -19,6 +20,20 @@ const day = (value) => (value ? String(value).slice(0, 10) : '');
 const frDate = (value) => (value ? day(value).split('-').reverse().join('/') : '');
 const dt = (value) => Number(value || 0).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const digits = (value) => String(value || '').replace(/\D/g, '');
+// The N° compte: a Tunisian RIB, bank (2) · agence (3) · account (13) · key (2), written with its spaces (23 characters:
+// 04 076 1610094992211 63). Typed or pasted (« 0407 6161 0094 9922 1163 »), its digits are set in that form.
+export const formatRib = (value) => {
+  const d = digits(value).slice(0, 20);
+  return [d.slice(0, 2), d.slice(2, 5), d.slice(5, 18), d.slice(18)].filter(Boolean).join(' ');
+};
+// Why a N° compte typed cannot be saved, else '' (one left as kept, often partial in the legacy data, is not checked).
+export function ribProblem(value, kept = '') {
+  const typed = String(value || '').trim();
+  if (!typed || typed === String(kept || '').trim()) return '';
+  if (!/^\d{2} \d{3} \d{13} \d{2}$/.test(typed)) return `Le N° compte bancaire doit comporter 23 caractères, espaces compris (${typed.length} saisis) : 20 chiffres écrits 04 076 1610094992211 63.`;
+  if (!ribOk(typed)) return 'N° compte bancaire : la clé RIB (les 2 derniers chiffres) ne correspond pas. Vérifiez le numéro.';
+  return '';
+}
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // Module "Gestion des banques": the agency's own accounts (TBanque) — technique accounts collect for a company,
@@ -67,6 +82,8 @@ export default function BanqueModal({ moduleId = '740', onClose }) {
   async function save(event) {
     event.preventDefault();
     if (bank.type_dep === 'T' && !bank.code_compagnie) { setError('Choisissez la compagnie du compte technique.'); return; }
+    const ribError = ribProblem(bank.num_compte_b, mode === 'create' ? '' : banques.find((item) => item.code_banque === selected)?.num_compte_b);
+    if (ribError) { setError(ribError); return; }
     setSaving(true); setError(''); setNotice('');
     const payload = {
       code_banque: bank.code_banque.trim(), nom_banque: bank.nom_banque.trim(), num_compte_b: bank.num_compte_b || null,
@@ -111,7 +128,7 @@ export default function BanqueModal({ moduleId = '740', onClose }) {
     const bankName = String(fields.banque || '').toUpperCase().replace(/\s+BANK$/, '').trim();
     const tail = digits(account).slice(-4);
     const values = {};
-    if (account) values.num_compte_b = account.slice(0, 20);
+    if (account) values.num_compte_b = digits(account).length === 20 ? formatRib(account) : account.slice(0, 23);
     if (bankName && (mode !== 'edit' || !bank.nom_banque)) values.nom_banque = `${bankName}${tail ? ` ${tail}` : ''}`.slice(0, 50);
     if (fields.solde && !Number.isNaN(Number(fields.solde)) && mode !== 'edit') values.credit_ini = String(Number(fields.solde));
     const date = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(fields.date || '');
@@ -166,7 +183,7 @@ export default function BanqueModal({ moduleId = '740', onClose }) {
                   {banques.filter((item) => showArchived || !item.archive || item.code_banque === selected).map((item) => <option key={item.code_banque} value={item.code_banque}>{item.code_banque}{item.archive ? ' (archivé)' : ''}</option>)}
                 </select>}
             </label>
-            <label className="catalog-field cmp-span-3"><span>N° compte bancaire</span><input value={bank.num_compte_b || ''} onChange={(event) => change('num_compte_b', event.target.value)} readOnly={!editing} maxLength={20} /></label>
+            <label className="catalog-field cmp-span-3"><span>N° compte bancaire</span><input value={bank.num_compte_b || ''} onChange={(event) => change('num_compte_b', formatRib(event.target.value))} readOnly={!editing} maxLength={23} inputMode="numeric" placeholder={editing ? '04 076 1610094992211 63' : undefined} aria-invalid={editing && Boolean(ribProblem(bank.num_compte_b, banques.find((item) => item.code_banque === selected)?.num_compte_b)) && bank.num_compte_b.length === 23 ? true : undefined} />{editing && <small className="bnk-hint">23 caractères, espaces compris ({String(bank.num_compte_b || '').length}/23)</small>}</label>
             <label className="catalog-field cmp-span-3"><span>Libellé</span><input value={bank.nom_banque || ''} onChange={(event) => change('nom_banque', event.target.value.toUpperCase())} readOnly={!editing} maxLength={50} required /></label>
             <label className="catalog-field cmp-span-3"><span>Débit en cours (DT)</span><input value={dt(bank.debit)} readOnly /></label>
             <label className="catalog-field cmp-span-3"><span>Crédit initial (DT)</span><input type="number" step="0.001" value={bank.credit_ini ?? ''} onChange={(event) => change('credit_ini', event.target.value)} readOnly={!editing} /></label>

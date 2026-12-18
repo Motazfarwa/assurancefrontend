@@ -20,3 +20,7 @@
   .bnk-type { flex-wrap: wrap; }
   .bnk-type select { width: 100%; margin-left: 24px; }
 }
+
+/* the « 23 caractères » rule under the N° compte bancaire */
+.bnk-hint { display: block; margin-top: 4px; color: #5f7480; font-size: 11px; }
+.catalog-field input[aria-invalid] { border-color: #c0392b; background: #fdf0ee; }

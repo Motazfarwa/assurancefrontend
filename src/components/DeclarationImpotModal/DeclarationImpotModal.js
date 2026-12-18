@@ -147,7 +147,7 @@ export function DeclarationSheet({ mois, header, salary, lignes, totals, onClose
   </div>;
 }
 
-// Module "Déclaration mensuelle d'impôt" (administrator): the month's salaries typed, the chiffre d'affaires taken from
+// Module "Déclaration mensuelle d'impôt" (the administrator and the users given it in « Access users »): the month's salaries typed, the chiffre d'affaires taken from
 // the feuilles de caisse of the month, TFP, FOPROLOS and TCL computed; saved per month and printed as the paper return.
 export default function DeclarationImpotModal({ moduleId, onClose }) {
   const { accessToken } = useAuth();

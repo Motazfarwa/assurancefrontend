@@ -439,7 +439,7 @@ export default function ModulesWorkspace() {
       {ristourneModule && <RistourneModal moduleId={ristourneModule.id} onClose={() => setRistourneModule(null)} />}
       {fraisModule && <FraisGenerauxModal key={fraisModule.id} moduleId={fraisModule.id} nature={{ 'sorties-diverses': 'S', 'recettes-diverses': 'E' }[fraisModule.form] || 'D'} onClose={() => setFraisModule(null)} />}
       {reglementTechniqueModule && <ReglementTechniqueModal moduleId={reglementTechniqueModule.id} onClose={() => setReglementTechniqueModule(null)} />}
-      {declarationModule && user.isAdmin && <DeclarationImpotModal moduleId={declarationModule.id} onClose={() => { setDeclarationModule(null); setActiveModuleId(null); }} />}
+      {declarationModule && <DeclarationImpotModal moduleId={declarationModule.id} onClose={() => { setDeclarationModule(null); setActiveModuleId(null); }} />}
       {suppressionDepenseModule && <SuppressionDepenseModal moduleId={suppressionDepenseModule.id} onClose={() => setSuppressionDepenseModule(null)} />}
       {comptesDepensesModule && <EtatComptesDepensesModal moduleId={comptesDepensesModule.id} onClose={() => setComptesDepensesModule(null)} />}
       {messageModule && <MessageTypeModal moduleId={messageModule.id} onClose={() => setMessageModule(null)} />}
