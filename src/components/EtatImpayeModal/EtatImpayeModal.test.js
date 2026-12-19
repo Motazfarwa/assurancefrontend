@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import EtatImpayeModal, { accountOf, canChooseAgence, ribDisplay } from './EtatImpayeModal';
+import EtatImpayeModal, { accountOf, canChooseAgence, inPeriod, monthEnd, monthLabel, ribDisplay } from './EtatImpayeModal';
 import { getClientReglements } from '../../services/reglementClientApi';
 import { listBanques } from '../../services/banqueApi';
 import { getClientLinks, getMemoireContacts, getRecoveryRate, getUnpaidStatement, sendMemoire } from '../../services/unpaidApi';
@@ -195,4 +195,49 @@ test('the administrator and Bouazzi M. choose the agence of the mémoires; the o
   expect(canChooseAgence({ name: 'May M.', username: 'May M.', isAdmin: false })).toBe(false);
   expect(canChooseAgence({ name: 'Maaoui E.', username: 'Maaoui E.', isAdmin: false })).toBe(false);
   expect(canChooseAgence(null)).toBe(false);
+});
+
+const row = (code, nom, echeance, solde, extra = {}) => ({ code_client: code, nom_client: nom, ville: 'TUNIS', num_quittance: `Q${code}${echeance}`, num_int: `P${code}`, tc: 'C', echeance, montant_quittance: 500, regle: 0, solde, type_client: 'P', code_compagnie: 9, nom_compagnie: 'GAT', ...extra });
+
+test('Détaillé: a mémoire whose Total client is 0,000 (covered by pièces en instance) is neither shown nor sent', async () => {
+  getUnpaidStatement.mockResolvedValue({ limit: 5000, items: [row('249', 'TECHNIC MARKETING', '2026-11-12', 541.037), row('5066', 'CONTI RAFFAELE', '2026-11-17', 0, { nom_compagnie: 'BH ASSURANCES' })] });
+  render(<EtatImpayeModal onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('radio', { name: 'Détaillé' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  expect(await screen.findByRole('button', { name: 'Envoyer' })).toBeInTheDocument();
+  expect(screen.getByText('TECHNIC MARKETING')).toBeInTheDocument();
+  expect(screen.queryByText('CONTI RAFFAELE')).not.toBeInTheDocument();
+});
+
+test('Détaillé: when every mémoire is at 0,000 there is nothing to show', async () => {
+  getUnpaidStatement.mockResolvedValue({ limit: 5000, items: [row('5066', 'CONTI RAFFAELE', '2026-11-17', 0)] });
+  render(<EtatImpayeModal onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('radio', { name: 'Détaillé' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Aucune quittance impayée ne correspond aux critères.');
+});
+
+test('Période: the échéances up to the end of the month; the clients with a quittance to pay in that month, with their older unpaid ones', async () => {
+  expect(monthEnd('2027-01')).toBe('2027-01-31');
+  expect(monthEnd('2028-02')).toBe('2028-02-29');
+  expect(monthLabel('2027-01')).toBe('janvier 2027');
+  getUnpaidStatement.mockResolvedValue({ limit: 5000, items: [
+    row('249', 'TECHNIC MARKETING', '2026-11-12', 541.037), row('249', 'TECHNIC MARKETING', '2027-01-10', 100),
+    row('392', 'BEN SALAH', '2026-12-01', 80), // nothing in January: no mémoire
+    row('410', 'TRABELSI', '2027-01-05', 0), // January covered by a pièce: nothing to pay that month
+  ] });
+  render(<EtatImpayeModal onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('radio', { name: 'Détaillé' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Période' }));
+  fireEvent.change(screen.getByLabelText('Mois'), { target: { value: '2027-01' } });
+  expect(screen.getByRole('checkbox', { name: 'Entre deux dates' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  expect(await screen.findByRole('button', { name: 'Envoyer' })).toBeInTheDocument();
+  expect(getUnpaidStatement).toHaveBeenLastCalledWith('t', expect.objectContaining({ date_debut: '', date_fin: '2027-01-31' }));
+  expect(screen.getByText('TECHNIC MARKETING')).toBeInTheDocument();
+  expect(screen.getByText('12/11/2026')).toBeInTheDocument(); // the older unpaid quittance is on the mémoire too
+  expect(screen.getByText('10/01/2027')).toBeInTheDocument();
+  expect(screen.queryByText('BEN SALAH')).not.toBeInTheDocument();
+  expect(screen.queryByText('TRABELSI')).not.toBeInTheDocument();
+  expect(inPeriod([row('1', 'A', '2027-02-01', 5)], '2027-01')).toEqual([]);
 });

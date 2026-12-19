@@ -23,10 +23,26 @@ const initialFilters = {
   // '' débitées et non débitées, 'O' débitées (with a période), 'N' non débitées (comptant still sans période)
   debitee: '',
   dates: false, date_debut: '2020-01-01', date_fin: today(),
+  // Période (a month, "2027-01"): the clients with a quittance to pay whose échéance is in that month, each with that
+  // month's quittances and every older one still unpaid.
+  periode: false, mois: today().slice(0, 7),
   // Every client type (particuliers and sociétés), as the legacy report; "Type client" narrows it to one.
   typed: false, type_client: 'P', compagnie: false, code_compagnie: '', mise_en_demeure: false, jours: 15, jours_autres: 60,
 };
 const DAY = 86400000;
+// The last day of a month "2027-01" -> "2027-01-31".
+export const monthEnd = (month) => {
+  const [year, number] = month.split('-').map(Number);
+  return new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10);
+};
+const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+export const monthLabel = (month) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+// Période: only the clients that have, in that month, a quittance with something left to pay (the rows already end
+// with that month: the older ones still unpaid stay with them).
+export function inPeriod(rows, month) {
+  const due = new Set(rows.filter((row) => String(row.echeance || '').slice(0, 7) === month && amount(row.solde) > 0.0005).map((row) => row.code_client));
+  return rows.filter((row) => due.has(row.code_client));
+}
 const shiftDate = (iso, days) => new Date(Date.parse(iso) + days * DAY).toISOString().slice(0, 10);
 const daysLate = (row) => Math.floor((Date.parse(today()) - Date.parse(String(row.echeance).slice(0, 10))) / DAY);
 // "T" + "10/2026" as the legacy report prints it; a comptant quittance is just "C".
@@ -138,9 +154,13 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
       piece: filters.piece,
       tc: filters.tc,
       debitee: filters.debitee,
-      date_debut: filters.dates ? filters.date_debut : '',
+      // Période: every échéance up to the end of the month (the older unpaid ones too); else "Entre deux dates".
+      date_debut: !filters.periode && filters.dates ? filters.date_debut : '',
       // In relance the échéance is also at least as old as the shorter delay, dates ticked or not.
-      date_fin: relance && (!filters.dates || filters.date_fin > overdue) ? overdue : filters.dates ? filters.date_fin : '',
+      date_fin: (() => {
+        const fin = filters.periode ? monthEnd(filters.mois) : filters.dates ? filters.date_fin : '';
+        return relance && (!fin || fin > overdue) ? overdue : fin;
+      })(),
       // Type client when ticked, except in mise en demeure (its "Autres" group holds the sociétés too) and when one client
       // is asked for by code or name.
       type_client: filters.typed && !relance && !filters.code_client.trim() && !filters.nom_client.trim() ? filters.type_client : '',
@@ -157,13 +177,17 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
       const batch = links.liens.slice(start, start + 6);
       // eslint-disable-next-line no-await-in-loop
       const bodies = await Promise.all(batch.map((lien) => getUnpaidStatement(accessToken, { ...query(), code_client: lien.code_client })));
-      batch.forEach((lien, index) => { if (bodies[index].items?.length) others.push({ ...lien, items: bodies[index].items }); });
+      batch.forEach((lien, index) => {
+        const rows = filters.periode ? inPeriod(bodies[index].items || [], filters.mois) : bodies[index].items || [];
+        if (rows.length) others.push({ ...lien, items: rows });
+      });
     }
     return [{ ...links.client, relation: 'client', items }, ...others];
   }
 
   async function apercu() {
-    if (filters.dates && filters.date_debut && filters.date_fin && filters.date_debut > filters.date_fin) { setError('La date de début doit précéder la date de fin.'); return; }
+    if (filters.periode && !/^\d{4}-\d{2}$/.test(filters.mois || '')) { setError('Choisissez le mois de la période.'); return; }
+    if (!filters.periode && filters.dates && filters.date_debut && filters.date_fin && filters.date_debut > filters.date_fin) { setError('La date de début doit précéder la date de fin.'); return; }
     const jours = Number(filters.jours);
     const joursAutres = Number(filters.jours_autres);
     if (relance && ![jours, joursAutres].every((value) => Number.isInteger(value) && value >= 1 && value <= 365)) { setError('Le nombre de jours doit être entre 1 et 365.'); return; }
@@ -184,16 +208,17 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
       const autoParticulier = (row) => row.type_client === 'P' && row.automobile;
       // Every overdue quittance, with the report's solde: "Avec pièce", net of the pièces en instance (listed under
       // Pièce(s)), so each group's Total général is its total net of the pièces en instance.
-      const owed = body.items || [];
-      const range = filters.dates ? ` (ÉCHÉANCES DU ${formatDate(filters.date_debut)} AU ${formatDate(filters.date_fin)})` : '';
+      const owed = filters.periode ? inPeriod(body.items || [], filters.mois) : body.items || [];
+      const range = filters.periode ? ` (PÉRIODE ${monthLabel(filters.mois).toUpperCase()})` : filters.dates ? ` (ÉCHÉANCES DU ${formatDate(filters.date_debut)} AU ${formatDate(filters.date_fin)})` : '';
       const groups = relance ? [
         { title: `AUTOMOBILE PARTICULIERS — IMPAYÉS DE PLUS DE ${jours} JOURS${range}`, rows: owed.filter((row) => autoParticulier(row) && daysLate(row) >= jours) },
         { title: `AUTRES — IMPAYÉS DE PLUS DE ${joursAutres} JOURS${range}`, rows: owed.filter((row) => !autoParticulier(row) && daysLate(row) >= joursAutres) },
       ] : null;
-      const items = groups ? groups.flatMap((group) => group.rows) : body.items || [];
+      const items = groups ? groups.flatMap((group) => group.rows) : owed;
       // One client asked for by code: its mémoire de règlement, then those of its liens, each in its own dossier.
       const dossiers = !relance && filters.code_client.trim() ? await linkedDossiers(filters.code_client.trim(), items) : null;
       const filtres = [
+        ...(filters.periode ? [['Période', monthLabel(filters.mois)]] : []),
         ['Échéances', params.date_debut && params.date_fin ? `du ${formatDate(params.date_debut)} au ${formatDate(params.date_fin)}`
           : params.date_fin ? `jusqu’au ${formatDate(params.date_fin)}` : 'toutes'],
         ...(filters.code_client.trim() ? [['Client', `${filters.code_client.trim()} ${filters.nom_client.trim()}`.trim()]]
@@ -204,7 +229,9 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
         ['Compagnie', compagnie || 'Toutes'],
         ...(params.type_client ? [['Type client', params.type_client === 'S' ? 'Société' : 'Particulier']] : []),
       ];
-      if (dossiers ? !dossiers.some((dossier) => dossier.items.length) : !items.length) setError('Aucune quittance impayée ne correspond aux critères.');
+      // Détaillé: the mémoires with something to pay only (as the preview shows them).
+      const toPay = !relance && !dossiers && filters.view === 'detail' ? byClient(items).some((client) => total(topCompany(client.rows)) > 0.0005) : items.length > 0;
+      if (dossiers ? !dossiers.some((dossier) => dossier.items.length) : !toPay) setError('Aucune quittance impayée ne correspond aux critères.');
       else setPreview({ filtres, items, limit: body.limit, detail: !relance && filters.view === 'detail', sans: filters.piece === 'sans', groups, dossiers, recovery, compagnie,
         criteria: { piece: params.piece, date_debut: params.date_debut, date_fin: params.date_fin, code_compagnie: params.code_compagnie, tc: params.tc } });
     } catch (requestError) {
@@ -295,9 +322,12 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
                 <label><input type="radio" name="debitee" value="N" checked={filters.debitee === 'N'} onChange={update} /> Non débitées</label>
               </span>
             </fieldset>
-            <fieldset className="unpaid-filter-set eti-dates"><legend><label><input type="checkbox" name="dates" checked={filters.dates} onChange={update} /> Entre deux dates</label></legend>
-              <label className="eti-field"><span>Date début</span><input type="date" name="date_debut" value={filters.date_debut} onChange={update} disabled={!filters.dates} /></label>
-              <label className="eti-field"><span>Date fin</span><input type="date" name="date_fin" value={filters.date_fin} onChange={update} disabled={!filters.dates} /></label>
+            <fieldset className="unpaid-filter-set eti-dates"><legend><label><input type="checkbox" name="dates" checked={filters.dates && !filters.periode} onChange={update} disabled={filters.periode} /> Entre deux dates</label></legend>
+              <label className="eti-field"><span>Date début</span><input type="date" name="date_debut" value={filters.date_debut} onChange={update} disabled={!filters.dates || filters.periode} /></label>
+              <label className="eti-field"><span>Date fin</span><input type="date" name="date_fin" value={filters.date_fin} onChange={update} disabled={!filters.dates || filters.periode} /></label>
+            </fieldset>
+            <fieldset className="unpaid-filter-set eti-dates"><legend><label><input type="checkbox" name="periode" checked={filters.periode} onChange={update} /> Période</label></legend>
+              <label className="eti-field"><span>Mois</span><input type="month" name="mois" value={filters.mois} onChange={update} disabled={!filters.periode} /></label>
             </fieldset>
           </div>
           <div className="eti-row">
@@ -577,8 +607,10 @@ function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans,
     listBanques(banquesToken).then((rows) => { if (active) setBanques(Array.isArray(rows) ? rows : rows?.items || []); }).catch(() => {});
     return () => { active = false; };
   }, [banquesToken, memoire]);
+  // A mémoire with nothing to pay (Total client 0,000: its quittances covered by pièces en instance) is not shown nor sent.
   const clients = useMemo(() => byClient(rawItems).map((client) => (memoire ? { ...client, rows: topCompany(client.rows) } : client))
-    .filter((client) => !chooseAgence || !agence || agenceOfVille(client.ville) === agence), [rawItems, memoire, chooseAgence, agence]);
+    .filter((client) => !detail || dossier || total(client.rows) > 0.0005)
+    .filter((client) => !chooseAgence || !agence || agenceOfVille(client.ville) === agence), [rawItems, memoire, detail, dossier, chooseAgence, agence]);
   const items = useMemo(() => (memoire ? clients.flatMap((client) => client.rows) : rawItems), [memoire, clients, rawItems]);
   const grandTotal = useMemo(() => total(items), [items]);
   useEffect(() => {
