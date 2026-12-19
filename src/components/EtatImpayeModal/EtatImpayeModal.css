@@ -14,6 +14,7 @@
 .unpaid-filter-set legend label { color: inherit; }
 .eti-dates { display: flex; flex: 1 1 280px !important; gap: 10px; }
 .eti-dates .eti-field { flex: 1 1 120px; }
+.eti-periode-note { font-weight: 500; text-transform: none; letter-spacing: 0; color: #475569; }
 .eti-checks { display: grid; flex: 1 1 280px; align-content: center; gap: 9px; }
 .eti-check { display: flex; align-items: center; gap: 7px; color: #526b75; font-size: 10px; }
 .eti-check input { accent-color: #208477; }

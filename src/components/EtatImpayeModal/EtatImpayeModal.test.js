@@ -228,7 +228,7 @@ test('Période: the échéances up to the end of the month; the clients with a q
   ] });
   render(<EtatImpayeModal onClose={() => {}} />);
   fireEvent.click(screen.getByRole('radio', { name: 'Détaillé' }));
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Période' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Période (ayant au moins une quittance durant ce mois)' }));
   fireEvent.change(screen.getByLabelText('Mois'), { target: { value: '2027-01' } });
   expect(screen.getByRole('checkbox', { name: 'Entre deux dates' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));

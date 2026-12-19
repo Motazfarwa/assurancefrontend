@@ -326,7 +326,7 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
               <label className="eti-field"><span>Date début</span><input type="date" name="date_debut" value={filters.date_debut} onChange={update} disabled={!filters.dates || filters.periode} /></label>
               <label className="eti-field"><span>Date fin</span><input type="date" name="date_fin" value={filters.date_fin} onChange={update} disabled={!filters.dates || filters.periode} /></label>
             </fieldset>
-            <fieldset className="unpaid-filter-set eti-dates"><legend><label><input type="checkbox" name="periode" checked={filters.periode} onChange={update} /> Période</label></legend>
+            <fieldset className="unpaid-filter-set eti-dates"><legend><label><input type="checkbox" name="periode" checked={filters.periode} onChange={update} /> Période <span className="eti-periode-note">(ayant au moins une quittance durant ce mois)</span></label></legend>
               <label className="eti-field"><span>Mois</span><input type="month" name="mois" value={filters.mois} onChange={update} disabled={!filters.periode} /></label>
             </fieldset>
           </div>
