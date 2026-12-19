@@ -413,13 +413,14 @@ export function canChooseAgence(user) {
 
 export const AGENCE_CHOICES = [['', 'Toutes les agences'], ['tunis', 'Agence Tunis'], ['hammamet', 'Agence Hammamet']];
 
-// The RIB as printed on the mémoire: its digits by 4, joined by « - » (0407-6161-0094-9921-4664); a N° holding letters
+// The RIB as printed on the mémoire: its digits by 4, separated by a space (0407 6161 0094 9921 4664), as in Gestion des
+// banques; a N° holding letters
 // (an old partial one, « ATB 20 1107 0090 33 ») as kept. As rib_display of memoire.py.
 export function ribDisplay(rib) {
   const value = String(rib || '').trim();
   const digits = value.replace(/\D/g, '');
   if (!digits || /[^\d\s-]/.test(value)) return value;
-  return digits.match(/.{1,4}/g).join('-');
+  return digits.match(/.{1,4}/g).join(' ');
 }
 // « Attijari Bank » only for an account held there (its name in Gestion des banques, or a RIB starting with 04, the code of
 // Attijari): the compte ASTREE is at the ATB, the line is then left out. As bank_name of memoire.py.

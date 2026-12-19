@@ -129,9 +129,9 @@ test('the mémoire of a client at several compagnies shows only the one with the
   expect(note).toHaveTextContent('par virement bancaire');
   expect(note).not.toHaveTextContent('Remarque');
   // the RIB: the compagnie's account in Gestion des banques
-  expect(await screen.findByText('0761-6100-9424-9232')).toBeInTheDocument();
+  expect(await screen.findByText('0761 6100 9424 9232')).toBeInTheDocument();
   // one row of boxes: the Bénéficiaire and the Banque de l'agence of Gestion des banques, then the RIB
-  expect(note).toHaveTextContent(/ci-dessous :BénéficiaireCabinet JemmaliBanqueAttijari Bank TunisieRIB0761-6100-9424-9232Nous vous prions/);
+  expect(note).toHaveTextContent(/ci-dessous :BénéficiaireCabinet JemmaliBanqueAttijari Bank TunisieRIB0761 6100 9424 9232Nous vous prions/);
   expect(note).toHaveTextContent('copie de l’ordre de virement');
 }, 15000);
 
@@ -155,7 +155,7 @@ test('the account of the mémoire: Bénéficiaire and Banque de l\'agence of Ges
 });
 
 test('the RIB of the mémoire is written by 4 digits joined by « - »; an old N° with letters as kept', () => {
-  expect(ribDisplay('04 076 1610094992146 64')).toBe('0407-6161-0094-9921-4664');
+  expect(ribDisplay('04 076 1610094992146 64')).toBe('0407 6161 0094 9921 4664');
   expect(ribDisplay('ATB 20 1107 0090 33')).toBe('ATB 20 1107 0090 33');
   expect(ribDisplay('')).toBe('');
 });

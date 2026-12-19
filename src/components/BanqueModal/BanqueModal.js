@@ -20,17 +20,23 @@ const day = (value) => (value ? String(value).slice(0, 10) : '');
 const frDate = (value) => (value ? day(value).split('-').reverse().join('/') : '');
 const dt = (value) => Number(value || 0).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const digits = (value) => String(value || '').replace(/\D/g, '');
-// The N° compte: a Tunisian RIB, bank (2) · agence (3) · account (13) · key (2), written with its spaces (23 characters:
-// 04 076 1610094992211 63). Typed or pasted (« 0407 6161 0094 9922 1163 »), its digits are set in that form.
-export const formatRib = (value) => {
-  const d = digits(value).slice(0, 20);
-  return [d.slice(0, 2), d.slice(2, 5), d.slice(5, 18), d.slice(18)].filter(Boolean).join(' ');
+// The N° compte: a Tunisian RIB of 20 digits, written by 4 with a space between them, as on the mémoire de règlement
+// (24 characters, spaces included: 0407 6161 0094 9922 1163). Typed or pasted, its digits are set in that form.
+export const RIB_LENGTH = 24;
+export const formatRib = (value) => (digits(value).slice(0, 20).match(/.{1,4}/g) || []).join(' ');
+// A N° compte as shown: its digits by 4 (as formatRib, whatever their number); one holding letters (an old partial
+// one, « ATB 20 1107 0090 33 ») as kept.
+export const showRibGroups = (value) => {
+  const text = String(value || '').trim();
+  if (!digits(text) || /[^\d\s-]/.test(text)) return text;
+  return digits(text).match(/.{1,4}/g).join(' ');
 };
-// Why a N° compte typed cannot be saved, else '' (one left as kept, often partial in the legacy data, is not checked).
+// Why a N° compte typed cannot be saved, else '' (one whose digits are left as kept, often partial in the legacy data,
+// is not checked).
 export function ribProblem(value, kept = '') {
   const typed = String(value || '').trim();
-  if (!typed || typed === String(kept || '').trim()) return '';
-  if (!/^\d{2} \d{3} \d{13} \d{2}$/.test(typed)) return `Le N° compte bancaire doit comporter 23 caractères, espaces compris (${typed.length} saisis) : 20 chiffres écrits 04 076 1610094992211 63.`;
+  if (!typed || typed === String(kept || '').trim() || (digits(kept) && showRibGroups(typed) === showRibGroups(kept))) return '';
+  if (!/^\d{4}( \d{4}){4}$/.test(typed)) return `Le N° compte bancaire doit comporter ${RIB_LENGTH} caractères, espaces compris (${typed.length} saisis) : 20 chiffres écrits par 4, 0407 6161 0094 9922 1163.`;
   if (!ribOk(typed)) return 'N° compte bancaire : la clé RIB (les 2 derniers chiffres) ne correspond pas. Vérifiez le numéro.';
   return '';
 }
@@ -64,7 +70,7 @@ export default function BanqueModal({ moduleId = '740', onClose }) {
       const items = await listBanques(accessToken);
       setBanques(items);
       const shown = items.find((item) => item.code_banque === code) || items.find((item) => !item.archive);
-      if (shown) { setSelected(shown.code_banque); setBank(shown); setMode('view'); } else { setSelected(''); setBank(blank()); setMode('create'); }
+      if (shown) { setSelected(shown.code_banque); setBank({ ...shown, num_compte_b: showRibGroups(shown.num_compte_b) }); setMode('view'); } else { setSelected(''); setBank(blank()); setMode('create'); }
     } catch (loadError) { setError(loadError.message); }
     finally { setLoading(false); }
   }, [accessToken]);
@@ -74,7 +80,7 @@ export default function BanqueModal({ moduleId = '740', onClose }) {
     listCompanies(accessToken).then((result) => setCompanies(Array.isArray(result) ? result : result.items || [])).catch(() => setCompanies([]));
   }, [accessToken]);
 
-  function show(item) { setSelected(item.code_banque); setBank(item); setMode('view'); setError(''); setNotice(''); }
+  function show(item) { setSelected(item.code_banque); setBank({ ...item, num_compte_b: showRibGroups(item.num_compte_b) }); setMode('view'); setError(''); setNotice(''); }
   function startCreate(values = {}) { setSelected(''); setBank({ ...blank(), ...values }); setMode('create'); setError(''); setNotice(''); }
   function cancel() { const current = banques.find((item) => item.code_banque === selected); if (current) show(current); else startCreate(); }
   const change = (name, value) => setBank((current) => ({ ...current, [name]: value }));
@@ -82,11 +88,14 @@ export default function BanqueModal({ moduleId = '740', onClose }) {
   async function save(event) {
     event.preventDefault();
     if (bank.type_dep === 'T' && !bank.code_compagnie) { setError('Choisissez la compagnie du compte technique.'); return; }
-    const ribError = ribProblem(bank.num_compte_b, mode === 'create' ? '' : banques.find((item) => item.code_banque === selected)?.num_compte_b);
+    const kept = mode === 'create' ? '' : banques.find((item) => item.code_banque === selected)?.num_compte_b;
+    const ribError = ribProblem(bank.num_compte_b, kept);
     if (ribError) { setError(ribError); return; }
+    // a N° only shown by 4 (its digits not changed) is saved as it was kept
+    const numero = kept && digits(kept) && showRibGroups(bank.num_compte_b) === showRibGroups(kept) ? kept : bank.num_compte_b;
     setSaving(true); setError(''); setNotice('');
     const payload = {
-      code_banque: bank.code_banque.trim(), nom_banque: bank.nom_banque.trim(), num_compte_b: bank.num_compte_b || null,
+      code_banque: bank.code_banque.trim(), nom_banque: bank.nom_banque.trim(), num_compte_b: numero || null,
       credit_ini: Number(bank.credit_ini || 0), date_ini: day(bank.date_ini) || null, type_dep: bank.type_dep,
       code_compagnie: bank.type_dep === 'T' ? Number(bank.code_compagnie) : null, archive: Boolean(bank.archive),
       // « Banque de l'agence » (nom_proprietaire) and « Bénéficiaire » (prenom_proprietaire): printed with the RIB on the mémoire de règlement
@@ -128,7 +137,7 @@ export default function BanqueModal({ moduleId = '740', onClose }) {
     const bankName = String(fields.banque || '').toUpperCase().replace(/\s+BANK$/, '').trim();
     const tail = digits(account).slice(-4);
     const values = {};
-    if (account) values.num_compte_b = digits(account).length === 20 ? formatRib(account) : account.slice(0, 23);
+    if (account) values.num_compte_b = digits(account).length === 20 ? formatRib(account) : account.slice(0, RIB_LENGTH);
     if (bankName && (mode !== 'edit' || !bank.nom_banque)) values.nom_banque = `${bankName}${tail ? ` ${tail}` : ''}`.slice(0, 50);
     if (fields.solde && !Number.isNaN(Number(fields.solde)) && mode !== 'edit') values.credit_ini = String(Number(fields.solde));
     const date = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(fields.date || '');
@@ -147,7 +156,7 @@ export default function BanqueModal({ moduleId = '740', onClose }) {
   });
 
   function print() {
-    const rows = listed.map((item) => `<tr><td>${escapeHtml(item.code_banque)}</td><td>${escapeHtml(item.nom_banque)}</td><td>${escapeHtml(item.num_compte_b)}</td><td>${escapeHtml(typeLabel(item.type_dep))}${item.type_dep === 'T' ? ` · ${escapeHtml(companyName(item.code_compagnie))}` : ''}</td><td class="n">${dt(item.credit_ini)}</td><td>${frDate(item.date_ini)}</td><td class="n">${dt(item.debit)}</td><td class="n">${dt(item.credit)}</td><td>${item.archive ? 'Archivé' : ''}</td></tr>`).join('');
+    const rows = listed.map((item) => `<tr><td>${escapeHtml(item.code_banque)}</td><td>${escapeHtml(item.nom_banque)}</td><td>${escapeHtml(showRibGroups(item.num_compte_b))}</td><td>${escapeHtml(typeLabel(item.type_dep))}${item.type_dep === 'T' ? ` · ${escapeHtml(companyName(item.code_compagnie))}` : ''}</td><td class="n">${dt(item.credit_ini)}</td><td>${frDate(item.date_ini)}</td><td class="n">${dt(item.debit)}</td><td class="n">${dt(item.credit)}</td><td>${item.archive ? 'Archivé' : ''}</td></tr>`).join('');
     const page = writeNamedWindow('Liste des banques', `<!doctype html><html><head><meta charset="utf-8"><title>Liste des banques</title><style>body{font:12px Arial,sans-serif;color:#1c3342;margin:24px}h1{font-size:17px;margin:0 0 4px}p{margin:0 0 14px;color:#5f7480}table{width:100%;border-collapse:collapse}th,td{border:1px solid #c9d6db;padding:5px 7px;text-align:left}th{background:#eef4f5}.n{text-align:right}</style></head><body><h1>Liste des banques</h1><p>Assurance Jemmali · ${listed.length} compte(s) · imprimé le ${new Date().toLocaleDateString('fr-FR')}</p><table><thead><tr><th>Code</th><th>Libellé</th><th>N° compte</th><th>Type</th><th>Crédit initial</th><th>Date initiale</th><th>Débit en cours</th><th>Crédit en cours</th><th></th></tr></thead><tbody>${rows}</tbody></table></body></html>`, { print: true });
     if (!page) setError('Autorisez les fenêtres pop-up pour imprimer la liste.');
   }
@@ -183,7 +192,7 @@ export default function BanqueModal({ moduleId = '740', onClose }) {
                   {banques.filter((item) => showArchived || !item.archive || item.code_banque === selected).map((item) => <option key={item.code_banque} value={item.code_banque}>{item.code_banque}{item.archive ? ' (archivé)' : ''}</option>)}
                 </select>}
             </label>
-            <label className="catalog-field cmp-span-3"><span>N° compte bancaire</span><input value={bank.num_compte_b || ''} onChange={(event) => change('num_compte_b', formatRib(event.target.value))} readOnly={!editing} maxLength={23} inputMode="numeric" placeholder={editing ? '04 076 1610094992211 63' : undefined} aria-invalid={editing && Boolean(ribProblem(bank.num_compte_b, banques.find((item) => item.code_banque === selected)?.num_compte_b)) && bank.num_compte_b.length === 23 ? true : undefined} />{editing && <small className="bnk-hint">23 caractères, espaces compris ({String(bank.num_compte_b || '').length}/23)</small>}</label>
+            <label className="catalog-field cmp-span-3"><span>N° compte bancaire</span><input value={bank.num_compte_b || ''} onChange={(event) => change('num_compte_b', formatRib(event.target.value))} readOnly={!editing} maxLength={RIB_LENGTH} inputMode="numeric" placeholder={editing ? '0407 6161 0094 9922 1163' : undefined} aria-invalid={editing && Boolean(ribProblem(bank.num_compte_b, banques.find((item) => item.code_banque === selected)?.num_compte_b)) && bank.num_compte_b.length === RIB_LENGTH ? true : undefined} />{editing && <small className="bnk-hint">{RIB_LENGTH} caractères, espaces compris ({String(bank.num_compte_b || '').length}/{RIB_LENGTH})</small>}</label>
             <label className="catalog-field cmp-span-3"><span>Libellé</span><input value={bank.nom_banque || ''} onChange={(event) => change('nom_banque', event.target.value.toUpperCase())} readOnly={!editing} maxLength={50} required /></label>
             <label className="catalog-field cmp-span-3"><span>Débit en cours (DT)</span><input value={dt(bank.debit)} readOnly /></label>
             <label className="catalog-field cmp-span-3"><span>Crédit initial (DT)</span><input type="number" step="0.001" value={bank.credit_ini ?? ''} onChange={(event) => change('credit_ini', event.target.value)} readOnly={!editing} /></label>
@@ -221,7 +230,7 @@ export default function BanqueModal({ moduleId = '740', onClose }) {
             <thead><tr><th>Code</th><th>Libellé</th><th>N° compte</th><th>Type</th><th className="n">Crédit initial</th><th>Date initiale</th><th className="n">Débit en cours</th><th className="n">Crédit en cours</th></tr></thead>
             <tbody>{listed.map((item) => (
               <tr key={item.code_banque} className={`${item.code_banque === selected ? 'is-current' : ''}${item.archive ? ' is-archived' : ''}`} onClick={() => { show(item); setPreview(false); }} title="Ouvrir ce compte">
-                <td><b>{item.code_banque}</b></td><td>{item.nom_banque}</td><td>{item.num_compte_b}</td><td>{typeLabel(item.type_dep)}{item.type_dep === 'T' && companyName(item.code_compagnie) ? ` · ${companyName(item.code_compagnie)}` : ''}</td>
+                <td><b>{item.code_banque}</b></td><td>{item.nom_banque}</td><td>{showRibGroups(item.num_compte_b)}</td><td>{typeLabel(item.type_dep)}{item.type_dep === 'T' && companyName(item.code_compagnie) ? ` · ${companyName(item.code_compagnie)}` : ''}</td>
                 <td className="n">{dt(item.credit_ini)}</td><td>{frDate(item.date_ini)}</td><td className="n">{dt(item.debit)}</td><td className="n">{dt(item.credit)}</td>
               </tr>
             ))}</tbody>
