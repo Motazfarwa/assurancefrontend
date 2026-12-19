@@ -23,8 +23,8 @@ const initialFilters = {
   // '' débitées et non débitées, 'O' débitées (with a période), 'N' non débitées (comptant still sans période)
   debitee: '',
   dates: false, date_debut: '2020-01-01', date_fin: today(),
-  // Période (a month, "2027-01"): the clients with a quittance to pay whose échéance is in that month, each with that
-  // month's quittances and every older one still unpaid.
+  // Période (a month, "2027-01"): the clients with a quittance to pay whose échéance is in that month, each with every
+  // quittance still unpaid (the older ones and the later ones too).
   periode: false, mois: today().slice(0, 7),
   // Every client type (particuliers and sociétés), as the legacy report; "Type client" narrows it to one.
   typed: false, type_client: 'P', compagnie: false, code_compagnie: '', mise_en_demeure: false, jours: 15, jours_autres: 60,
@@ -37,8 +37,8 @@ export const monthEnd = (month) => {
 };
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 export const monthLabel = (month) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
-// Période: only the clients that have, in that month, a quittance with something left to pay (the rows already end
-// with that month: the older ones still unpaid stay with them).
+// Période: only the clients that have, in that month, a quittance with something left to pay, with all their unpaid
+// quittances (of the months before and after it too).
 export function inPeriod(rows, month) {
   const due = new Set(rows.filter((row) => String(row.echeance || '').slice(0, 7) === month && amount(row.solde) > 0.0005).map((row) => row.code_client));
   return rows.filter((row) => due.has(row.code_client));
@@ -154,11 +154,11 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
       piece: filters.piece,
       tc: filters.tc,
       debitee: filters.debitee,
-      // Période: every échéance up to the end of the month (the older unpaid ones too); else "Entre deux dates".
+      // Période: every échéance (the month only chooses the clients); else "Entre deux dates".
       date_debut: !filters.periode && filters.dates ? filters.date_debut : '',
       // In relance the échéance is also at least as old as the shorter delay, dates ticked or not.
       date_fin: (() => {
-        const fin = filters.periode ? monthEnd(filters.mois) : filters.dates ? filters.date_fin : '';
+        const fin = filters.periode ? '' : filters.dates ? filters.date_fin : '';
         return relance && (!fin || fin > overdue) ? overdue : fin;
       })(),
       // Type client when ticked, except in mise en demeure (its "Autres" group holds the sociétés too) and when one client

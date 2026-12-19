@@ -217,12 +217,12 @@ test('Détaillé: when every mémoire is at 0,000 there is nothing to show', asy
   expect(await screen.findByRole('alert')).toHaveTextContent('Aucune quittance impayée ne correspond aux critères.');
 });
 
-test('Période: the échéances up to the end of the month; the clients with a quittance to pay in that month, with their older unpaid ones', async () => {
+test('Période: the clients with a quittance to pay in that month, with all their unpaid quittances (before and after it)', async () => {
   expect(monthEnd('2027-01')).toBe('2027-01-31');
   expect(monthEnd('2028-02')).toBe('2028-02-29');
   expect(monthLabel('2027-01')).toBe('janvier 2027');
   getUnpaidStatement.mockResolvedValue({ limit: 5000, items: [
-    row('249', 'TECHNIC MARKETING', '2026-11-12', 541.037), row('249', 'TECHNIC MARKETING', '2027-01-10', 100),
+    row('249', 'TECHNIC MARKETING', '2026-11-12', 541.037), row('249', 'TECHNIC MARKETING', '2027-01-10', 100), row('249', 'TECHNIC MARKETING', '2027-02-03', 60),
     row('392', 'BEN SALAH', '2026-12-01', 80), // nothing in January: no mémoire
     row('410', 'TRABELSI', '2027-01-05', 0), // January covered by a pièce: nothing to pay that month
   ] });
@@ -233,10 +233,11 @@ test('Période: the échéances up to the end of the month; the clients with a q
   expect(screen.getByRole('checkbox', { name: 'Entre deux dates' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
   expect(await screen.findByRole('button', { name: 'Envoyer' })).toBeInTheDocument();
-  expect(getUnpaidStatement).toHaveBeenLastCalledWith('t', expect.objectContaining({ date_debut: '', date_fin: '2027-01-31' }));
+  expect(getUnpaidStatement).toHaveBeenLastCalledWith('t', expect.objectContaining({ date_debut: '', date_fin: '' }));
   expect(screen.getByText('TECHNIC MARKETING')).toBeInTheDocument();
   expect(screen.getByText('12/11/2026')).toBeInTheDocument(); // the older unpaid quittance is on the mémoire too
   expect(screen.getByText('10/01/2027')).toBeInTheDocument();
+  expect(screen.getByText('03/02/2027')).toBeInTheDocument(); // and the later one
   expect(screen.queryByText('BEN SALAH')).not.toBeInTheDocument();
   expect(screen.queryByText('TRABELSI')).not.toBeInTheDocument();
   expect(inPeriod([row('1', 'A', '2027-02-01', 5)], '2027-01')).toEqual([]);
