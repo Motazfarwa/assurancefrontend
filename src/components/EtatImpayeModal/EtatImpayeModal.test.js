@@ -242,3 +242,18 @@ test('Période: the clients with a quittance to pay in that month, with all thei
   expect(screen.queryByText('TRABELSI')).not.toBeInTheDocument();
   expect(inPeriod([row('1', 'A', '2027-02-01', 5)], '2027-01')).toEqual([]);
 });
+
+test('the mémoire of an automobile policy (Nature Tarif « A ») shows its immatriculation; the others have no such column', async () => {
+  getUnpaidStatement.mockResolvedValue({ limit: 5000, items: [
+    row('249', 'TECHNIC MARKETING', '2026-11-12', 541.037),
+    row('91', 'BOUKER TAHAR', '2026-11-20', 300, { nature_auto: true, immatriculation: '215 TU 4512', nom_compagnie: 'GAT' }),
+  ] });
+  render(<EtatImpayeModal onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('radio', { name: 'Détaillé' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  await screen.findByRole('button', { name: 'Envoyer (2 clients)' });
+  const [plain, auto] = screen.getAllByRole('table');
+  expect(within(plain).queryByRole('columnheader', { name: 'Immatriculation' })).not.toBeInTheDocument();
+  expect(within(auto).getByRole('columnheader', { name: 'Immatriculation' })).toBeInTheDocument();
+  expect(within(auto).getByText('215 TU 4512')).toBeInTheDocument();
+});

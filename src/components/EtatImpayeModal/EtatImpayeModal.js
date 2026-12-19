@@ -440,18 +440,22 @@ function MemoirePage({ client }) {
       <dt>Ville</dt><dd>{client.ville || '—'}</dd>
       <dt>Code postal</dt><dd>{client.cp ?? '—'}</dd>
     </dl>
-    {byCompany(client.rows).map(([name, rows]) => <section key={name} className="eti-company">
+    {byCompany(client.rows).map(([name, rows]) => {
+      // automobile policies (Nature Tarif « A » of their branch): their immatriculation is shown
+      const auto = rows.some((row) => row.nature_auto);
+      return <section key={name} className="eti-company">
       <h4>Compagnie : {name}</h4>
       <div className="eti-scroll"><table className="eti-table">
-        <thead><tr><th>N° Police</th><th>TC</th><th>Échéance</th><th className="eti-num">Prime</th><th className="eti-num">Solde</th><th>Risque</th><th>Observation</th></tr></thead>
+        <thead><tr><th>N° Police</th>{auto && <th>Immatriculation</th>}<th>TC</th><th>Échéance</th><th className="eti-num">Prime</th><th className="eti-num">Solde</th><th>Risque</th><th>Observation</th></tr></thead>
         <tbody>{rows.map((row) => <tr key={row.num_quittance}>
-          <td data-label="N° Police">{row.num_int}</td><td data-label="TC">{termOf(row)}</td><td data-label="Échéance">{formatDate(row.echeance)}</td>
+          <td data-label="N° Police">{row.num_int}</td>{auto && <td data-label="Immatriculation">{row.immatriculation || (row.nature_auto ? '—' : '')}</td>}<td data-label="TC">{termOf(row)}</td><td data-label="Échéance">{formatDate(row.echeance)}</td>
           <td data-label="Prime" className="eti-num">{money.format(amount(row.montant_quittance))}</td><td data-label="Solde" className="eti-num">{money.format(amount(row.solde))}</td>
           <td data-label="Risque">{row.risque}</td><td data-label="Observation">{row.observation}</td>
         </tr>)}</tbody>
-        <tfoot><tr className="eti-subtotal"><td colSpan={4}>Total compagnie</td><td className="eti-num">{money.format(total(rows))}</td><td colSpan={2} /></tr></tfoot>
+        <tfoot><tr className="eti-subtotal"><td colSpan={auto ? 5 : 4}>Total compagnie</td><td className="eti-num">{money.format(total(rows))}</td><td colSpan={2} /></tr></tfoot>
       </table></div>
-    </section>)}
+    </section>;
+    })}
     <p className="eti-client-total">Total client <b>{money.format(total(client.rows))}</b></p>
     {/* no account of the compagnie in Gestion des banques: no virement note (no RIB made up) */}
     {account && <div className="eti-remarque" aria-label="Règlement par virement">
