@@ -120,7 +120,8 @@ export function drawQuittance(data, images = {}, payment = paymentOf(data)) {
       plain(taxe, 367, y, 11, 'center');
     });
   bold(amount(montants.prime_totale), 505, 332, 11, 'center');
-  if (images.signature) pdf.image(images.signature, X(600), Y(310), 140 * UNIT, 50 * UNIT);
+  // the cachet of the agency (stamp and signature), centred under « Pour la Compagnie », at its own proportions
+  if (images.signature) pdf.image(images.signature, X(595), Y(310), 150 * UNIT, 85 * UNIT);
 
   // how it was paid
   const pay = data.reglements[data.reglements.length - 1];

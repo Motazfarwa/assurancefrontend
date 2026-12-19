@@ -5,6 +5,7 @@ import { useClient } from '../../contexts/ClientContext';
 import { navigate } from '../../navigation';
 import { listClientRecords, searchRecords, updateClientRecord } from '../../services/clientRecordsApi';
 import { getClientByCode, nationalityLabel } from '../../services/clientApi';
+import { agenceLabel, agenceOfClient } from '../../data/agences';
 import { listCompanies } from '../../services/companyApi';
 import { downloadClientExcel } from '../../services/clientExcelExport';
 import '../ClientManagement/ClientManagementPage.css';
@@ -371,7 +372,7 @@ export default function ClientPreviewPage() {
         {/* Shown only when the client has a contact code or a quérabilité: a name alone is legacy filler (CAFETIER, S, X…). */}
         <div className="preview-section-stack">
         {hasLien(client) && <DetailSection title="Lien"><Detail label="Code de contact" value={realValue(client.relatedCode)} /><Detail label="Nom du contact" value={realValue(client.relatedName)} /><Detail label="Quérabilité" value={realValue(client.relationship)} /></DetailSection>}
-        <DetailSection title="Informations du dossier"><Detail label="Type client" value={client.clientType} /><Detail label="Exonéré" value={client.taxExempt ? 'Oui' : 'Non'} /><Detail label="Observation" value={client.notes} /></DetailSection>
+        <DetailSection title="Informations du dossier"><Detail label="Type client" value={client.clientType} /><Detail label="Client rattaché à l’agence" value={agenceLabel(agenceOfClient(client))} /><Detail label="Exonéré" value={client.taxExempt ? 'Oui' : 'Non'} /><Detail label="Observation" value={client.notes} /></DetailSection>
         </div>
         </div>
       </article>

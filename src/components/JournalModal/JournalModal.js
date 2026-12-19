@@ -178,6 +178,9 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
   // Total général is Solde + Acompte.
   // An acompte still to declare (the quittance not fully paid) is listed but, as in the legacy JEQ, not in the journal.
   const journalRows = shown.filter((row) => !row.hors_journal);
+  // The total of the journal is that of its lines ticked (« Choix »): the montant à déclarer on the date.
+  const isTicked = (row) => (editable(row) ? chosen.has(config.key(row)) : Boolean(row.comptabilise));
+  const declaredRows = journalRows.filter(isTicked);
   const solde = (rows) => sum(rows.filter((row) => row.a_s === 'S'), 'montant');
   const acompte = (rows) => sum(rows.filter((row) => row.a_s === 'A'), 'montant');
 
@@ -302,8 +305,8 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
             <div><span>{config.heading}</span><h3>{!listed ? 'Choisissez la date' : state.loading ? 'Chargement…' : `${shown.length} ligne${shown.length > 1 ? 's' : ''} · ${ticked.length} choisie${ticked.length > 1 ? 's' : ''}`}</h3></div>
             <div className="jrn-actions">
               {kind === 'encaissement'
-                ? <div className="unpaid-total"><small>Total général du journal</small><strong>{fmt(sum(journalRows, 'montant'))} TND</strong>
-                  <small>dont déclaré {fmt(sum(journalRows.filter((row) => row.comptabilise), 'montant'))} · à déclarer {fmt(sum(journalRows.filter((row) => !row.comptabilise), 'montant'))}</small></div>
+                ? <div className="unpaid-total" aria-label="Montant à déclarer"><small>Montant à déclarer ({declaredRows.length} choisie{declaredRows.length > 1 ? 's' : ''})</small><strong>{fmt(sum(declaredRows, 'montant'))} TND</strong>
+                  <small>sur {fmt(sum(journalRows, 'montant'))} listés ({journalRows.length} ligne{journalRows.length > 1 ? 's' : ''})</small></div>
                 : <div className="unpaid-total"><small>Total choisi</small><strong>{fmt(sum(ticked, config.amount))} TND</strong></div>}
               <button type="button" className="expert-cancel" onClick={openSheet} disabled={!listed || !listedFor.compagnie || (config.tick ? !state.items.length : !selected.length && !(showDone && done.length))} title={listed && listedFor.compagnie ? undefined : 'Choisissez une compagnie puis « Lister »'}>Imprimer le journal</button>
               <button type="button" className="expert-cancel" onClick={() => setCashSheet(true)} disabled={!company} title={company ? undefined : 'Choisissez une compagnie'}>Feuille de caisse</button>
@@ -338,10 +341,10 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
                 </tr>;
               })}</tbody>
               {kind === 'encaissement' && <tfoot><tr className="jrn-total-row">
-                <td colSpan={allListed ? 7 : 6}>Total du journal ({journalRows.length} ligne{journalRows.length > 1 ? 's' : ''})</td>
-                <td className="cqi-number">{fmt(sum(journalRows, 'prime_cout'))}</td><td className="cqi-number">{fmt(solde(journalRows))}</td><td className="cqi-number">{fmt(acompte(journalRows))}</td>
-                <td className="cqi-number">{fmt(sum(journalRows, 'frais'))}</td><td className="cqi-number">{fmt(sum(journalRows, 'timbre'))}</td><td className="cqi-number">{fmt(sum(journalRows, 'comm'))}</td>
-                <td colSpan={3}>Total général : <b>{fmt(solde(journalRows) + acompte(journalRows))}</b></td>
+                <td colSpan={allListed ? 7 : 6}>Total à déclarer ({declaredRows.length} ligne{declaredRows.length > 1 ? 's' : ''} choisie{declaredRows.length > 1 ? 's' : ''})</td>
+                <td className="cqi-number">{fmt(sum(declaredRows, 'prime_cout'))}</td><td className="cqi-number">{fmt(solde(declaredRows))}</td><td className="cqi-number">{fmt(acompte(declaredRows))}</td>
+                <td className="cqi-number">{fmt(sum(declaredRows, 'frais'))}</td><td className="cqi-number">{fmt(sum(declaredRows, 'timbre'))}</td><td className="cqi-number">{fmt(sum(declaredRows, 'comm'))}</td>
+                <td colSpan={3}>Total général : <b>{fmt(solde(declaredRows) + acompte(declaredRows))}</b></td>
               </tr></tfoot>}
             </table></div>}
         </section>

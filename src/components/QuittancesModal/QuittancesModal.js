@@ -8,7 +8,8 @@ import EditQuittanceDialog from './EditQuittanceDialog';
 import ModuleLinks from '../ModuleLinks/ModuleLinks';
 import NewQuittanceDialog from './NewQuittanceDialog';
 import QuittancePrintPreview from './QuittancePrintPreview';
-import SignatureDialog from '../SignatureDialog/SignatureDialog';
+// the cachet of the agency (stamp and signature) put on every quittance printed, whatever the compagnie
+export const CACHET = `${process.env.PUBLIC_URL || ''}/cachets/cachet.png`;
 
 const COLUMNS = [
   ['num_quittance', 'N° quittance'], ['num_police', 'N° police'], ['code_client', 'Code client'], ['nom_client', 'Nom client'],
@@ -51,7 +52,6 @@ export default function QuittancesModal({ moduleId, onClose, onNavigate, availab
   const [state, setState] = useState({ loading: true, error: '', records: [] });
   const [editing, setEditing] = useState(null);
   const [creating, setCreating] = useState(false);
-  const [printing, setPrinting] = useState(null); // the quittance being signed before it is printed
   const [printed, setPrinted] = useState(null); // { record, signature }: the signed quittance shown, ready to print
   const [notice, setNotice] = useState('');
   const latest = useRef(0); // only the answer of the last search is shown (an older, slower one is dropped)
@@ -140,15 +140,10 @@ export default function QuittancesModal({ moduleId, onClose, onNavigate, availab
       actions={(record) => <>
         {canEdit(record) && <button type="button" onClick={() => setEditing(record)}>{user?.isAdmin ? 'Modifier' : 'Modifier la commission'}</button>}
         {/* the quittance shown as its PDF, to print or download */}
-        <button type="button" onClick={() => { setNotice(''); setPrinting(record); }} aria-label={`Imprimer la quittance ${record.num_quittance} en PDF`}>Imprimer PDF</button>
+        <button type="button" onClick={() => { setNotice(''); setPrinted({ record, signature: CACHET }); }} aria-label={`Imprimer la quittance ${record.num_quittance} en PDF`}>Imprimer PDF</button>
       </>}
     />
-    {/* « Imprimer PDF »: the quittance is signed first (drawn now, or the saved signature), then printed */}
-    {printing && <SignatureDialog title={`Signer la quittance ${String(printing.num_quittance).trim()}`} onClose={() => setPrinting(null)}
-      onSign={(image) => {
-        setPrinted({ record: printing, signature: image });
-        setPrinting(null);
-      }} />}
+    {/* « Imprimer PDF »: the quittance shown at once in PDF, with the cachet of the agency */}
     {printed && <QuittancePrintPreview record={printed.record} signature={printed.signature} onClose={() => setPrinted(null)} />}
     {creating && <NewQuittanceDialog moduleId={moduleId} onClose={() => setCreating(false)}
       onSaved={(number, client, numbers = [number]) => {

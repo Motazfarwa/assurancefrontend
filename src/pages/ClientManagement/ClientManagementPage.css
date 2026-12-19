@@ -418,3 +418,6 @@ label:has(> .client-field-error) input, label:has(> .client-field-error) select,
 .client-confirm h3 { margin: 0; color: #12232e; font-size: 16px; }
 .client-confirm p { margin: 0; color: #3d505b; font-size: 13px; line-height: 1.5; }
 .client-confirm footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }
+/* Type client · Type d'envoi · Client rattaché à l'agence on one row */
+.client-record-options.has-agence { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 560px) { .client-record-options.has-agence { grid-template-columns: 1fr; } }

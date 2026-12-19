@@ -4,6 +4,7 @@ import { searchRecords, updateClientRecord } from '../../services/clientRecordsA
 
 jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 't', user: { name: 'Admin', isAdmin: true } }) }));
 jest.mock('../../services/clientRecordsApi', () => ({ searchRecords: jest.fn(), updateClientRecord: jest.fn(), listQuittanceAttestations: () => Promise.resolve([{ num_attestation: 'N° A1', observation: '', date_attestation: '2026-12-16' }]) }));
+jest.mock('./QuittancePrintPreview', () => ({ record, signature }) => <div role="dialog" aria-label="Aperçu PDF">{record.num_quittance} · {signature}</div>);
 jest.mock('../../services/companyApi', () => ({ listCompanies: () => Promise.resolve([]), isBordereauCompany: () => true }));
 
 const month = { date_min: '2026-11-01', date_max: '2026-11-30' };
@@ -105,4 +106,13 @@ test('Modifier la quittance: a ristourne has no TC; a montant below what is paid
   expect(within(dialog).getByLabelText('TC')).toBeDisabled();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
   await waitFor(() => expect(updateClientRecord).toHaveBeenCalledWith('t', 'receipts', 'Q2', { type_quittance: 'R' }));
+});
+
+test('« Imprimer PDF » shows the quittance in PDF at once, with the cachet of the agency (no signature to choose)', async () => {
+  searchRecords.mockResolvedValue([{ num_quittance: '20261201054343', num_police: '011202661322', code_client: '5070', nom_client: 'RIARIO', echeance: '2026-12-19' }]);
+  render(<QuittancesModal moduleId="120" onClose={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Imprimer la quittance 20261201054343 en PDF' }));
+  expect(screen.getByRole('dialog', { name: 'Aperçu PDF' })).toHaveTextContent('20261201054343 · /cachets/cachet.png');
+  expect(screen.queryByText('Imprimer sans signature')).not.toBeInTheDocument();
+  expect(screen.queryByText(/Signer la quittance/)).not.toBeInTheDocument();
 });

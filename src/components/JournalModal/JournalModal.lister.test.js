@@ -191,3 +191,21 @@ test('a quittance comptabilisée then paid again by a pièce not comptabilisée:
   fireEvent.click(rest);
   await waitFor(() => expect(tickReceipts).toHaveBeenCalledWith('t', '2026-11-15', [{ num_quittance: '12690396', coche: true }]));
 });
+
+test('encaissement: the total is the montant à déclarer, the sum of the lines ticked', async () => {
+  getReceiptsJournal.mockResolvedValue({ items: [
+    line('1195883', { montant: 448.76, comm: 99.5, comptabilise: true, date_comptabilise: '2026-12-15' }),
+    line('1179535', { montant: 5295, comm: 708.75, comptabilise: true, date_comptabilise: '2026-12-15' }),
+    line('4888.2026', { montant: 3060.6, comm: 409.5 }),
+  ] });
+  render(<JournalModal kind="encaissement" moduleId="580" onClose={() => {}} />);
+  await openDetails();
+  fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-15' } });
+  const box = await screen.findByLabelText('Montant à déclarer');
+  await waitFor(() => expect(box).toHaveTextContent(/Montant à déclarer \(2 choisies\)5\s743,760 TND/));
+  expect(box).toHaveTextContent(/sur 8\s804,360 listés \(3 lignes\)/);
+  const total = screen.getByText(/Total à déclarer/).closest('tr');
+  expect(total).toHaveTextContent('Total à déclarer (2 lignes choisies)');
+  expect(total).toHaveTextContent(/Total général : 5\s743,760/);
+  expect(total).toHaveTextContent(/808,250/); // the commissions of the lines ticked
+});

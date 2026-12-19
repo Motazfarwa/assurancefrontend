@@ -11,6 +11,7 @@ import { DEFAULT_MEMOIRE_MESSAGE, DEFAULT_MEMOIRE_SUBJECT, fillMemoire } from '.
 import { getMessageType } from '../../services/fraisApi';
 import BulkSendDialog from './BulkSendDialog';
 import { listBanques } from '../../services/banqueApi';
+import { agenceOfClient, agenceOfVille } from '../../data/agences';
 
 const money = new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const amount = (value) => Number(value || 0);
@@ -397,11 +398,9 @@ export function accountOf(banques, codeCompagnie) {
   const beneficiaire = String(account.prenom_proprietaire || '').trim() || 'Assurance Jemmali';
   return { rib: String(account.num_compte_b).trim(), beneficiaire, banque: String(account.nom_proprietaire || '').trim() || bankName(account) };
 }
-// The agency of a client, from the ville of its mémoire: Hammamet for a ville Hammamet or Mrezga, however it is written
-// (HAMMAMET NORD, HAMMAET, M'RAZGA, MREZGUA), Tunis for any other one (Hammam-Lif, Mhamdia… are not Hammamet). As
-// agence_of_ville of agences.py.
-const HAMMAMET_VILLE = /(^|[^a-z])(h+a+m+a*m*e*t|m'*\s*r[ae]z+gu?a)/i;
-export const agenceOfVille = (ville) => (HAMMAMET_VILLE.test(String(ville || '')) ? 'hammamet' : 'tunis');
+// The agency of a client (src/data/agences.js): the one it is rattaché to in its file (« agence » given by the API), else
+// the one of the ville of its mémoire.
+export { agenceOfVille };
 // The users who choose the agency of the mémoires de règlement: the administrator and Bouazzi (« Bouazzi M. », however
 // it is written: case, dot, spaces).
 const AGENCE_USERS = ['bouazzi'];
@@ -615,7 +614,7 @@ function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans,
   // A mémoire with nothing to pay (Total client 0,000: its quittances covered by pièces en instance) is not shown nor sent.
   const clients = useMemo(() => byClient(rawItems).map((client) => (memoire ? { ...client, rows: topCompany(client.rows) } : client))
     .filter((client) => !detail || dossier || total(client.rows) > 0.0005)
-    .filter((client) => !chooseAgence || !agence || agenceOfVille(client.ville) === agence), [rawItems, memoire, detail, dossier, chooseAgence, agence]);
+    .filter((client) => !chooseAgence || !agence || agenceOfClient(client) === agence), [rawItems, memoire, detail, dossier, chooseAgence, agence]);
   const items = useMemo(() => (memoire ? clients.flatMap((client) => client.rows) : rawItems), [memoire, clients, rawItems]);
   const grandTotal = useMemo(() => total(items), [items]);
   useEffect(() => {
