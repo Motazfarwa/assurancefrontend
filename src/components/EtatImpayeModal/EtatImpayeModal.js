@@ -372,11 +372,13 @@ export function accountOf(banques, codeCompagnie) {
 // agence_of_ville of agences.py.
 const HAMMAMET_VILLE = /(^|[^a-z])(h+a+m+a*m*e*t|m'*\s*r[ae]z+gu?a)/i;
 export const agenceOfVille = (ville) => (HAMMAMET_VILLE.test(String(ville || '')) ? 'hammamet' : 'tunis');
-// The users who choose the agency of the mémoires de règlement: the administrator and Bouazzi M.
-const AGENCE_USERS = ['bouazzi m.'];
+// The users who choose the agency of the mémoires de règlement: the administrator and Bouazzi (« Bouazzi M. », however
+// it is written: case, dot, spaces).
+const AGENCE_USERS = ['bouazzi'];
 export function canChooseAgence(user) {
   if (!user) return false;
-  return Boolean(user.isAdmin) || AGENCE_USERS.includes(String(user.username || user.name || '').trim().toLowerCase());
+  const name = String(user.username || user.name || '').toLowerCase().replace(/[^a-z]/g, '');
+  return Boolean(user.isAdmin) || name === 'admin' || AGENCE_USERS.some((key) => name === key || name === `${key}m`);
 }
 
 export const AGENCE_CHOICES = [['', 'Toutes les agences'], ['tunis', 'Agence Tunis'], ['hammamet', 'Agence Hammamet']];

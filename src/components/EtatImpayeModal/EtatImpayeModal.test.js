@@ -190,6 +190,8 @@ test('Détaillé: the administrator chooses the mémoires of the agence Tunis or
 test('the administrator and Bouazzi M. choose the agence of the mémoires; the other users do not', () => {
   expect(canChooseAgence({ name: 'Admin', username: 'Admin', isAdmin: true })).toBe(true);
   expect(canChooseAgence({ name: 'Bouazzi M.', username: 'Bouazzi M.', isAdmin: false })).toBe(true);
+  expect(canChooseAgence({ name: 'BOUAZZI M', username: 'BOUAZZI M', isAdmin: false })).toBe(true);
+  expect(canChooseAgence({ name: 'bouazzi', username: 'bouazzi', isAdmin: false })).toBe(true);
   expect(canChooseAgence({ name: 'May M.', username: 'May M.', isAdmin: false })).toBe(false);
   expect(canChooseAgence({ name: 'Maaoui E.', username: 'Maaoui E.', isAdmin: false })).toBe(false);
   expect(canChooseAgence(null)).toBe(false);
