@@ -73,4 +73,12 @@ export function completeRib(number, isAttijari) {
 }
 
 export const showRib = (value) => digitsOf(value).replace(/^(\d{2})(\d{3})(\d{3})(\d{10})(\d{2})$/, '$1 $2 $3 $4 $5');
+// A RIB written by 4 digits, as on the mémoire de règlement and in Gestion des banques: 0407 6161 0094 9922 1163.
+export const ribBy4 = (value) => (digitsOf(value).match(/.{1,4}/g) || []).join(' ');
+// The RIB of an account kept as its IBAN (TN59 + the 20 digits of the RIB); a RIB typed is kept as that IBAN.
+export const ribOfIban = (value) => {
+  const text = String(value || '').replace(/\s/g, '').toUpperCase();
+  return digitsOf(text.startsWith('TN59') ? text.slice(4) : text);
+};
+export const ibanOfRib = (value) => (digitsOf(value) ? `TN59${digitsOf(value).slice(0, 20)}` : '');
 export const showIban = (value) => String(value || '').replace(/\s/g, '').toUpperCase().replace(/(.{4})(?=.)/g, '$1 ');

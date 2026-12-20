@@ -9,7 +9,9 @@ test('a client is of the agency it is rattaché to, else of its ville (Hammamet 
   expect(agenceOfVille("M'RAZGA")).toBe('hammamet');
   expect(agenceOfVille('HAMMAM LIF')).toBe('tunis');
   expect(agenceOfClient({ homeCity: 'HAMMAMET' })).toBe('hammamet');
-  expect(agenceOfClient({ homeCity: '.', officeCity: 'MREZGA' })).toBe('hammamet'); // a placeholder ville: the second address
+  expect(agenceOfClient({ homeAddress: '.', homeCity: '.', officeAddress: 'ZONE TOURISTIQUE', officeCity: 'MREZGA' })).toBe('hammamet'); // a placeholder: the Bureau address
+  expect(agenceOfClient({ homeAddress: 'RUE X', homeCity: 'TUNIS', officeAddress: 'AV Y', officeCity: 'HAMMAMET', correspondence: 'Bureau' })).toBe('hammamet'); // Bureau chosen
+  expect(agenceOfClient({ homeAddress: 'RUE X', homeCity: 'TUNIS', officeAddress: 'AV Y', officeCity: 'HAMMAMET', correspondence: 'Domicile' })).toBe('tunis');
   expect(agenceOfClient({ homeCity: 'HAMMAMET', agence: 'tunis' })).toBe('tunis'); // the choice wins
   expect(agenceOfClient({ ville: 'TUNIS', agence: 'hammamet' })).toBe('hammamet'); // a row of the état
   expect(agenceLabel('hammamet')).toBe('Hammamet');

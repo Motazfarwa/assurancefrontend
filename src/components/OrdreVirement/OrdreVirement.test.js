@@ -61,10 +61,11 @@ test('GAT: only the 4 fields; Aperçu shows the two letters of the feuille, as t
   expect(screen.getByLabelText('Feuille de caisse du')).toHaveValue('2020-12-15'); // the latest half month reached
   userEvent.type(screen.getByLabelText('N° feuille de caisse'), '202611459');
   const [solde, commission] = await apercu();
-  expect(solde).toHaveTextContent('Compte : 04 076 161 0094249232 37');
+  expect(solde).toHaveTextContent('Compte : 0407 6161 0094 2492 3237');
   expect(solde).toHaveTextContent(/la somme de Vingt Sept Mille Deux Cents Dinars ,52\d Millimes/);
   expect(solde).toHaveTextContent('GAT ASSURANCES');
-  expect(solde).toHaveTextContent('TN59 0800 5000 6510 0078 0671');
+  expect(solde).toHaveTextContent('RIB:0800 5000 6510 0078 0671');
+  expect(solde).not.toHaveTextContent(/IBAN|TN59/); // the RIB only, by 4 digits
   expect(solde).toHaveTextContent('Règlement Feuille De Caisse N°202611459');
   expect(commission).toHaveTextContent(/Six Mille Vingt Quatre Dinars ,6\d\d Millimes/);
   expect(commission).toHaveTextContent('WALID JEMMALI AGENCE');
@@ -85,12 +86,13 @@ test('another compagnie: nothing invented, the administrator types its details o
   userEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Coordonnées bancaires de BH incomplètes');
   expect(screen.queryByTestId('apercu')).not.toBeInTheDocument();
-  expect(screen.getByLabelText(/N° de compte/)).toHaveValue('04 076 161 0094992211 63'); // from Gestion des banques
-  expect(screen.getAllByLabelText('IBAN')[0]).toHaveValue('');
+  expect(screen.getByLabelText(/N° de compte/)).toHaveValue('0407 6161 0094 9922 1163'); // from Gestion des banques
+  expect(screen.getAllByLabelText('RIB (20 chiffres)')[0]).toHaveValue('');
   userEvent.type(screen.getAllByLabelText('Bénéficiaire')[0], 'X');
   userEvent.type(screen.getAllByLabelText('Banque du bénéficiaire')[0], 'Y');
   userEvent.type(screen.getAllByLabelText('Adresse')[0], 'Z');
-  userEvent.type(screen.getAllByLabelText('IBAN')[0], gat.iban);
+  userEvent.type(screen.getAllByLabelText('RIB (20 chiffres)')[0], '08005000651000780671');
+  expect(screen.getAllByLabelText('RIB (20 chiffres)')[0]).toHaveValue('0800 5000 6510 0078 0671');
   userEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Enregistrez les coordonnées bancaires');
   userEvent.click(screen.getByRole('button', { name: 'Enregistrer les coordonnées' }));

@@ -44,7 +44,7 @@
   body * { visibility: hidden; }
   .jrn-sheet, .jrn-sheet * { visibility: visible; }
   .jrn-sheet-backdrop { position: static; padding: 0; background: none; }
-  .jrn-sheet { position: absolute; top: 0; left: 0; width: 100%; padding: 0; overflow: visible; box-shadow: none; }
+  .jrn-sheet { position: absolute; top: 0; left: 0; right: 0; box-sizing: border-box; width: 100%; margin: 0 auto; padding: 0; overflow: visible; box-shadow: none; }
   .jrn-sheet-table { min-width: 0; }
 }
 
@@ -53,7 +53,14 @@
 .jrn-open { min-height: 35px; padding: 0 16px; font: inherit; font-size: 10px; font-weight: 650; }
 .jrn-hint { margin: 12px 0 0; color: #71838d; font-size: 10px; }
 .jrn-cash-company { display: grid; gap: 4px; font-size: 12px; }
-.jrn-cash-table { min-width: 720px; margin-top: 14px; }
+/* the feuille de caisse: centred, on an A4 landscape page when printed */
+.jrn-sheet:has(.jrn-cash-table) { box-sizing: border-box; max-width: 1000px; margin: 0 auto; }
+.jrn-cash-table { min-width: 720px; margin: 18px auto 0; font-size: 11.5px; }
+.jrn-cash-table th, .jrn-cash-table td { padding: 5px 8px; }
+@media print {
+  @page jrnFC { size: A4 landscape; margin: 12mm; }
+  .jrn-sheet:has(.jrn-cash-table) { page: jrnFC; max-width: none; }
+}
 .jrn-cash-table td:first-child { min-width: 240px; }
 .jrn-cash-table tr.jrn-cumul td { border-left: 0; border-right: 0; text-align: center; }
 .jrn-cash-table tr.jrn-cumul td:first-child { text-align: left; }
@@ -111,21 +118,23 @@
 .jrn-return-table td.cqi-verser small { display: block; color: #9a4b3c; font-size: 9px; white-space: nowrap; }
 
 /* Feuille de caisse, "Détails": the company's summary sheet */
-.jrn-details { width: min(560px, 100%); margin: 0 auto; }
-.jrn-details-head { display: grid; justify-items: center; gap: 4px; margin-bottom: 14px; font-size: 11px; }
-.jrn-details-head strong { font-size: 12px; }
+.jrn-details { width: min(620px, 100%); margin: 0 auto; font-size: 12px; }
+.jrn-details-head { display: grid; justify-items: center; gap: 4px; margin-bottom: 16px; font-size: 12px; }
+.jrn-details-head strong { font-size: 13.5px; }
+.jrn-details .jrn-sheet-table { font-size: 11px; }
 .jrn-details-table { min-width: 0; }
 .jrn-details-table tbody td { border-top: 0; border-bottom: 0; height: 20px; }
-.jrn-detail-steps { width: 80%; margin: 18px 0 0 6px; border-collapse: collapse; font-size: 10.5px; }
+/* the calculation lines and results aligned with the table above (its full width, amounts on its right edge) */
+.jrn-detail-steps { width: 100%; margin: 18px 0 0; border-collapse: collapse; font-size: 11.5px; }
 .jrn-detail-steps td { padding: 1px 6px; }
 .jrn-detail-steps td.num { text-align: right; font-variant-numeric: tabular-nums; }
-.jrn-detail-result { display: flex; justify-content: space-between; width: 80%; margin: 8px 0 0; padding: 6px 6px 0; border-top: 1px solid #333; font-size: 11px; }
+.jrn-detail-result { box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; width: 100%; margin: 8px 0 0; padding: 6px 6px 0; border-top: 1px solid #333; font-size: 12px; }
 .jrn-detail-box { padding: 1px 16px; border: 1.5px solid #111; }
-.jrn-details h4 { margin: 22px 0 0 6px; font-size: 11px; }
+.jrn-details h4 { margin: 22px 0 0 6px; font-size: 12px; }
 
 /* Feuille de caisse, "Détails" on an A4 page of its own tab, with the ± 1 DT correction of the solde / montant à déclarer */
 .jrn-a4 { box-sizing: border-box; width: 210mm; max-width: 100%; min-height: 297mm; margin: 0 auto; padding: 16mm 14mm; overflow: visible; }
-.jrn-a4 .jrn-details { width: 100%; max-width: 150mm; }
+.jrn-a4 .jrn-details { width: 100%; max-width: 170mm; }
 .jrn-a4-tools { display: flex; justify-content: center; gap: 8px; margin: 0 auto 12px; }
 .jrn-a4-tools button { min-height: 36px; padding: 0 16px; font: inherit; font-size: 11px; font-weight: 650; }
 .jrn-a4-edit { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; box-sizing: border-box; width: 210mm; max-width: 100%; margin: 0 auto 12px; padding: 14px 16px; border: 1px solid #cfe0dc; border-radius: 10px; background: #fff; }
@@ -137,7 +146,7 @@
 .jrn-a4-edit-actions button { min-height: 36px; padding: 0 16px; }
 .jrn-a4-error, .jrn-a4-note { box-sizing: border-box; width: 210mm; max-width: 100%; margin: 0 auto 12px; }
 .jrn-a4-note { padding: 8px 12px; border-radius: 8px; background: #fff6e6; color: #8a6116; font-size: 11px; }
-.jrn-detail-remark { width: 80%; margin: 18px 0 0 6px; font-size: 11px; }
+.jrn-detail-remark { width: 100%; margin: 18px 0 0; font-size: 11.5px; }
 .jrn-detail-remark small { display: block; margin-top: 3px; color: #555; font-size: 9.5px; }
 @media (max-width: 640px) { .jrn-a4 { min-height: 0; padding: 18px 12px; } .jrn-a4-edit { grid-template-columns: 1fr; } }
 @media print {

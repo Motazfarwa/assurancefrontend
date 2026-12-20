@@ -4,7 +4,7 @@ import { getCashAdjustment, getCashPeriods, getCashSheet, getCompanyAccounts, li
 import { listTransferAccounts, saveTransferAccount } from '../../services/virementApi';
 import { cashSheetLines, journalDay } from '../JournalModal/FeuilleCaisse';
 import NewWindow, { openReportWindow } from '../NewWindow/NewWindow';
-import { amountSentence, completeRib, ibanOk, ribOk, showIban, showRib } from './virement';
+import { amountSentence, completeRib, ibanOfRib, ibanOk, ribBy4, ribOfIban, ribOk } from './virement';
 import './OrdreVirement.css';
 
 const formatDate = (value) => (value ? String(value).slice(0, 10).split('-').reverse().join('/') : '');
@@ -12,6 +12,7 @@ const localToday = () => {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 };
+const digitsOnly = (value) => String(value || '').replace(/\D/g, '').slice(0, 20);
 const round3 = (value) => Math.round(Number(value) * 1000) / 1000;
 const EMPTY = { beneficiaire: '', banque: '', adresse: '', iban: '', banque_debit: '', compte_debit: '' };
 const payeeOk = (account) => Boolean(account.beneficiaire.trim() && account.banque.trim() && account.adresse.trim() && ibanOk(account.iban));
@@ -23,8 +24,9 @@ const RS_APART = ['3', '14'];
 
 // One letter to the bank, on an A4 page.
 function Letter({ date, debit, amount, payee, motif }) {
-  const rib = showRib(debit.compte_debit);
-  const lines = [['Bénéficiaire', payee.beneficiaire], ['Banque du bénéficiaire', payee.banque], ['Adresse', payee.adresse], ['IBAN', showIban(payee.iban)], ['Motif', motif]];
+  // the RIBs written by 4 digits, as on the mémoire de règlement (the IBAN kept is not printed: its RIB only)
+  const rib = ribBy4(debit.compte_debit);
+  const lines = [['Bénéficiaire', payee.beneficiaire], ['Banque du bénéficiaire', payee.banque], ['Adresse', payee.adresse], ['RIB', ribBy4(ribOfIban(payee.iban))], ['Motif', motif]];
   return <article className="ov-letter">
     <p className="ov-right">Tunis, le {formatDate(date)}</p>
     <p className="ov-bank">{debit.banque_debit}<br />M. le directeur d’agence</p>
@@ -135,7 +137,6 @@ export default function OrdreVirementDialog({ onClose }) {
   }, [onClose]);
 
   const company = companies.find((item) => String(item.code_compagnie) === compagnie);
-  const sheet = periods?.find((item) => item.jour === jour);
   const same = (values, code) => Object.keys(EMPTY).every((key) => values[key] === (accounts?.comptes[code]?.[key] || ''));
   const unsaved = Boolean(draft && agency && accounts) && (!same(draft, compagnie) || !same(agency, AGENCY));
   const rsApart = RS_APART.includes(compagnie);
@@ -192,11 +193,14 @@ export default function OrdreVirementDialog({ onClose }) {
     } catch (openError) { setError(openError.message); }
   }
 
-  const input = (values, setValues, key, label, show = (value) => value, invalid = false) => <label key={key}>{label}
-    <input value={show(values[key])} readOnly={readOnly} aria-invalid={invalid || undefined} onChange={(event) => { setNotice(''); setValues({ ...values, [key]: event.target.value }); }} /></label>;
+  const input = (values, setValues, key, label, show = (value) => value, invalid = false, parse = (value) => value) => <label key={key}>{label}
+    <input value={show(values[key])} readOnly={readOnly} aria-invalid={invalid || undefined} onChange={(event) => { setNotice(''); setValues({ ...values, [key]: parse(event.target.value) }); }} /></label>;
+  // a RIB typed by 4 digits as it is entered (20 digits)
+  const ribInput = (value) => ribBy4(value).slice(0, 24);
   const payeeFields = (values, setValues) => [
     input(values, setValues, 'beneficiaire', 'Bénéficiaire'), input(values, setValues, 'banque', 'Banque du bénéficiaire'), input(values, setValues, 'adresse', 'Adresse'),
-    input(values, setValues, 'iban', 'IBAN', (value) => (ibanOk(value) ? showIban(value) : value), Boolean(values.iban) && !ibanOk(values.iban)),
+    // the RIB of the account (kept as its IBAN, TN59 + the RIB, as the server expects)
+    input(values, setValues, 'iban', 'RIB (20 chiffres)', (value) => ribBy4(ribOfIban(value)), Boolean(values.iban) && !ibanOk(values.iban), (value) => ibanOfRib(ribOfIban(value))),
   ];
 
   return <div className="chq-backdrop" role="presentation">
@@ -218,11 +222,10 @@ export default function OrdreVirementDialog({ onClose }) {
           <label>N° feuille de caisse<input value={numero} maxLength={20} placeholder="Facultatif" onChange={(event) => setNumero(event.target.value)} disabled={!jour} /></label>
           <label>Date de la lettre<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
         </div>
-        {sheet && !sheet.validation && <p className="ov-warn">La feuille de caisse du {formatDate(jour)} n’est pas encore validée : ses montants peuvent changer.</p>}
         {showBank && !readOnly && draft && agency && <>
           <fieldset className="chq-group ov-fields"><legend>Compte à débiter</legend>
             {input(draft, setDraft, 'banque_debit', 'Banque (destinataire de la lettre)')}
-            {input(draft, setDraft, 'compte_debit', 'N° de compte (RIB, 20 chiffres)', (value) => (ribOk(value) ? showRib(value) : value), Boolean(draft.compte_debit) && !ribOk(draft.compte_debit))}
+            {input(draft, setDraft, 'compte_debit', 'N° de compte (RIB, 20 chiffres)', ribInput, Boolean(draft.compte_debit) && !ribOk(draft.compte_debit), (value) => digitsOnly(value))}
           </fieldset>
           <fieldset className="chq-group ov-fields"><legend>Compte de {company?.nom_compagnie}</legend>{payeeFields(draft, setDraft)}</fieldset>
           <fieldset className="chq-group ov-fields"><legend>Compte de l’agence (commissions, toutes les compagnies)</legend>{payeeFields(agency, setAgency)}</fieldset>
