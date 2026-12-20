@@ -97,13 +97,6 @@ function byCompany(rows) {
   });
   return [...groups.entries()];
 }
-// The mémoire de règlement of a client with quittances at several compagnies shows only the compagnie with the
-// highest amount to pay (the first one on a tie).
-function topCompany(rows) {
-  const companies = byCompany(rows);
-  if (companies.length < 2) return rows;
-  return companies.reduce((best, entry) => (total(entry[1]) > total(best[1]) + 0.0005 ? entry : best))[1];
-}
 // Printed under « Total client » on the mémoire de règlement (the same text is on the PDF sent, memoire.py). The RIB is
 // the N° compte bancaire of the compagnie's account in « Gestion des banques » (active, technique, of that compagnie).
 export const MEMOIRE_REMARQUE = [
@@ -231,7 +224,7 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
         ...(params.type_client ? [['Type client', params.type_client === 'S' ? 'Société' : 'Particulier']] : []),
       ];
       // Détaillé: the mémoires with something to pay only (as the preview shows them).
-      const toPay = !relance && !dossiers && filters.view === 'detail' ? byClient(items).some((client) => total(topCompany(client.rows)) > 0.0005) : items.length > 0;
+      const toPay = !relance && !dossiers && filters.view === 'detail' ? byClient(items).some((client) => total(client.rows) > 0.0005) : items.length > 0;
       if (dossiers ? !dossiers.some((dossier) => dossier.items.length) : !toPay) setError('Aucune quittance impayée ne correspond aux critères.');
       else setPreview({ filtres, items, limit: body.limit, detail: !relance && filters.view === 'detail', sans: filters.piece === 'sans', groups, dossiers, recovery, compagnie,
         criteria: { piece: params.piece, date_debut: params.date_debut, date_fin: params.date_fin, code_compagnie: params.code_compagnie, tc: params.tc } });
@@ -430,8 +423,11 @@ function bankName(account) {
 
 function MemoirePage({ client }) {
   const banques = useContext(BanquesContext);
-  // the compagnie of the mémoire (only one is kept: the one with the most to pay)
-  const account = accountOf(banques, client.rows.find((row) => row.code_compagnie != null)?.code_compagnie);
+  // every compagnie of the client is on its mémoire (its total is the état's), each with its account in Gestion des
+  // banques (none: no RIB made up); several: each row of boxes starts with its compagnie
+  const accounts = byCompany(client.rows)
+    .map(([name, rows]) => [name, accountOf(banques, rows.find((row) => row.code_compagnie != null)?.code_compagnie)])
+    .filter(([, account]) => account);
   return <article className="eti-page">
     {letterhead('MÉMOIRE DE RÈGLEMENT', null, null, false)}
     <dl className="eti-client-card">
@@ -461,14 +457,15 @@ function MemoirePage({ client }) {
     })}
     <p className="eti-client-total">Total client <b>{money.format(total(client.rows))}</b></p>
     {/* no account of the compagnie in Gestion des banques: no virement note (no RIB made up) */}
-    {account && <div className="eti-remarque" aria-label="Règlement par virement">
+    {accounts.length > 0 && <div className="eti-remarque" aria-label="Règlement par virement">
       <p>{MEMOIRE_REMARQUE[0]}</p>
-      {/* one row of boxes: Bénéficiaire, Banque, RIB */}
-      <dl className="eti-compte">
+      {/* one row of boxes per compagnie: (Compagnie,) Bénéficiaire, Banque, RIB */}
+      {accounts.map(([name, account]) => <dl key={name} className="eti-compte" aria-label={`Compte ${name}`}>
+        {accounts.length > 1 && <div className="eti-compte-cie"><dt>Compagnie</dt><dd>{name}</dd></div>}
         <div><dt>Bénéficiaire</dt><dd>{account.beneficiaire}</dd></div>
         {account.banque && <div><dt>Banque</dt><dd>{account.banque}</dd></div>}
         <div className="eti-compte-rib"><dt>RIB</dt><dd>{ribDisplay(account.rib)}</dd></div>
-      </dl>
+      </dl>)}
       <p>{MEMOIRE_REMARQUE[2]}</p>
       <p>{MEMOIRE_REMARQUE[3]}</p>
     </div>}
@@ -615,9 +612,10 @@ function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans,
     return () => { active = false; };
   }, [banquesToken, memoire]);
   // A mémoire with nothing to pay (Total client 0,000: its quittances covered by pièces en instance) is not shown nor sent.
-  const clients = useMemo(() => byClient(rawItems).map((client) => (memoire ? { ...client, rows: topCompany(client.rows) } : client))
+  // A mémoire holds every compagnie of its client: the totals are the état's.
+  const clients = useMemo(() => byClient(rawItems)
     .filter((client) => !detail || dossier || total(client.rows) > 0.0005)
-    .filter((client) => !chooseAgence || !agence || agenceOfClient(client) === agence), [rawItems, memoire, detail, dossier, chooseAgence, agence]);
+    .filter((client) => !chooseAgence || !agence || agenceOfClient(client) === agence), [rawItems, detail, dossier, chooseAgence, agence]);
   const items = useMemo(() => (memoire ? clients.flatMap((client) => client.rows) : rawItems), [memoire, clients, rawItems]);
   const grandTotal = useMemo(() => total(items), [items]);
   useEffect(() => {
@@ -667,7 +665,7 @@ function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans,
       <button type="button" className="expert-cancel" onClick={() => setCurrent(current - 1)} disabled={current === 0} aria-label="Dossier précédent">◀</button>
       <div className="eti-dossier-tabs">{dossiers.map((item, index) => (
         <button key={item.code_client} type="button" className={index === current ? 'is-current' : ''} onClick={() => setCurrent(index)} aria-current={index === current ? 'page' : undefined}>
-          <small>{RELATIONS[item.relation]}</small><b>{item.code_client}</b> {item.nom_client}<em>{money.format(total(topCompany(item.items)))}</em>
+          <small>{RELATIONS[item.relation]}</small><b>{item.code_client}</b> {item.nom_client}<em>{money.format(total(item.items))}</em>
         </button>
       ))}</div>
       <button type="button" className="expert-cancel" onClick={() => setCurrent(current + 1)} disabled={current === dossiers.length - 1} aria-label="Dossier suivant">▶</button>

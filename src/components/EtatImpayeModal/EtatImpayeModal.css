@@ -220,6 +220,7 @@
 .eti-remarque .eti-compte { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 7px; }
 .eti-remarque .eti-compte > div { flex: 1 1 140px; min-width: 0; padding: 3px 9px 4px; border: 1px solid #5b6b73; border-radius: 3px; background: #fff; }
 .eti-remarque .eti-compte > .eti-compte-rib { flex-grow: 1.35; }
+.eti-remarque .eti-compte > .eti-compte-cie { flex-grow: .8; }
 .eti-remarque .eti-compte dt { font-size: 7.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #5b6b73; }
 .eti-remarque .eti-compte dd { margin: 1px 0 0; font-size: 11px; font-weight: 800; letter-spacing: .02em; overflow-wrap: anywhere; }
 .eti-bulk-table .eti-bulk-section th { padding: 7px 10px; background: #eaf3f2; color: #1d5f57; font-size: 12px; font-weight: 750; text-align: left; }
