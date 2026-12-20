@@ -4,6 +4,7 @@ import { getCashPeriods, getCashSheet, getCashValidation, getCompanyAccounts, ge
 
 jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 't', user: { name: 'Sami' } }) }));
 jest.mock('../NewWindow/NewWindow', () => ({ __esModule: true, default: () => null, openReportWindow: jest.fn() }));
+jest.mock('../OrdreVirement/OrdreVirementDialog', () => ({ __esModule: true, default: ({ initialCompagnie, initialJour }) => <div role="dialog" aria-label="Ordre de virement">{`${initialCompagnie} ${initialJour}`}</div> }));
 jest.mock('../../services/journalApi', () => ({
   getCashAdjustment: jest.fn(), getCashPeriods: jest.fn(), getCashSheet: jest.fn(() => new Promise(() => {})), saveCashAdjustment: jest.fn(), listJournalCompanies: jest.fn(),
   getCompanyAccounts: jest.fn(), getReceiptsJournal: jest.fn(), getExpensesJournal: jest.fn(), getCashValidation: jest.fn(), validateCashSheet: jest.fn(),
@@ -64,8 +65,36 @@ test('the Aperçu of the feuille de caisse has "Valider": after a confirmation t
   expect(await within(dialog).findByRole('option', { name: 'B12 — BIAT CARTE · 0800' })).toBeInTheDocument();
   expect(getCompanyAccounts).toHaveBeenCalledWith('t', 4);
   expect(within(dialog).getByRole('button', { name: 'Oui, valider' })).toBeDisabled();
-  fireEvent.change(within(dialog).getByLabelText('N° du chèque'), { target: { value: '5544332' } });
+  fireEvent.change(within(dialog).getByLabelText('N° du chèque 1'), { target: { value: '5544332' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Oui, valider' }));
-  await waitFor(() => expect(validateCashSheet).toHaveBeenCalledWith('t', { compagnie: 4, jour: journalDay(), code_banque: 'B12', num_cheque: '5544332' }));
+  await waitFor(() => expect(validateCashSheet).toHaveBeenCalledWith('t', { compagnie: 4, jour: journalDay(), code_banque: 'B12', num_cheques: ['5544332'], virement: false }));
   expect(await screen.findByText(/Feuille validée le/)).toBeInTheDocument();
+  // not paid by virement: no « Ordre virement »
+  expect(screen.queryByRole('button', { name: 'Ordre virement' })).not.toBeInTheDocument();
+});
+
+test('several cheques and « Virement » at the validation; the feuille validated with virement has « Ordre virement » beside « Détails »', async () => {
+  getCashSheet.mockResolvedValue({ journaux: [{ jour: journalDay(), quittances: 1, primes: 100, tq: 0, commission: 10, frais: 0 }], depenses: [] });
+  validateCashSheet.mockResolvedValue({ validation: { jour: journalDay(), quittances: 1, encaissements: 100, depenses: 0, montant_depenses: 0, utilisateur: 'Sami', date_saisie: '2026-11-11T16:00', code_banque: 'B12', num_cheque: '111, 222', virement: true } });
+  render(<FeuilleCaisseModal moduleId="590" onClose={() => {}} />);
+  await screen.findByRole('option', { name: 'CARTE' });
+  fireEvent.change(screen.getByLabelText('Compagnie'), { target: { value: '4' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Valider' }));
+  const dialog = screen.getByRole('alertdialog', { name: 'Valider la feuille de caisse ?' });
+  await within(dialog).findByRole('option', { name: 'B12 — BIAT CARTE · 0800' });
+  // « Virement » alone is enough to validate
+  fireEvent.click(within(dialog).getByLabelText('Virement'));
+  expect(within(dialog).getByRole('button', { name: 'Oui, valider' })).toBeEnabled();
+  fireEvent.change(within(dialog).getByLabelText('N° du chèque 1'), { target: { value: ' 111 ' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: '+ Ajouter un chèque' }));
+  fireEvent.change(within(dialog).getByLabelText('N° du chèque 2'), { target: { value: '222' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: '+ Ajouter un chèque' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Retirer le chèque 3' }));
+  expect(within(dialog).queryByLabelText('N° du chèque 3')).not.toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Oui, valider' }));
+  await waitFor(() => expect(validateCashSheet).toHaveBeenCalledWith('t', { compagnie: 4, jour: journalDay(), code_banque: 'B12', num_cheques: ['111', '222'], virement: true }));
+  expect(await screen.findByText(/Chèques N° 111, 222 · Virement · compte B12/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Ordre virement' }));
+  expect(screen.getByRole('dialog', { name: 'Ordre de virement' })).toHaveTextContent(`4 ${journalDay()}`);
 });

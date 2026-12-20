@@ -5,6 +5,7 @@ import {
 } from '../../services/journalApi';
 import NewWindow, { openReportWindow } from '../NewWindow/NewWindow';
 import { pageDate } from './JournalPeriods';
+import OrdreVirementDialog from '../OrdreVirement/OrdreVirementDialog';
 import '../ExpertManagementModal/ExpertManagementModal.css';
 import '../AgencyUnpaidModal/AgencyUnpaidModal.css';
 import '../AcompteModal/AcompteModal.css';
@@ -190,14 +191,18 @@ const periodTitle = (debut, fin) => {
 // "Valider" the feuille de caisse of a company on a day, after a confirmation: the encaissements and the dépenses still to
 // declare (or those chosen in a journal: selection { quittances } / { depenses }) are declared on that day. Once validated,
 // who validated it and when.
-export function CashValidation({ company, jour, selection, summary, onValidated }) {
+// onState(validation): the validation of the feuille as it is read or made (null: not validated).
+export function CashValidation({ company, jour, selection, summary, onValidated, onState }) {
   const { accessToken } = useAuth();
   const [validation, setValidation] = useState(undefined); // undefined: loading, null: not validated
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [accounts, setAccounts] = useState(undefined); // the company's bank accounts (undefined: loading)
-  const [payment, setPayment] = useState({ code_banque: '', num_cheque: '' });
+  // the account, the N° of the cheques (several), and « Virement »: paid (also) by an ordre de virement
+  const [payment, setPayment] = useState({ code_banque: '', cheques: [''], virement: false });
+  const cheques = payment.cheques.map((value) => value.trim()).filter(Boolean);
+  const setCheque = (index, value) => setPayment((current) => ({ ...current, cheques: current.cheques.map((item, at) => (at === index ? value : item)) }));
 
   useEffect(() => {
     if (!asking) return undefined;
@@ -218,16 +223,17 @@ export function CashValidation({ company, jour, selection, summary, onValidated 
     let active = true;
     setValidation(undefined); setError('');
     getCashValidation(accessToken, { compagnie: company.code_compagnie, jour })
-      .then((body) => { if (active) setValidation(body.validation); })
+      .then((body) => { if (active) { setValidation(body.validation); onState?.(body.validation); } })
       .catch((requestError) => { if (active) { setValidation(null); setError(requestError.message); } });
     return () => { active = false; };
-  }, [accessToken, company.code_compagnie, jour]);
+  }, [accessToken, company.code_compagnie, jour, onState]); // onState: a state setter (stable)
 
   async function validate() {
     setBusy(true); setError('');
     try {
-      const body = await validateCashSheet(accessToken, { compagnie: company.code_compagnie, jour, ...(selection || {}), code_banque: payment.code_banque, num_cheque: payment.num_cheque.trim() });
+      const body = await validateCashSheet(accessToken, { compagnie: company.code_compagnie, jour, ...(selection || {}), code_banque: payment.code_banque, num_cheques: cheques, virement: payment.virement });
       setValidation(body.validation);
+      onState?.(body.validation);
       setAsking(false);
       onValidated?.(body.validation);
     } catch (requestError) {
@@ -240,7 +246,7 @@ export function CashValidation({ company, jour, selection, summary, onValidated 
 
   if (validation) {
     return <span className="jrn-cash-validated" role="status">✓ Feuille validée le {formatDate(validation.date_saisie)}{validation.utilisateur ? ` par ${validation.utilisateur}` : ''}
-      {validation.num_cheque && <small>Chèque N° {validation.num_cheque} · compte {validation.code_banque}</small>}
+      {(validation.num_cheque || validation.virement) && <small>{validation.num_cheque ? `Chèque${validation.num_cheque.includes(',') ? 's' : ''} N° ${validation.num_cheque}` : ''}{validation.num_cheque && validation.virement ? ' · ' : ''}{validation.virement ? 'Virement' : ''} · compte {validation.code_banque}</small>}
       <small>{validation.quittances} encaissement{validation.quittances > 1 ? 's' : ''} ({fmt(validation.encaissements)}) · {validation.depenses} dépense{validation.depenses > 1 ? 's' : ''} ({fmt(validation.montant_depenses)})</small></span>;
   }
   const chosen = selection?.quittances || selection?.depenses;
@@ -265,13 +271,21 @@ export function CashValidation({ company, jour, selection, summary, onValidated 
                 : accounts.map((item) => <option key={item.code_banque} value={item.code_banque}>{item.code_banque} — {item.nom_banque}{item.num_compte ? ` · ${item.num_compte}` : ''}</option>)}
             </select>
           </label>
-          <label><span>N° du chèque</span><input value={payment.num_cheque} maxLength={30} onChange={(event) => setPayment({ ...payment, num_cheque: event.target.value })} disabled={busy} /></label>
+          <div className="jrn-cash-cheques" role="group" aria-label="N° des chèques"><span>N° du chèque{payment.cheques.length > 1 ? 's' : ''}</span>
+            {payment.cheques.map((value, index) => <div key={index} className="jrn-cash-cheque">
+              <input value={value} maxLength={30} onChange={(event) => setCheque(index, event.target.value)} disabled={busy} aria-label={`N° du chèque ${index + 1}`} />
+              {payment.cheques.length > 1 && <button type="button" onClick={() => setPayment((current) => ({ ...current, cheques: current.cheques.filter((_, at) => at !== index) }))} disabled={busy} aria-label={`Retirer le chèque ${index + 1}`}>×</button>}
+            </div>)}
+            {payment.cheques.length < 10 && <button type="button" className="jrn-cash-add" onClick={() => setPayment((current) => ({ ...current, cheques: [...current.cheques, ''] }))} disabled={busy}>+ Ajouter un chèque</button>}
+          </div>
+          {/* paid (also) by an ordre de virement: its « Ordre virement » is then offered beside « Détails » */}
+          <label className="jrn-cash-virement"><input type="checkbox" checked={payment.virement} onChange={(event) => setPayment({ ...payment, virement: event.target.checked })} disabled={busy} /> Virement</label>
           {accounts && !accounts.length && <p className="jrn-cash-warn">Aucun compte bancaire n’est rattaché à {company.nom_compagnie} : ajoutez-le dans « Gestion des banques » (module 740).</p>}
         </div>
         {!isJournalDay(jour) && <p className="jrn-cash-warn">Attention : le {formatDate(jour)} n’est ni le 15 ni le dernier jour du mois.</p>}
         <footer>
           <button type="button" className="jrn-confirm-cancel" onClick={() => setAsking(false)} disabled={busy}>Annuler</button>
-          <button type="button" className="jrn-confirm-ok" onClick={validate} disabled={busy || !payment.code_banque || !payment.num_cheque.trim()}>{busy ? 'Validation…' : 'Oui, valider'}</button>
+          <button type="button" className="jrn-confirm-ok" onClick={validate} disabled={busy || !payment.code_banque || (!cheques.length && !payment.virement)}>{busy ? 'Validation…' : 'Oui, valider'}</button>
         </footer>
       </section>
     </div>}
@@ -287,6 +301,8 @@ export function CashSheet({ company, date, debut = date, fin = date, selection, 
   const [version, setVersion] = useState(0); // read again once validated
   const [details, setDetails] = useState(null); // { popup } of the "Détails" tab
   const [detailsError, setDetailsError] = useState('');
+  const [validation, setValidation] = useState(null); // the validation of the day, when validated
+  const [transfer, setTransfer] = useState(false); // « Ordre virement » of a feuille validated with « Virement »
   // Adjustments are kept per day: only a feuille of one day can be modified.
   const jour = debut && debut === fin ? debut : '';
   const title = periodTitle(debut, fin).replace('FEUILLE DE CAISSE ', '');
@@ -317,12 +333,14 @@ export function CashSheet({ company, date, debut = date, fin = date, selection, 
   return <div className="jrn-sheet-backdrop">
     <div className="jrn-sheet-frame">
       <div className="jrn-sheet-tools">
-        {jour && canValidate && <CashValidation company={company} jour={jour} selection={selection} summary={state.summary} onValidated={(validation) => { setVersion((value) => value + 1); onValidated?.(validation); }} />}
+        {jour && canValidate && <CashValidation company={company} jour={jour} selection={selection} summary={state.summary} onState={setValidation} onValidated={(made) => { setVersion((value) => value + 1); onValidated?.(made); }} />}
         <button type="button" className="expert-cancel" onClick={openDetails} disabled={!sheet}>Détails</button>
+        {jour && validation?.virement && <button type="button" className="expert-cancel" onClick={() => setTransfer(true)}>Ordre virement</button>}
         <button type="button" className="expert-submit" onClick={() => window.print()} disabled={!sheet}>Imprimer</button>
         <button type="button" className="expert-cancel" onClick={onClose}>Fermer</button>
       </div>
       {detailsError && <p className="expert-error" role="alert">{detailsError}</p>}
+      {transfer && <OrdreVirementDialog initialCompagnie={company.code_compagnie} initialJour={jour} onClose={() => setTransfer(false)} />}
       {details && sheet && <NewWindow popup={details.popup} title={`Détails feuille de caisse ${company.nom_compagnie} ${title}`} onClose={() => setDetails(null)}>
         <CashDetailsPage company={company} jour={jour} title={title} summary={sheet.summary} onClose={() => setDetails(null)} />
       </NewWindow>}

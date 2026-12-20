@@ -6,7 +6,6 @@ import { spreadImported } from '../../services/importedPayment';
 import { scanPayment } from '../../services/paymentScan';
 import DocumentImportDialog from '../DocumentImportDialog/DocumentImportDialog';
 import { journalDay } from '../JournalModal/FeuilleCaisse';
-import OrdreVirementDialog from '../OrdreVirement/OrdreVirementDialog';
 import './ChequeModal.css';
 
 const TYPES = [['T', 'Traite'], ['C', 'Chèque'], ['V', 'Virement'], ['E', 'Espèce'], ['B', 'Carte bancaire']];
@@ -52,7 +51,6 @@ export default function ChequeModal({ onClose, initialClientCode = '' }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [list, setList] = useState(null);
-  const [transfer, setTransfer] = useState(false); // the « Ordre virement » window
   const [importFile, setImportFile] = useState(null); // the document being read in the import window
   const pendingImport = useRef(null); // quittances read from a document, spread once the client is loaded
   // Several cheques scanned at once: { items: [{ id, file, name, status, values, found, error }], current }. They are read one
@@ -418,7 +416,6 @@ export default function ChequeModal({ onClose, initialClientCode = '' }) {
           <button type="button" className="chq-tool" disabled={busy || !editing} onClick={() => run('update', 'Pièce modifiée.')}>Modifier</button>
           <button type="button" className="chq-tool" disabled={busy || !editing} onClick={removePiece}>Supprimer</button>
           <button type="button" className="chq-tool" disabled={busy} onClick={() => openList()}>Lister</button>
-          <button type="button" className="chq-tool" disabled={busy} onClick={() => setTransfer(true)}>Ordre virement</button>
           <span className="chq-spacer" />
           <input ref={importInput} type="file" accept=".jpg,.jpeg,.png,.pdf,image/*,application/pdf" multiple hidden onChange={chooseImport} />
           <button type="button" className="chq-import" disabled={busy} onClick={() => importInput.current?.click()} title="Scanner un ou plusieurs chèques (images ou PDF) : ils remplissent le formulaire un par un">{batch ? 'Ajouter des chèques' : 'Importer'}</button>
@@ -564,7 +561,6 @@ export default function ChequeModal({ onClose, initialClientCode = '' }) {
         </div>
       </section>
 
-      {transfer && <OrdreVirementDialog onClose={() => setTransfer(false)} />}
 
       {list && (
         <div className="chq-nested" role="presentation">

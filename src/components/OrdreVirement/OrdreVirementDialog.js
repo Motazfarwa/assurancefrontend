@@ -42,10 +42,11 @@ function Letter({ date, debit, amount, payee, motif }) {
 // paid to the compagnie, the commission nette paid to the agency, and its RS when it is transferred apart (RS_APART).
 // Only the compagnie, the feuille, its N° and the date are asked: the amounts are those of the feuille, the bank details those
 // kept (the administrator enters them once under « Coordonnées bancaires »). Aperçu opens the letters at once.
-export default function OrdreVirementDialog({ onClose }) {
+// Opened from a feuille de caisse validated with « Virement »: initialCompagnie / initialJour are that feuille's.
+export default function OrdreVirementDialog({ onClose, initialCompagnie = '', initialJour = '' }) {
   const { accessToken } = useAuth();
   const [companies, setCompanies] = useState([]);
-  const [compagnie, setCompagnie] = useState('');
+  const [compagnie, setCompagnie] = useState(initialCompagnie ? String(initialCompagnie) : '');
   const [periods, setPeriods] = useState(null); // the feuilles of the compagnie, the latest first
   const [jour, setJour] = useState('');
   const [amounts, setAmounts] = useState(null); // { solde, commission, rs } of the feuille
@@ -86,13 +87,16 @@ export default function OrdreVirementDialog({ onClose }) {
     getCashPeriods(accessToken, { compagnie, date: journalDay() })
       .then((body) => {
         if (!active) return;
-        const items = body.items || [];
+        let items = body.items || [];
+        // the feuille it was opened from (an older one may not be among the latest listed)
+        const opened = initialJour && String(compagnie) === String(initialCompagnie) ? initialJour : '';
+        if (opened && !items.some((item) => item.jour === opened)) items = [{ jour: opened }, ...items];
         setPeriods(items);
-        setJour((items.find((item) => item.jour <= localToday() && item.quinzaine !== false) || items[0])?.jour || '');
+        setJour(opened || (items.find((item) => item.jour <= localToday() && item.quinzaine !== false) || items[0])?.jour || '');
       })
       .catch((requestError) => { if (active) { setPeriods([]); setError(requestError.message); } });
     return () => { active = false; };
-  }, [accessToken, compagnie]);
+  }, [accessToken, compagnie, initialCompagnie, initialJour]);
 
   // Its bank details: those kept, else only the agency account debited, completed from « Gestion des banques ».
   useEffect(() => {
