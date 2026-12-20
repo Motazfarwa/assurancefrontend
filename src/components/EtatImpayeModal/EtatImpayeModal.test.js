@@ -209,6 +209,18 @@ test('Détaillé: a mémoire whose Total client is 0,000 (covered by pièces en 
   expect(await screen.findByRole('button', { name: 'Envoyer' })).toBeInTheDocument();
   expect(screen.getByText('TECHNIC MARKETING')).toBeInTheDocument();
   expect(screen.queryByText('CONTI RAFFAELE')).not.toBeInTheDocument();
+  // nor counted: the same figures as « Global »
+  expect(screen.getByRole('dialog', { name: 'Mémoire de règlement' })).toHaveTextContent('Avec pièce · 1 quittance · 1 client · 1 page · total 541,037 TND');
+});
+
+test('Global: a client whose total is 0,000 is not listed nor counted (the same figures as Détaillé)', async () => {
+  getUnpaidStatement.mockResolvedValue({ limit: 5000, items: [row('249', 'TECHNIC MARKETING', '2026-11-12', 541.037), row('5066', 'CONTI RAFFAELE', '2026-11-17', 0, { nom_compagnie: 'BH ASSURANCES' })] });
+  render(<EtatImpayeModal onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  const preview = await screen.findByRole('dialog', { name: 'Etat des impayées' });
+  expect(await within(preview).findByText('TECHNIC MARKETING')).toBeInTheDocument();
+  expect(within(preview).queryByText('CONTI RAFFAELE')).not.toBeInTheDocument();
+  expect(preview).toHaveTextContent('Avec pièce · 1 quittance · 1 client · total 541,037 TND');
 });
 
 test('Détaillé: when every mémoire is at 0,000 there is nothing to show', async () => {

@@ -223,8 +223,8 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
         ['Compagnie', compagnie || 'Toutes'],
         ...(params.type_client ? [['Type client', params.type_client === 'S' ? 'Société' : 'Particulier']] : []),
       ];
-      // Détaillé: the mémoires with something to pay only (as the preview shows them).
-      const toPay = !relance && !dossiers && filters.view === 'detail' ? byClient(items).some((client) => total(client.rows) > 0.0005) : items.length > 0;
+      // Global and Détaillé: the clients with something to pay only (as the preview shows them).
+      const toPay = !relance && !dossiers ? byClient(items).some((client) => total(client.rows) > 0.0005) : items.length > 0;
       if (dossiers ? !dossiers.some((dossier) => dossier.items.length) : !toPay) setError('Aucune quittance impayée ne correspond aux critères.');
       else setPreview({ filtres, items, limit: body.limit, detail: !relance && filters.view === 'detail', sans: filters.piece === 'sans', groups, dossiers, recovery, compagnie,
         criteria: { piece: params.piece, date_debut: params.date_debut, date_fin: params.date_fin, code_compagnie: params.code_compagnie, tc: params.tc } });
@@ -613,10 +613,12 @@ function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans,
   }, [banquesToken, memoire]);
   // A mémoire with nothing to pay (Total client 0,000: its quittances covered by pièces en instance) is not shown nor sent.
   // A mémoire holds every compagnie of its client: the totals are the état's.
-  const clients = useMemo(() => byClient(rawItems)
-    .filter((client) => !detail || dossier || total(client.rows) > 0.0005)
-    .filter((client) => !chooseAgence || !agence || agenceOfClient(client) === agence), [rawItems, detail, dossier, chooseAgence, agence]);
-  const items = useMemo(() => (memoire ? clients.flatMap((client) => client.rows) : rawItems), [memoire, clients, rawItems]);
+  const listed = useMemo(() => byClient(rawItems)
+    .filter((client) => !chooseAgence || !agence || agenceOfClient(client) === agence), [rawItems, chooseAgence, agence]);
+  // Global and Détaillé: a client whose total is 0,000 (its quittances covered by pièces en instance) is left out of
+  // both (not listed, not counted, no mémoire): the same quittances, clients and total in the two.
+  const clients = useMemo(() => listed.filter((client) => dossier || groups || total(client.rows) > 0.0005), [listed, dossier, groups]);
+  const items = useMemo(() => (dossier || groups ? rawItems : clients.flatMap((client) => client.rows)), [dossier, groups, clients, rawItems]);
   const grandTotal = useMemo(() => total(items), [items]);
   useEffect(() => {
     const onKey = (event) => {
