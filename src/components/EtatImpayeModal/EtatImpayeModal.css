@@ -52,6 +52,22 @@
 .eti-client-card dt::after { content: ' :'; }
 .eti-client-card dd { margin: 0; }
 .eti-company { margin-top: 12px; }
+/* Mémoire de règlement: fixed widths, numbers and dates on one line, Risque / Observation wrap */
+.eti-memoire-table { table-layout: fixed; }
+.eti-memoire-table td { overflow-wrap: anywhere; }
+.eti-memoire-table .c-police { width: 15%; }
+.eti-memoire-table .c-tc { width: 8%; }
+.eti-memoire-table .c-date { width: 10%; }
+.eti-memoire-table .c-money { width: 11%; }
+.eti-memoire-table .c-risque { width: 25%; }
+.eti-memoire-table .c-obs { width: 20%; }
+.eti-memoire-table.is-auto .c-police { width: 14%; }
+.eti-memoire-table.is-auto .c-tc { width: 8%; }
+.eti-memoire-table.is-auto .c-date { width: 10%; }
+.eti-memoire-table.is-auto .c-money { width: 10%; }
+.eti-memoire-table.is-auto .c-risque { width: 19%; }
+.eti-memoire-table.is-auto .c-imat { width: 13%; }
+.eti-memoire-table.is-auto .c-obs { width: 16%; }
 .eti-company h4 { margin: 0 0 6px 12px; color: #12232e; font-size: 11.5px; }
 .eti-client-total { margin: 12px 0 0; padding-left: 12px; color: #12232e; font-size: 11.5px; font-weight: 750; }
 .eti-client-total b { margin-left: 24px; }

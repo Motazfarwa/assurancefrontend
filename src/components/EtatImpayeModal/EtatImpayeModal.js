@@ -445,14 +445,17 @@ function MemoirePage({ client }) {
       const auto = rows.some((row) => row.nature_auto);
       return <section key={name} className="eti-company">
       <h4>Compagnie : {name}</h4>
-      <div className="eti-scroll"><table className="eti-table">
-        <thead><tr><th>N° Police</th>{auto && <th>Immatriculation</th>}<th>TC</th><th>Échéance</th><th className="eti-num">Prime</th><th className="eti-num">Solde</th><th>Risque</th><th>Observation</th></tr></thead>
+      {/* fixed column widths (eti-memoire-table): the same on every compagnie and every mémoire; the Immatriculation
+          between Risque and Observation */}
+      <div className="eti-scroll"><table className={`eti-table eti-memoire-table${auto ? ' is-auto' : ''}`}>
+        <colgroup><col className="c-police" /><col className="c-tc" /><col className="c-date" /><col className="c-money" /><col className="c-money" /><col className="c-risque" />{auto && <col className="c-imat" />}<col className="c-obs" /></colgroup>
+        <thead><tr><th>N° Police</th><th>TC</th><th>Échéance</th><th className="eti-num">Prime</th><th className="eti-num">Solde</th><th>Risque</th>{auto && <th>Immatriculation</th>}<th>Observation</th></tr></thead>
         <tbody>{rows.map((row) => <tr key={row.num_quittance}>
-          <td data-label="N° Police">{row.num_int}</td>{auto && <td data-label="Immatriculation">{row.immatriculation || (row.nature_auto ? '—' : '')}</td>}<td data-label="TC">{termOf(row)}</td><td data-label="Échéance">{formatDate(row.echeance)}</td>
+          <td data-label="N° Police">{row.num_int}</td><td data-label="TC">{termOf(row)}</td><td data-label="Échéance">{formatDate(row.echeance)}</td>
           <td data-label="Prime" className="eti-num">{money.format(amount(row.montant_quittance))}</td><td data-label="Solde" className="eti-num">{money.format(amount(row.solde))}</td>
-          <td data-label="Risque">{row.risque}</td><td data-label="Observation">{row.observation}</td>
+          <td data-label="Risque">{row.risque}</td>{auto && <td data-label="Immatriculation">{row.immatriculation || (row.nature_auto ? '—' : '')}</td>}<td data-label="Observation">{row.observation}</td>
         </tr>)}</tbody>
-        <tfoot><tr className="eti-subtotal"><td colSpan={auto ? 5 : 4}>Total compagnie</td><td className="eti-num">{money.format(total(rows))}</td><td colSpan={2} /></tr></tfoot>
+        <tfoot><tr className="eti-subtotal"><td colSpan={4}>Total compagnie</td><td className="eti-num">{money.format(total(rows))}</td><td colSpan={auto ? 3 : 2} /></tr></tfoot>
       </table></div>
     </section>;
     })}
