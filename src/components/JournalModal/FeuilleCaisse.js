@@ -257,9 +257,10 @@ export function CashValidation({ company, jour, selection, summary, onValidated,
       <section className="jrn-confirm" role="alertdialog" aria-modal="true" aria-labelledby="jrn-cash-confirm-title" aria-describedby="jrn-cash-confirm-text">
         <h3 id="jrn-cash-confirm-title">Valider la feuille de caisse ?</h3>
         <p id="jrn-cash-confirm-text">Êtes-vous sûr de vouloir valider la feuille de caisse de <strong>{company.nom_compagnie}</strong> du <strong>{formatDate(jour)}</strong> ?
-          {selection?.quittances ? ` Les ${chosen.length} quittance${chosen.length > 1 ? 's' : ''} cochée${chosen.length > 1 ? 's' : ''} dans le journal d’encaissement et toutes les dépenses encore à comptabiliser`
-            : selection?.depenses ? ` Tous les encaissements encore à déclarer et les ${chosen.length} dépense${chosen.length > 1 ? 's' : ''} cochée${chosen.length > 1 ? 's' : ''} dans le journal de dépense`
-              : ' Les quittances réglées intégralement et les dépenses encore à déclarer (les acomptes non déclarés restent hors journal)'} seront déclarées à cette date. La feuille ne pourra être validée qu’une fois.</p>
+          {/* the encaissements are the quittances cochées in the journal d'encaissement (its « Montant à déclarer ») */}
+          {' Ses encaissements sont les quittances cochées dans le journal d’encaissement (son montant à déclarer).'}
+          {selection?.depenses ? ` Les ${chosen.length} dépense${chosen.length > 1 ? 's' : ''} cochée${chosen.length > 1 ? 's' : ''} dans le journal de dépense seront déclarées à cette date.`
+            : ' Les dépenses encore à déclarer seront déclarées à cette date.'} La feuille ne pourra être validée qu’une fois.</p>
         {summary && <dl>
           <div><dt>Encaissements de la feuille</dt><dd>{summary.quittances} · {fmt(summary.encaissements)} TND</dd></div>
           <div><dt>Dépenses de la feuille</dt><dd>{summary.depenses} · {fmt(summary.montant_depenses)} TND</dd></div>
