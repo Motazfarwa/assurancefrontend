@@ -125,7 +125,7 @@ test('the mémoire of a client at several compagnies shows all of them (its tota
   expect(await screen.findByText('Compagnie : GAT', {}, { timeout: 5000 })).toBeInTheDocument();
   expect(screen.getByText('Compagnie : CARTE')).toBeInTheDocument();
   expect(screen.getByText('P-CARTE')).toBeInTheDocument();
-  expect(screen.getByText('Total client').parentElement).toHaveTextContent(/1\s033,224/);
+  expect(screen.getByText((_, el) => el?.tagName === 'P' && /^Total client/.test(el.textContent))).toHaveTextContent(/1\s033,224/);
   // CARTE has no active account (archived): only the GAT one, without its compagnie's name
   const note = await screen.findByLabelText('Règlement par virement');
   expect(note).toHaveTextContent('par virement bancaire');
@@ -272,7 +272,7 @@ test('the mémoire of an automobile policy (Nature Tarif « A ») shows its imma
   expect(within(auto).getByText('215 TU 4512')).toBeInTheDocument();
 });
 
-test('a mémoire with two compagnies that both have an account: one row of boxes per compagnie, its name first', async () => {
+test('a mémoire with two compagnies: one RIB only, that of the compagnie with the highest total', async () => {
   listBanques.mockResolvedValue([
     { code_banque: 'GAT ATTIJ 9232', num_compte_b: '076 161 00942492 32', code_compagnie: 9, type_dep: 'T', archive: false, nom_proprietaire: 'Attijari Bank Tunisie', prenom_proprietaire: 'Cabinet Jemmali' },
     { code_banque: 'BIAT CARTE', num_compte_b: '08 006 0001234567890 12', code_compagnie: 4, type_dep: 'T', archive: false, nom_proprietaire: 'BIAT', prenom_proprietaire: 'Assurance Jemmali' },
@@ -286,6 +286,25 @@ test('a mémoire with two compagnies that both have an account: one row of boxes
   render(<EtatImpayeModal onClose={() => {}} />);
   fireEvent.change(screen.getByLabelText(/Code client/i), { target: { value: '710' } });
   fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
-  expect(await screen.findByLabelText('Compte CARTE', {}, { timeout: 5000 })).toHaveTextContent(/CompagnieCARTEBénéficiaireAssurance JemmaliBanqueBIATRIB0800 6000 1234 5678 9012/);
-  expect(await screen.findByLabelText('Compte GAT')).toHaveTextContent(/CompagnieGATBénéficiaireCabinet Jemmali/);
+  // GAT 671,824 > CARTE 361,400: the GAT account alone
+  expect(await screen.findByLabelText('Compte GAT', {}, { timeout: 5000 })).toHaveTextContent(/^BénéficiaireCabinet JemmaliBanqueAttijari Bank TunisieRIB0761 6100 9424 9232$/);
+  expect(screen.queryByLabelText('Compte CARTE')).not.toBeInTheDocument();
+  expect(screen.getAllByText('Total compagnie')).toHaveLength(2);
+}, 15000);
+
+test('the compagnie with the highest total has no account: the RIB of the next one with an account', async () => {
+  listBanques.mockResolvedValue([
+    { code_banque: 'BIAT CARTE', num_compte_b: '08 006 0001234567890 12', code_compagnie: 4, type_dep: 'T', archive: false, nom_proprietaire: 'BIAT', prenom_proprietaire: 'Assurance Jemmali' },
+  ]);
+  const row = { code_client: '710', nom_client: 'CLIENT TEST', tc: 'T', echeance: '2026-09-01', regle: 0, type_client: 'P' };
+  getUnpaidStatement.mockResolvedValue({ limit: 5000, items: [
+    { ...row, num_quittance: 'A1', num_int: 'P-CARTE', nom_compagnie: 'CARTE', code_compagnie: 4, montant_quittance: 361.4, solde: 361.4 },
+    { ...row, num_quittance: 'B1', num_int: 'P-GAT', nom_compagnie: 'GAT', code_compagnie: 9, montant_quittance: 671.824, solde: 671.824 },
+  ] });
+  getClientLinks.mockResolvedValue({ client: { code_client: '710', nom_client: 'CLIENT TEST' }, liens: [] });
+  render(<EtatImpayeModal onClose={() => {}} />);
+  fireEvent.change(screen.getByLabelText(/Code client/i), { target: { value: '710' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  expect(await screen.findByLabelText('Compte CARTE', {}, { timeout: 5000 })).toHaveTextContent(/RIB0800 6000 1234 5678 9012/);
+  expect(screen.queryByLabelText('Compte GAT')).not.toBeInTheDocument();
 }, 15000);

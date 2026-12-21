@@ -423,11 +423,14 @@ function bankName(account) {
 
 function MemoirePage({ client }) {
   const banques = useContext(BanquesContext);
-  // every compagnie of the client is on its mémoire (its total is the état's), each with its account in Gestion des
-  // banques (none: no RIB made up); several: each row of boxes starts with its compagnie
+  // every compagnie of the client is on its mémoire (its total is the état's), but one RIB only: that of the compagnie
+  // with the highest Total compagnie (a tie: the first table); without an account in Gestion des banques, the next
+  // highest with one (no RIB made up). As company_ribs of memoire.py.
   const accounts = byCompany(client.rows)
-    .map(([name, rows]) => [name, accountOf(banques, rows.find((row) => row.code_compagnie != null)?.code_compagnie)])
-    .filter(([, account]) => account);
+    .map(([name, rows]) => [name, accountOf(banques, rows.find((row) => row.code_compagnie != null)?.code_compagnie), total(rows)])
+    .filter(([, account]) => account)
+    .sort((a, b) => b[2] - a[2])
+    .slice(0, 1);
   return <article className="eti-page">
     {letterhead('MÉMOIRE DE RÈGLEMENT', null, null, false)}
     <dl className="eti-client-card">
@@ -459,9 +462,8 @@ function MemoirePage({ client }) {
     {/* no account of the compagnie in Gestion des banques: no virement note (no RIB made up) */}
     {accounts.length > 0 && <div className="eti-remarque" aria-label="Règlement par virement">
       <p>{MEMOIRE_REMARQUE[0]}</p>
-      {/* one row of boxes per compagnie: (Compagnie,) Bénéficiaire, Banque, RIB */}
+      {/* the boxes of the one account: Bénéficiaire, Banque, RIB */}
       {accounts.map(([name, account]) => <dl key={name} className="eti-compte" aria-label={`Compte ${name}`}>
-        {accounts.length > 1 && <div className="eti-compte-cie"><dt>Compagnie</dt><dd>{name}</dd></div>}
         <div><dt>Bénéficiaire</dt><dd>{account.beneficiaire}</dd></div>
         {account.banque && <div><dt>Banque</dt><dd>{account.banque}</dd></div>}
         <div className="eti-compte-rib"><dt>RIB</dt><dd>{ribDisplay(account.rib)}</dd></div>
