@@ -8,8 +8,14 @@ import EditQuittanceDialog from './EditQuittanceDialog';
 import ModuleLinks from '../ModuleLinks/ModuleLinks';
 import NewQuittanceDialog from './NewQuittanceDialog';
 import QuittancePrintPreview from './QuittancePrintPreview';
-// the cachet of the agency (stamp and signature) put on every quittance printed, whatever the compagnie
+// the cachet (stamp and signature) put on a quittance printed: the agency's own for BH ASSURANCES, MAGHREBIA and LLOYD
+// (public/cachets), the cachet of the agency for every other compagnie
 export const CACHET = `${process.env.PUBLIC_URL || ''}/cachets/cachet.png`;
+const COMPANY_CACHETS = { 'BH ASSURANCES': 'bh.png', MAGHREBIA: 'maghrebia.png', LLOYD: 'lloyd.png' };
+export const cachetOf = (compagnie) => {
+  const file = COMPANY_CACHETS[String(compagnie || '').trim().toUpperCase()];
+  return file ? `${process.env.PUBLIC_URL || ''}/cachets/${file}` : CACHET;
+};
 
 const COLUMNS = [
   ['num_quittance', 'N° quittance'], ['num_police', 'N° police'], ['code_client', 'Code client'], ['nom_client', 'Nom client'],
@@ -140,10 +146,10 @@ export default function QuittancesModal({ moduleId, onClose, onNavigate, availab
       actions={(record) => <>
         {canEdit(record) && <button type="button" onClick={() => setEditing(record)}>{user?.isAdmin ? 'Modifier' : 'Modifier la commission'}</button>}
         {/* the quittance shown as its PDF, to print or download */}
-        <button type="button" onClick={() => { setNotice(''); setPrinted({ record, signature: CACHET }); }} aria-label={`Imprimer la quittance ${record.num_quittance} en PDF`}>Imprimer PDF</button>
+        <button type="button" onClick={() => { setNotice(''); setPrinted({ record, signature: cachetOf(record.nom_compagnie) }); }} aria-label={`Imprimer la quittance ${record.num_quittance} en PDF`}>Imprimer PDF</button>
       </>}
     />
-    {/* « Imprimer PDF »: the quittance shown at once in PDF, with the cachet of the agency */}
+    {/* « Imprimer PDF »: the quittance shown at once in PDF, with the cachet of its compagnie (cachetOf) */}
     {printed && <QuittancePrintPreview record={printed.record} signature={printed.signature} onClose={() => setPrinted(null)} />}
     {creating && <NewQuittanceDialog moduleId={moduleId} onClose={() => setCreating(false)}
       onSaved={(number, client, numbers = [number]) => {

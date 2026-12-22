@@ -1,0 +1,81 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import BilanModal, { amortissement, byCompany, computeBilan, impotBareme, rollImmobilisations } from './BilanModal';
+import { getBilan, saveBilan } from '../../services/journalApi';
+import { INSURANCE_MODULES } from '../../data/insuranceModules';
+
+jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 'token' }) }));
+jest.mock('../../services/journalApi', () => ({ getBilan: jest.fn(), saveBilan: jest.fn() }));
+
+// The accountant's workbook BILAN 2024 (frais généraux of 2024 by type, its D16 of 3 063,700).
+const FRAIS_2024 = { D01: 34200, D03: 43966.129, D04: 5446.823, D05: 1531.579, D06: 2131.4, D07: 118.4, D08: 4899.249, D09: 4400, D11: 20858.595, D13: 17726.172, D14: 4003.7, D15: 1873.188, D16: 3063.7 };
+const IMMOS_2024 = [
+  { date: '2018', designation: 'VEHICULE MAZDA', valeur: 21400, taux: 0.2, amort_anterieur: 21400, amort_exercice: null },
+  { date: '2023', designation: 'VEHICULE DACIA', valeur: 98958, taux: 0.2, amort_anterieur: 9895.8, amort_exercice: null },
+  { date: '2024', designation: 'IMPRIMANTE', valeur: 653.7, taux: 0.3333, amort_anterieur: 0, amort_exercice: null },
+  { date: '2024', designation: 'PC PORTABLE', valeur: 2620, taux: 0.3333, amort_anterieur: 0, amort_exercice: null },
+];
+const INPUTS_2024 = { salaire_imposable: 45193.527, rs_foprolos: 8280.401, foprolos: 497.607, report_anterieur: 172982.683, immobilisations: IMMOS_2024 };
+const CERTIFICATS = [{ code_type: 'E06', compagnie: 'GAT', date: '2024-01-16', libelle: 'COM FC GAT DU 15/01/2024', brut: 257751.587, rs: 25775.13, net: 231976.457 }];
+
+test('computes the bilan 2024 of the workbook: compte d’exploitation, impôt and report', () => {
+  const bilan = computeBilan({ frais: FRAIS_2024, certificats: CERTIFICATS, declarations: null }, INPUTS_2024);
+  expect(bilan.lines).toEqual({ revenus: 257751.587, achats: 5446.823, personnel: 80879.255, dotations: 20882.724, autres_charges: 61103.59 });
+  expect(bilan.charges).toBe(168312.392);
+  expect(bilan.exploitation).toBe(89439.195);
+  expect(bilan.revenuImposable).toBe(89440);
+  expect(bilan.bareme.impot).toBe(26904);
+  expect(bilan.minimum).toBe(258);
+  expect(bilan.net).toBe(62535.195);
+  expect(bilan.report).toBe(171853.813);
+});
+
+test('the barème of 2023 (revenu imposable 70 493) and the minimum d’impôt when it is higher', () => {
+  expect(impotBareme(70493).impot).toBe(20272.55);
+  const bilan = computeBilan({ frais: {}, certificats: [{ compagnie: 'GAT', brut: 100000, rs: 10000, net: 90000 }] }, { personnel: 99000, immobilisations: [] });
+  expect(bilan.bareme.impot).toBe(0); // résultat 1 000: in the first tranche
+  expect(bilan.impot).toBe(100); // 0,1 % of 100 000
+});
+
+test('a typed line replaces the computed one; the déclarations of the year fill the salaires left empty', () => {
+  const donnees = { frais: { D03: 1000 }, certificats: [], declarations: { mois: 12, salaire_imposable: 5000, irpp: 300, css: 50, foprolos: 60 } };
+  const bilan = computeBilan(donnees, { immobilisations: [], achats: 12.5 });
+  expect(bilan.lines.achats).toBe(12.5);
+  expect(bilan.lines.personnel).toBe(5590); // 5 000 + 1 000 − (300 + 50 + 60)
+  expect(bilan.lines.autres_charges).toBe(60);
+});
+
+test('amortissements: valeur × taux within what is left, rolled to the next year', () => {
+  expect(IMMOS_2024.map(amortissement)).toEqual([0, 19791.6, 217.878, 873.246]);
+  expect(amortissement({ valeur: 1000, taux: 0.3333, amort_anterieur: 900 })).toBe(100);
+  expect(rollImmobilisations(IMMOS_2024)[1]).toMatchObject({ amort_anterieur: 29687.4, amort_exercice: null });
+});
+
+test('groups the certificate lines by company', () => {
+  const groups = byCompany([{ compagnie: 'GAT', brut: 10, rs: 1, net: 9 }, { compagnie: 'BH', brut: 20, rs: 2, net: 18 }, { compagnie: 'GAT', brut: 5, rs: 0.5, net: 4.5 }]);
+  expect(groups.map((group) => [group.compagnie, group.lines.length, group.brut, group.rs])).toEqual([['GAT', 2, 15, 1.5], ['BH', 1, 20, 2]]);
+});
+
+test('module 410 is for the administrator only', () => {
+  expect(INSURANCE_MODULES.find((module) => module.form === 'bilan')).toMatchObject({ id: '410', category: 'accounting', adminOnly: true });
+});
+
+test('shows the year from the app, its certificats, and saves what was typed', async () => {
+  getBilan.mockResolvedValue({
+    annee: 2024, donnees: { annee: 2024, frais: FRAIS_2024, certificats: CERTIFICATS, declarations: null },
+    donnees_precedent: { annee: 2023, frais: {}, certificats: [], declarations: null }, bilan: null, bilan_precedent: null,
+    declarant: { declarant: 'DÉCLARANT TEST', matricule_fiscal: '000', adresse: 'TUNIS' },
+  });
+  saveBilan.mockResolvedValue({ enregistre: true });
+  render(<BilanModal moduleId="410" onClose={() => {}} />);
+  expect(await screen.findByDisplayValue('DÉCLARANT TEST')).toBeInTheDocument();
+  expect(screen.getByText(/Pas encore enregistré/)).toBeInTheDocument();
+  const summary = screen.getByLabelText('Résumé du bilan');
+  expect(within(summary).getByText('257.751,587')).toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText('Salaire imposable'), '45193,527');
+  await userEvent.click(screen.getByRole('tab', { name: 'Certificats RS' }));
+  expect(screen.getByText('Sous-total GAT')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+  expect(saveBilan).toHaveBeenCalledWith('token', expect.objectContaining({ annee: expect.any(Number), declarant: 'DÉCLARANT TEST', salaire_imposable: 45193.527, rs_foprolos: null, revenus: null, immobilisations: [] }));
+  expect(await screen.findByRole('status')).toHaveTextContent('enregistré');
+});

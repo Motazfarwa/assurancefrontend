@@ -55,6 +55,9 @@ export const getReceivedGaps = (token, params) => request(`/api/journaux/percus?
 // Déclaration mensuelle d'impôt (administrator): { declaration (saved or null), declarant, feuilles: [{ compagnie, jour, montant }] }.
 export const getTaxDeclaration = (token, mois) => request(`/api/declaration-impot?${query({ mois })}`, token);
 export const saveTaxDeclaration = (token, body) => request('/api/declaration-impot', token, { method: 'PUT', body: JSON.stringify(body) });
+// Bilan annuel (administrator): the year's figures from the app and the inputs saved for the year and the one before.
+export const getBilan = (token, annee) => request(`/api/bilan?${query({ annee })}`, token);
+export const saveBilan = (token, body) => request('/api/bilan', token, { method: 'PUT', body: JSON.stringify(body) });
 // Opérations journalières (production): the policies or quittances added, modified or deleted between two dates.
 export const getDailyProduction = (token, params) => request(`/api/journaux/production?${query(params)}`, token);
 // Opérations journalières (financières): technique (client payments, claims and rebates paid) or divers, between two dates.

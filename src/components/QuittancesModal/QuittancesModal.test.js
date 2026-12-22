@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import QuittancesModal, { nextFilters } from './QuittancesModal';
+import QuittancesModal, { cachetOf, nextFilters } from './QuittancesModal';
 import { searchRecords, updateClientRecord } from '../../services/clientRecordsApi';
 
 jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 't', user: { name: 'Admin', isAdmin: true } }) }));
@@ -115,4 +115,19 @@ test('« Imprimer PDF » shows the quittance in PDF at once, with the cachet of 
   expect(screen.getByRole('dialog', { name: 'Aperçu PDF' })).toHaveTextContent('20261201054343 · /cachets/cachet.png');
   expect(screen.queryByText('Imprimer sans signature')).not.toBeInTheDocument();
   expect(screen.queryByText(/Signer la quittance/)).not.toBeInTheDocument();
+});
+
+test('BH ASSURANCES, MAGHREBIA and LLOYD quittances are printed with their own cachet, the others with the agency’s', () => {
+  expect(cachetOf('BH ASSURANCES')).toBe('/cachets/bh.png');
+  expect(cachetOf('Maghrebia ')).toBe('/cachets/maghrebia.png');
+  expect(cachetOf('LLOYD')).toBe('/cachets/lloyd.png');
+  expect(cachetOf('GAT')).toBe('/cachets/cachet.png');
+  expect(cachetOf(null)).toBe('/cachets/cachet.png');
+});
+
+test('« Imprimer PDF » of a LLOYD quittance puts the LLOYD cachet', async () => {
+  searchRecords.mockResolvedValue([{ num_quittance: 'L1', num_police: 'P9', code_client: '2973', nom_client: 'X', nom_compagnie: 'LLOYD', echeance: '2026-12-19' }]);
+  render(<QuittancesModal moduleId="120" onClose={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Imprimer la quittance L1 en PDF' }));
+  expect(screen.getByRole('dialog', { name: 'Aperçu PDF' })).toHaveTextContent('L1 · /cachets/lloyd.png');
 });

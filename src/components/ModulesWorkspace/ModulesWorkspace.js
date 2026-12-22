@@ -39,6 +39,7 @@ import EtatComptesDepensesModal from '../FraisGenerauxModal/EtatComptesDepenses'
 import SuppressionDepenseModal from '../FraisGenerauxModal/SuppressionDepense';
 import ReglementTechniqueModal from '../FraisGenerauxModal/ReglementTechnique';
 import DeclarationImpotModal from '../DeclarationImpotModal/DeclarationImpotModal';
+import BilanModal from '../BilanModal/BilanModal';
 import MessageTypeModal from '../MessageTypeModal/MessageTypeModal';
 import RecetteModal from '../RecetteModal/RecetteModal';
 import ReglementClientModal from '../ReglementClientModal/ReglementClientModal';
@@ -81,6 +82,7 @@ export default function ModulesWorkspace() {
   const [feuilleCaisseModule, setFeuilleCaisseModule] = useState(null);
   const [percusModule, setPercusModule] = useState(null);
   const [declarationModule, setDeclarationModule] = useState(null);
+  const [bilanModule, setBilanModule] = useState(null);
   const [operationsModule, setOperationsModule] = useState(null);
   const [comptesModule, setComptesModule] = useState(null);
   const [retourModule, setRetourModule] = useState(null);
@@ -175,6 +177,11 @@ export default function ModulesWorkspace() {
     if (module.form === 'declaration-impot') {
       setActiveModuleId(module.id);
       setDeclarationModule(module);
+      return;
+    }
+    if (module.form === 'bilan') {
+      setActiveModuleId(module.id);
+      setBilanModule(module);
       return;
     }
     if (module.form === 'frais-generaux' || module.form === 'sorties-diverses' || module.form === 'recettes-diverses') {
@@ -440,6 +447,7 @@ export default function ModulesWorkspace() {
       {fraisModule && <FraisGenerauxModal key={fraisModule.id} moduleId={fraisModule.id} nature={{ 'sorties-diverses': 'S', 'recettes-diverses': 'E' }[fraisModule.form] || 'D'} onClose={() => setFraisModule(null)} />}
       {reglementTechniqueModule && <ReglementTechniqueModal moduleId={reglementTechniqueModule.id} onClose={() => setReglementTechniqueModule(null)} />}
       {declarationModule && <DeclarationImpotModal moduleId={declarationModule.id} onClose={() => { setDeclarationModule(null); setActiveModuleId(null); }} />}
+      {bilanModule && <BilanModal moduleId={bilanModule.id} onClose={() => { setBilanModule(null); setActiveModuleId(null); }} />}
       {suppressionDepenseModule && <SuppressionDepenseModal moduleId={suppressionDepenseModule.id} onClose={() => setSuppressionDepenseModule(null)} />}
       {comptesDepensesModule && <EtatComptesDepensesModal moduleId={comptesDepensesModule.id} onClose={() => setComptesDepensesModule(null)} />}
       {messageModule && <MessageTypeModal moduleId={messageModule.id} onClose={() => setMessageModule(null)} />}
