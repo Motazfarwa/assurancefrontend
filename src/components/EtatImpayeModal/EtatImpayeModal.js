@@ -31,6 +31,9 @@ const initialFilters = {
   typed: false, type_client: 'P',
   // "Automobile": only the automobile policies (O) or only the others (N), as the mise en demeure groups tell them apart.
   auto: false, automobile: 'O',
+  // with "Automobile": Période (a month): the clients with an automobile (or non automobile) quittance to pay whose
+  // échéance is in that month, each with every quittance still unpaid (of every branch).
+  auto_periode: false, auto_mois: today().slice(0, 7),
   compagnie: false, code_compagnie: '', mise_en_demeure: false, jours: 15, jours_autres: 60,
 };
 const DAY = 86400000;
@@ -43,8 +46,10 @@ const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet'
 export const monthLabel = (month) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
 // Période: only the clients that have, in that month, a quittance with something left to pay, with all their unpaid
 // quittances (of the months before and after it too).
-export function inPeriod(rows, month) {
-  const due = new Set(rows.filter((row) => String(row.echeance || '').slice(0, 7) === month && amount(row.solde) > 0.0005).map((row) => row.code_client));
+// automobile: 'O' / 'N' only an automobile / non automobile quittance of the month chooses its client ('' any).
+export function inPeriod(rows, month, automobile = '') {
+  const due = new Set(rows.filter((row) => String(row.echeance || '').slice(0, 7) === month && amount(row.solde) > 0.0005
+    && (!automobile || Boolean(row.automobile) === (automobile === 'O'))).map((row) => row.code_client));
   return rows.filter((row) => due.has(row.code_client));
 }
 const shiftDate = (iso, days) => new Date(Date.parse(iso) + days * DAY).toISOString().slice(0, 10);
@@ -122,6 +127,12 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
   const [preview, setPreview] = useState(null); // { items, limit, detail, sans, groups? }: the report being shown
   // Mise en demeure: two groups, the automobile particuliers past "jours" days and the others past "jours_autres" days.
   const relance = filters.mise_en_demeure;
+  // "Automobile" with its Période: the clients are chosen by their quittances of the month, all their quittances kept
+  const autoPeriode = filters.auto && filters.auto_periode && !relance;
+  const chosen = (rows) => {
+    const inMonth = filters.periode ? inPeriod(rows, filters.mois) : rows;
+    return autoPeriode ? inPeriod(inMonth, filters.auto_mois, filters.automobile) : inMonth;
+  };
 
   useEffect(() => {
     listStatementCompanies(accessToken).then((body) => setCompanies(body.items || [])).catch(() => setCompanies([]));
@@ -152,10 +163,10 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
       tc: filters.tc,
       debitee: filters.debitee,
       // Période: every échéance (the month only chooses the clients); else "Entre deux dates".
-      date_debut: !filters.periode && filters.dates ? filters.date_debut : '',
+      date_debut: !filters.periode && !autoPeriode && filters.dates ? filters.date_debut : '',
       // In relance the échéance is also at least as old as the shorter delay, dates ticked or not.
       date_fin: (() => {
-        const fin = filters.periode ? '' : filters.dates ? filters.date_fin : '';
+        const fin = filters.periode || autoPeriode ? '' : filters.dates ? filters.date_fin : '';
         return relance && (!fin || fin > overdue) ? overdue : fin;
       })(),
       // Type client when ticked, except in mise en demeure (its "Autres" group holds the sociétés too) and when one client
@@ -163,7 +174,8 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
       type_client: filters.typed && !relance && !filters.code_client.trim() && !filters.nom_client.trim() ? filters.type_client : '',
       code_compagnie: filters.compagnie ? filters.code_compagnie : '',
       // not in mise en demeure: its two groups already split automobile particuliers and the others
-      automobile: filters.auto && !relance ? filters.automobile : '',
+      // with its Période every quittance of the clients is read (the month's automobile ones only choose them)
+      automobile: filters.auto && !relance && !autoPeriode ? filters.automobile : '',
     };
   };
   // The client's dossier, then one per lien (its own Lien and the clients whose Lien it is) that has impayés, read with
@@ -177,7 +189,7 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
       // eslint-disable-next-line no-await-in-loop
       const bodies = await Promise.all(batch.map((lien) => getUnpaidStatement(accessToken, { ...query(), code_client: lien.code_client })));
       batch.forEach((lien, index) => {
-        const rows = filters.periode ? inPeriod(bodies[index].items || [], filters.mois) : bodies[index].items || [];
+        const rows = chosen(bodies[index].items || []);
         if (rows.length) others.push({ ...lien, items: rows });
       });
     }
@@ -186,6 +198,7 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
 
   async function apercu() {
     if (filters.periode && !/^\d{4}-\d{2}$/.test(filters.mois || '')) { setError('Choisissez le mois de la période.'); return; }
+    if (autoPeriode && !/^\d{4}-\d{2}$/.test(filters.auto_mois || '')) { setError('Choisissez le mois de la période automobile.'); return; }
     if (!filters.periode && filters.dates && filters.date_debut && filters.date_fin && filters.date_debut > filters.date_fin) { setError('La date de début doit précéder la date de fin.'); return; }
     const jours = Number(filters.jours);
     const joursAutres = Number(filters.jours_autres);
@@ -207,7 +220,7 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
       const autoParticulier = (row) => row.type_client === 'P' && row.automobile;
       // Every overdue quittance, with the report's solde: "Avec pièce", net of the pièces en instance (listed under
       // Pièce(s)), so each group's Total général is its total net of the pièces en instance.
-      const owed = filters.periode ? inPeriod(body.items || [], filters.mois) : body.items || [];
+      const owed = chosen(body.items || []);
       const range = filters.periode ? ` (PÉRIODE ${monthLabel(filters.mois).toUpperCase()})` : filters.dates ? ` (ÉCHÉANCES DU ${formatDate(filters.date_debut)} AU ${formatDate(filters.date_fin)})` : '';
       const groups = relance ? [
         { title: `AUTOMOBILE PARTICULIERS — IMPAYÉS DE PLUS DE ${jours} JOURS${range}`, rows: owed.filter((row) => autoParticulier(row) && daysLate(row) >= jours) },
@@ -228,6 +241,7 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
         ['Compagnie', compagnie || 'Toutes'],
         ...(params.type_client ? [['Type client', params.type_client === 'S' ? 'Société' : 'Particulier']] : []),
         ...(params.automobile ? [['Branche', params.automobile === 'O' ? 'Automobile' : 'Non automobile']] : []),
+        ...(autoPeriode ? [[`Période ${filters.automobile === 'O' ? 'automobile' : 'non automobile'}`, `${monthLabel(filters.auto_mois)} (toutes les quittances de ces clients)`]] : []),
       ];
       // Global and Détaillé: the clients with something to pay only (as the preview shows them).
       const toPay = !relance && !dossiers ? byClient(items).some((client) => total(client.rows) > 0.0005) : items.length > 0;
@@ -345,6 +359,10 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
               {!relance && <fieldset className="unpaid-filter-set unpaid-choice"><legend><label><input type="checkbox" name="auto" checked={filters.auto} onChange={update} /> Automobile</label></legend>
                 <label><input type="radio" name="automobile" value="O" checked={filters.automobile === 'O'} onChange={update} disabled={!filters.auto} /> Automobile</label>
                 <label><input type="radio" name="automobile" value="N" checked={filters.automobile === 'N'} onChange={update} disabled={!filters.auto} /> Non automobile</label>
+                <label className="eti-auto-periode"><input type="checkbox" name="auto_periode" checked={filters.auto_periode} onChange={update} disabled={!filters.auto} /> Période
+                  <input type="month" name="auto_mois" aria-label="Mois de la période automobile" value={filters.auto_mois} onChange={update} disabled={!filters.auto || !filters.auto_periode} />
+                  <span className="eti-periode-note">(au moins une quittance {filters.automobile === 'O' ? 'automobile' : 'non automobile'} durant ce mois : toutes ses quittances)</span>
+                </label>
               </fieldset>}
               <div className="eti-check">
                 <label className="eti-check"><input type="checkbox" name="mise_en_demeure" checked={filters.mise_en_demeure} onChange={update} /> Mise en demeure</label>

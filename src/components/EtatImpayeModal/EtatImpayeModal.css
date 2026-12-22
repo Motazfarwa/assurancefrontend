@@ -228,3 +228,6 @@
 .eti-agence { display: flex; align-items: center; gap: 6px; color: #5f7480; font-size: 12px; font-weight: 700; }
 .eti-agence select { height: 34px; padding: 0 8px; border: 1px solid #cfdbe2; border-radius: 8px; background: #fff; color: #173247; font: inherit; font-weight: 600; }
 @media print { .eti-agence { display: none; } }
+/* "Automobile": its Période beside the two choices */
+.eti-auto-periode { display: inline-flex; align-items: center; gap: 6px; margin-left: 18px; }
+.eti-auto-periode input[type="month"] { padding: 3px 6px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; }

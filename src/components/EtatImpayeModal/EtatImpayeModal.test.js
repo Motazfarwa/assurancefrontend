@@ -71,6 +71,27 @@ test('"Automobile" ticked with Non automobile reads the non automobile policies 
   expect(screen.getByLabelText('Critères')).toHaveTextContent('Branche : Non automobile');
 });
 
+test('"Automobile" with its Période: the clients with an automobile quittance in the month, with all their quittances', async () => {
+  getUnpaidStatement.mockResolvedValue({ limit: 5000, items: [
+    { code_client: '91', nom_client: 'BOUKER TAHAR', num_quittance: 'A1', num_int: '011001', tc: 'C', echeance: '2026-12-05', montant_quittance: 300, regle: 0, solde: 300, type_client: 'P', automobile: true },
+    { code_client: '91', nom_client: 'BOUKER TAHAR', num_quittance: 'S1', num_int: '701002', tc: 'C', echeance: '2026-03-01', montant_quittance: 120, regle: 0, solde: 120, type_client: 'P', automobile: false },
+    { code_client: '92', nom_client: 'SALEM ALI', num_quittance: 'S2', num_int: '701003', tc: 'C', echeance: '2026-12-10', montant_quittance: 80, regle: 0, solde: 80, type_client: 'P', automobile: false },
+    { code_client: '93', nom_client: 'KHALED NOUR', num_quittance: 'A2', num_int: '011004', tc: 'C', echeance: '2026-11-10', montant_quittance: 50, regle: 0, solde: 50, type_client: 'P', automobile: true },
+  ] });
+  render(<EtatImpayeModal onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Automobile' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /^Période .*au moins une quittance automobile/ }));
+  fireEvent.change(screen.getByLabelText('Mois de la période automobile'), { target: { value: '2026-12' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  await screen.findByLabelText('Taux de recouvrement');
+  // every quittance is read (no automobile nor échéance criterion), the month only chooses the clients
+  expect(getUnpaidStatement).toHaveBeenLastCalledWith('t', expect.objectContaining({ automobile: '', date_debut: '', date_fin: '' }));
+  expect(screen.getByText('BOUKER TAHAR')).toBeInTheDocument();
+  expect(screen.queryByText('SALEM ALI')).not.toBeInTheDocument(); // only a non automobile quittance in December
+  expect(screen.queryByText('KHALED NOUR')).not.toBeInTheDocument(); // its automobile quittance is of November
+  expect(screen.getByLabelText('Critères')).toHaveTextContent('Période automobile : décembre 2026');
+});
+
 test('"Quittances": every one by default, or only the comptant / the terme', async () => {
   render(<EtatImpayeModal onClose={() => {}} />);
   expect(screen.getByRole('radio', { name: 'Tous' })).toBeChecked();
