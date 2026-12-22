@@ -43,7 +43,8 @@ test('calculates, shows the écart of the balance typed, the detail of an accoun
   getAccountsVerification.mockImplementation((token, params) => Promise.resolve({ ...BODY, date_debut: params.date_debut, date_fin: params.date_fin }));
   saveAccountsVerification.mockResolvedValue({ enregistre: true });
   render(<VerificationComptesModal moduleId="599" onClose={() => {}} />);
-  await userEvent.click(screen.getByRole('button', { name: 'Calculer' }));
+  expect(screen.queryByRole('button', { name: /Reprendre/ })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
   expect(getAccountsVerification).toHaveBeenCalledWith('token', expect.objectContaining({ date_debut: expect.any(String), date_fin: expect.any(String) }));
   const input = await screen.findByLabelText('Solde relevé ATTIJARI BH');
   await userEvent.type(input, '24000');

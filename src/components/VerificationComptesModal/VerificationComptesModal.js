@@ -137,13 +137,12 @@ export default function VerificationComptesModal({ moduleId, onClose }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const load = useCallback(async (withStart) => {
+  const load = useCallback(async () => {
     setState({ loading: true, saving: false, error: '', notice: '' });
     try {
-      const body = await getAccountsVerification(accessToken, { date_fin: dates.fin, ...(withStart ? { date_debut: dates.debut } : {}) });
+      const body = await getAccountsVerification(accessToken, { date_fin: dates.fin, date_debut: dates.debut });
       const saved = body.enregistrement?.releves || {};
       setData(body);
-      if (!withStart && body.date_debut) setDates((current) => ({ ...current, debut: body.date_debut }));
       setTexts(Object.fromEntries(body.compagnies.flatMap((company) => company.comptes).map((account) => [account.code_banque, saved[account.code_banque] != null ? formatAmount(saved[account.code_banque]) : ''])));
       setOpen(null);
       setState({ loading: false, saving: false, error: '', notice: '' });
@@ -176,21 +175,20 @@ export default function VerificationComptesModal({ moduleId, onClose }) {
     <section className="unpaid-modal dmi-modal vcc-modal" role="dialog" aria-modal="true" aria-labelledby="vcc-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali</small></span></div><div className="expert-title"><span>COMPTABILITÉ · MODULE {moduleId}</span><h2 id="vcc-title">Vérification des comptes compagnies</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       <div className="unpaid-content dmi-content">
-        <form className="unpaid-filter-form acompte-filters" onSubmit={(event) => { event.preventDefault(); load(true); }}>
+        <form className="unpaid-filter-form acompte-filters" onSubmit={(event) => { event.preventDefault(); load(); }}>
           <label className="acompte-field jrn-date"><span>Primes encaissées depuis le</span><input type="date" value={dates.debut} max={dates.fin} onChange={(event) => setDates({ ...dates, debut: event.target.value })} required /></label>
           <label className="acompte-field jrn-date"><span>Vérification au</span><input type="date" value={dates.fin} onChange={(event) => setDates({ ...dates, fin: event.target.value })} required /></label>
-          <button type="submit" className="expert-submit" disabled={state.loading}>{state.loading ? 'Calcul…' : 'Calculer'}</button>
-          <button type="button" className="expert-cancel" disabled={state.loading} onClick={() => load(false)} title="Reprendre la vérification enregistrée à cette date">Reprendre l&apos;enregistrée</button>
+          <button type="submit" className="expert-submit" disabled={state.loading}>{state.loading ? 'Calcul…' : 'Aperçu'}</button>
         </form>
         <p className="jrn-hint">Choisissez comme départ un jour où les comptes étaient justes (par exemple le lendemain d&apos;une feuille de caisse remise). Une FC est remise quand sa sortie « FC &lt;compagnie&gt; DU jj/mm/aaaa » est saisie sur un compte de la compagnie.</p>
         {data?.enregistrement?.update_date && <p className="jrn-hint">Enregistrée le {data.enregistrement.update_date.replace('T', ' à ')} par {data.enregistrement.update_user}.</p>}
-        {stale && <p className="jrn-hint vcc-stale">Dates modifiées : cliquez sur Calculer.</p>}
+        {stale && <p className="jrn-hint vcc-stale">Dates modifiées : cliquez sur Aperçu.</p>}
         {data && !state.loading && <>
           <SummaryTable data={data} releves={releves} inputs={input} open={open} onToggle={(code) => setOpen(open === code ? null : code)} />
           <p className="jrn-hint">Solde attendu = primes non remises − sinistres non passés. Écart = solde relevé − solde attendu : négatif, il manque de l&apos;argent sur le compte ; positif, il y a plus que prévu (commission non virée, dépôt d&apos;une autre compagnie…). Cliquez sur un compte pour le détail.</p>
           {invalid.length > 0 && <div className="expert-error unpaid-error" role="alert">Solde invalide : {invalid.join(', ')}.</div>}
           <div className="dmi-actions">
-            <button type="button" className="expert-cancel" onClick={preview} disabled={stale || invalid.length > 0}>Aperçu</button>
+            <button type="button" className="expert-cancel" onClick={preview} disabled={stale || invalid.length > 0}>Imprimer</button>
             <button type="button" className="expert-submit" onClick={save} disabled={stale || invalid.length > 0 || state.saving}>{state.saving ? 'Enregistrement…' : 'Enregistrer les soldes'}</button>
           </div>
         </>}
