@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import EtatImpayeModal, { accountOf, canChooseAgence, inPeriod, monthEnd, monthLabel, ribDisplay } from './EtatImpayeModal';
+import EtatImpayeModal, { accountOf, canChooseAgence, inPeriod, inRange, monthEnd, monthLabel, ribDisplay } from './EtatImpayeModal';
 import { getClientReglements } from '../../services/reglementClientApi';
 import { listBanques } from '../../services/banqueApi';
 import { getClientLinks, getMemoireContacts, getRecoveryRate, getUnpaidStatement, sendMemoire } from '../../services/unpaidApi';
@@ -14,6 +14,8 @@ jest.mock('../../services/banqueApi', () => ({ listBanques: jest.fn() }));
 jest.mock('../../services/reglementClientApi', () => ({ getClientReglements: jest.fn(() => Promise.resolve({ client: null })) }));
 
 beforeEach(() => {
+  // the mocks are reset between tests: a typed code's lookup (350 ms timer) may still fire after its test
+  getClientReglements.mockResolvedValue({ client: null });
   listBanques.mockResolvedValue([
     { code_banque: 'GAT ATTIJ 9232', num_compte_b: '076 161 00942492 32', code_compagnie: 9, type_dep: 'T', archive: false, nom_proprietaire: 'Attijari Bank Tunisie', prenom_proprietaire: 'Cabinet Jemmali' },
     { code_banque: 'BIAT CARTE', num_compte_b: 'BIAT 6110 00 629 0 5', code_compagnie: 4, type_dep: 'T', archive: true },
@@ -71,7 +73,7 @@ test('"Automobile" ticked with Non automobile reads the non automobile policies 
   expect(screen.getByLabelText('Critères')).toHaveTextContent('Branche : Non automobile');
 });
 
-test('"Automobile" with its Période: the clients with an automobile quittance in the month, with all their quittances', async () => {
+test('"Automobile" with its Période (du ... au ...): the clients with an automobile quittance between the dates, with all their quittances', async () => {
   getUnpaidStatement.mockResolvedValue({ limit: 5000, items: [
     { code_client: '91', nom_client: 'BOUKER TAHAR', num_quittance: 'A1', num_int: '011001', tc: 'C', echeance: '2026-12-05', montant_quittance: 300, regle: 0, solde: 300, type_client: 'P', automobile: true },
     { code_client: '91', nom_client: 'BOUKER TAHAR', num_quittance: 'S1', num_int: '701002', tc: 'C', echeance: '2026-03-01', montant_quittance: 120, regle: 0, solde: 120, type_client: 'P', automobile: false },
@@ -80,8 +82,9 @@ test('"Automobile" with its Période: the clients with an automobile quittance i
   ] });
   render(<EtatImpayeModal onClose={() => {}} />);
   fireEvent.click(screen.getByRole('checkbox', { name: 'Automobile' }));
-  fireEvent.click(screen.getByRole('checkbox', { name: /^Période .*au moins une quittance automobile/ }));
-  fireEvent.change(screen.getByLabelText('Mois de la période automobile'), { target: { value: '2026-12' } });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Période' }));
+  fireEvent.change(screen.getByLabelText('Début de la période automobile'), { target: { value: '2026-12-01' } });
+  fireEvent.change(screen.getByLabelText('Fin de la période automobile'), { target: { value: '2026-12-31' } });
   fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
   await screen.findByLabelText('Taux de recouvrement');
   // every quittance is read (no automobile nor échéance criterion), the month only chooses the clients
@@ -89,7 +92,23 @@ test('"Automobile" with its Période: the clients with an automobile quittance i
   expect(screen.getByText('BOUKER TAHAR')).toBeInTheDocument();
   expect(screen.queryByText('SALEM ALI')).not.toBeInTheDocument(); // only a non automobile quittance in December
   expect(screen.queryByText('KHALED NOUR')).not.toBeInTheDocument(); // its automobile quittance is of November
-  expect(screen.getByLabelText('Critères')).toHaveTextContent('Période automobile : décembre 2026');
+  expect(screen.getByLabelText('Critères')).toHaveTextContent('Période automobile : du 01/12/2026 au 31/12/2026');
+});
+
+test('"Automobile" Période: both dates are included, and the start must precede the end', async () => {
+  expect(inRange([
+    { code_client: '1', echeance: '2026-11-10', solde: 5, automobile: true },
+    { code_client: '1', echeance: '2026-03-01', solde: 9, automobile: false },
+    { code_client: '2', echeance: '2026-11-21', solde: 5, automobile: true },
+    { code_client: '3', echeance: '2026-11-15', solde: 0, automobile: true },
+  ], '2026-11-10', '2026-11-20', 'O').map((row) => row.echeance)).toEqual(['2026-11-10', '2026-03-01']);
+  render(<EtatImpayeModal onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Automobile' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Période' }));
+  fireEvent.change(screen.getByLabelText('Début de la période automobile'), { target: { value: '2026-12-20' } });
+  fireEvent.change(screen.getByLabelText('Fin de la période automobile'), { target: { value: '2026-12-01' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  expect(await screen.findByText('La date de début de la période automobile doit précéder la date de fin.')).toBeInTheDocument();
 });
 
 test('"Quittances": every one by default, or only the comptant / the terme', async () => {

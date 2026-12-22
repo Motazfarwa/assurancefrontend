@@ -17,6 +17,12 @@ const money = new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 3, maximum
 const amount = (value) => Number(value || 0);
 const formatDate = (value) => (value ? String(value).slice(0, 10).split('-').reverse().join('/') : '');
 const today = () => new Date().toISOString().slice(0, 10);
+// The last day of a month "2027-01" -> "2027-01-31".
+export const monthEnd = (month) => {
+  const [year, number] = month.split('-').map(Number);
+  return new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10);
+};
+const DAY = 86400000;
 const initialFilters = {
   code_client: '', nom_client: '', view: 'global', piece: 'avec',
   // TC of the quittances: '' every one, 'C' comptant, 'T' terme
@@ -31,22 +37,26 @@ const initialFilters = {
   typed: false, type_client: 'P',
   // "Automobile": only the automobile policies (O) or only the others (N), as the mise en demeure groups tell them apart.
   auto: false, automobile: 'O',
-  // with "Automobile": Période (a month): the clients with an automobile (or non automobile) quittance to pay whose
-  // échéance is in that month, each with every quittance still unpaid (of every branch).
-  auto_periode: false, auto_mois: today().slice(0, 7),
+  // with "Automobile": Période (du ... au ...): the clients with an automobile (or non automobile) quittance to pay whose
+  // échéance is between the two dates, each with every quittance still unpaid (of every branch).
+  auto_periode: false, auto_debut: `${today().slice(0, 7)}-01`, auto_fin: monthEnd(today().slice(0, 7)),
   compagnie: false, code_compagnie: '', mise_en_demeure: false, jours: 15, jours_autres: 60,
-};
-const DAY = 86400000;
-// The last day of a month "2027-01" -> "2027-01-31".
-export const monthEnd = (month) => {
-  const [year, number] = month.split('-').map(Number);
-  return new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10);
 };
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 export const monthLabel = (month) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
 // Période: only the clients that have, in that month, a quittance with something left to pay, with all their unpaid
 // quittances (of the months before and after it too).
 // automobile: 'O' / 'N' only an automobile / non automobile quittance of the month chooses its client ('' any).
+// Automobile Période: the clients with an automobile ('O') / non automobile ('N') quittance to pay whose échéance is
+// between debut and fin (both included), with all their unpaid quittances.
+export function inRange(rows, debut, fin, automobile = '') {
+  const due = new Set(rows.filter((row) => {
+    const day = String(row.echeance || '').slice(0, 10);
+    return day >= debut && day <= fin && amount(row.solde) > 0.0005
+      && (!automobile || Boolean(row.automobile) === (automobile === 'O'));
+  }).map((row) => row.code_client));
+  return rows.filter((row) => due.has(row.code_client));
+}
 export function inPeriod(rows, month, automobile = '') {
   const due = new Set(rows.filter((row) => String(row.echeance || '').slice(0, 7) === month && amount(row.solde) > 0.0005
     && (!automobile || Boolean(row.automobile) === (automobile === 'O'))).map((row) => row.code_client));
@@ -131,7 +141,7 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
   const autoPeriode = filters.auto && filters.auto_periode && !relance;
   const chosen = (rows) => {
     const inMonth = filters.periode ? inPeriod(rows, filters.mois) : rows;
-    return autoPeriode ? inPeriod(inMonth, filters.auto_mois, filters.automobile) : inMonth;
+    return autoPeriode ? inRange(inMonth, filters.auto_debut, filters.auto_fin, filters.automobile) : inMonth;
   };
 
   useEffect(() => {
@@ -198,7 +208,8 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
 
   async function apercu() {
     if (filters.periode && !/^\d{4}-\d{2}$/.test(filters.mois || '')) { setError('Choisissez le mois de la période.'); return; }
-    if (autoPeriode && !/^\d{4}-\d{2}$/.test(filters.auto_mois || '')) { setError('Choisissez le mois de la période automobile.'); return; }
+    if (autoPeriode && !(filters.auto_debut && filters.auto_fin)) { setError('Choisissez les dates de début et de fin de la période automobile.'); return; }
+    if (autoPeriode && filters.auto_debut > filters.auto_fin) { setError('La date de début de la période automobile doit précéder la date de fin.'); return; }
     if (!filters.periode && filters.dates && filters.date_debut && filters.date_fin && filters.date_debut > filters.date_fin) { setError('La date de début doit précéder la date de fin.'); return; }
     const jours = Number(filters.jours);
     const joursAutres = Number(filters.jours_autres);
@@ -241,7 +252,7 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
         ['Compagnie', compagnie || 'Toutes'],
         ...(params.type_client ? [['Type client', params.type_client === 'S' ? 'Société' : 'Particulier']] : []),
         ...(params.automobile ? [['Branche', params.automobile === 'O' ? 'Automobile' : 'Non automobile']] : []),
-        ...(autoPeriode ? [[`Période ${filters.automobile === 'O' ? 'automobile' : 'non automobile'}`, `${monthLabel(filters.auto_mois)} (toutes les quittances de ces clients)`]] : []),
+        ...(autoPeriode ? [[`Période ${filters.automobile === 'O' ? 'automobile' : 'non automobile'}`, `du ${formatDate(filters.auto_debut)} au ${formatDate(filters.auto_fin)} (toutes les quittances de ces clients)`]] : []),
       ];
       // Global and Détaillé: the clients with something to pay only (as the preview shows them).
       const toPay = !relance && !dossiers ? byClient(items).some((client) => total(client.rows) > 0.0005) : items.length > 0;
@@ -359,10 +370,12 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
               {!relance && <fieldset className="unpaid-filter-set unpaid-choice"><legend><label><input type="checkbox" name="auto" checked={filters.auto} onChange={update} /> Automobile</label></legend>
                 <label><input type="radio" name="automobile" value="O" checked={filters.automobile === 'O'} onChange={update} disabled={!filters.auto} /> Automobile</label>
                 <label><input type="radio" name="automobile" value="N" checked={filters.automobile === 'N'} onChange={update} disabled={!filters.auto} /> Non automobile</label>
-                <label className="eti-auto-periode"><input type="checkbox" name="auto_periode" checked={filters.auto_periode} onChange={update} disabled={!filters.auto} /> Période
-                  <input type="month" name="auto_mois" aria-label="Mois de la période automobile" value={filters.auto_mois} onChange={update} disabled={!filters.auto || !filters.auto_periode} />
-                  <span className="eti-periode-note">(au moins une quittance {filters.automobile === 'O' ? 'automobile' : 'non automobile'} durant ce mois : toutes ses quittances)</span>
-                </label>
+                <span className="eti-auto-periode">
+                  <label><input type="checkbox" name="auto_periode" checked={filters.auto_periode} onChange={update} disabled={!filters.auto} /> Période</label>
+                  <label>Du <input type="date" name="auto_debut" aria-label="Début de la période automobile" value={filters.auto_debut} onChange={update} disabled={!filters.auto || !filters.auto_periode} /></label>
+                  <label>Au <input type="date" name="auto_fin" aria-label="Fin de la période automobile" value={filters.auto_fin} onChange={update} disabled={!filters.auto || !filters.auto_periode} /></label>
+                  <span className="eti-periode-note">(au moins une quittance {filters.automobile === 'O' ? 'automobile' : 'non automobile'} entre ces dates : toutes ses quittances)</span>
+                </span>
               </fieldset>}
               <div className="eti-check">
                 <label className="eti-check"><input type="checkbox" name="mise_en_demeure" checked={filters.mise_en_demeure} onChange={update} /> Mise en demeure</label>

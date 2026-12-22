@@ -230,4 +230,5 @@
 @media print { .eti-agence { display: none; } }
 /* "Automobile": its Période beside the two choices */
 .eti-auto-periode { display: inline-flex; align-items: center; gap: 6px; margin-left: 18px; }
-.eti-auto-periode input[type="month"] { padding: 3px 6px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; }
+.eti-auto-periode label { display: inline-flex; align-items: center; gap: 4px; }
+.eti-auto-periode input[type="date"] { padding: 3px 6px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; }
