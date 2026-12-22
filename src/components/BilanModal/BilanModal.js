@@ -152,6 +152,14 @@ function readForm(form) {
   return { inputs, invalid };
 }
 
+// What a form saves, as text: two forms with the same signature save the same bilan (whatever the formatting typed).
+function signatureOf(form) {
+  return JSON.stringify({
+    declarant: form.declarant.trim(), matricule_fiscal: form.matricule_fiscal.trim(), adresse: form.adresse.trim(),
+    report_reference: form.report_reference.trim(), ...readForm(form).inputs,
+  });
+}
+
 function Head({ header, annee, title }) {
   return <header className="bil-head">
     <div className="dmi-who"><strong>{header.declarant || '—'}</strong><span><b>Matricule fiscal :</b> {header.matricule_fiscal || '—'}</span><span><b>Adresse :</b> {header.adresse || '—'}</span></div>
@@ -258,6 +266,7 @@ export default function BilanModal({ moduleId, onClose }) {
   const [tab, setTab] = useState('exploitation');
   const [state, setState] = useState({ loading: false, saving: false, error: '', notice: '' });
   const [report, setReport] = useState(null);
+  const [saved, setSaved] = useState(null); // the signature of the bilan as saved (null: not saved yet)
 
   useEffect(() => {
     const onKey = (event) => { if (event.key === 'Escape') onClose(); };
@@ -279,8 +288,10 @@ export default function BilanModal({ moduleId, onClose }) {
       .then((result) => {
         if (!active) return;
         const kept = result.bilan_precedent?.donnees;
+        const loaded = formOf(result, kept ? computeBilan(result.donnees_precedent, kept).report : null);
         setBody(result);
-        setForm(formOf(result, kept ? computeBilan(result.donnees_precedent, kept).report : null));
+        setForm(loaded);
+        setSaved(result.bilan ? signatureOf(loaded) : null); // null: the year is not saved yet (new)
         setState({ loading: false, saving: false, error: '', notice: '' });
       })
       .catch((error) => { if (active) setState({ loading: false, saving: false, error: error.message, notice: '' }); });
@@ -289,6 +300,7 @@ export default function BilanModal({ moduleId, onClose }) {
   useEffect(() => load(), [load]);
 
   const read = useMemo(() => (form ? readForm(form) : null), [form]);
+  const modified = useMemo(() => (form ? saved === null || signatureOf(form) !== saved : false), [form, saved]);
   const bilan = useMemo(() => (read && !read.invalid.length ? computeBilan(body.donnees, read.inputs) : null), [read, body]);
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value });
   const tidy = (key) => () => { const value = parseAmount(form[key]); if (String(form[key]).trim() && !Number.isNaN(value)) setForm((current) => ({ ...current, [key]: formatAmount(value) })); };
@@ -302,6 +314,7 @@ export default function BilanModal({ moduleId, onClose }) {
     try {
       await saveBilan(accessToken, { annee, ...header, report_reference: form.report_reference.trim(), ...read.inputs });
       setBody((current) => ({ ...current, bilan: { donnees: read.inputs } }));
+      setSaved(signatureOf(form));
       setState({ loading: false, saving: false, error: '', notice: `Bilan ${annee} enregistré.` });
     } catch (error) {
       setState({ loading: false, saving: false, error: error.message, notice: '' });
@@ -387,7 +400,7 @@ export default function BilanModal({ moduleId, onClose }) {
           </div>}
           <div className="dmi-actions">
             <button type="button" className="expert-cancel" onClick={preview} disabled={!bilan}>Aperçu</button>
-            <button type="button" className="expert-submit" onClick={save} disabled={!bilan || state.saving}>{state.saving ? 'Enregistrement…' : 'Enregistrer'}</button>
+            <button type="button" className="expert-submit" onClick={save} disabled={!bilan || !modified || state.saving} title={bilan && !modified ? 'Aucune modification à enregistrer' : undefined}>{state.saving ? 'Enregistrement…' : 'Enregistrer'}</button>
           </div>
         </>}
         {state.error && <div className="expert-error unpaid-error" role="alert">{state.error}</div>}

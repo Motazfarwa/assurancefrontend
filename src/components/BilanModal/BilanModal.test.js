@@ -101,4 +101,30 @@ test('shows the year from the app, its certificats, and saves what was typed', a
   await userEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
   expect(saveBilan).toHaveBeenCalledWith('token', expect.objectContaining({ annee: expect.any(Number), declarant: 'DÉCLARANT TEST', salaire_imposable: 45193.527, rs_foprolos: null, revenus: null, immobilisations: [] }));
   expect(await screen.findByRole('status')).toHaveTextContent('enregistré');
+  // saved: nothing to save until something changes again (the same amount typed another way is no change)
+  const button = screen.getByRole('button', { name: 'Enregistrer' });
+  expect(button).toBeDisabled();
+  await userEvent.click(screen.getByRole('tab', { name: "Compte d'exploitation" }));
+  const salaire = screen.getByLabelText('Salaire imposable');
+  await userEvent.clear(salaire);
+  await userEvent.type(salaire, '45 193,5270');
+  expect(button).toBeDisabled();
+  await userEvent.type(salaire, '1');
+  expect(button).toBeEnabled();
+});
+
+test('a saved year opens with « Enregistrer » disabled until a change', async () => {
+  const kept = { declarant: 'DÉCLARANT TEST', matricule_fiscal: '000', adresse: 'TUNIS', report_reference: '', ...INPUTS_2024, revenus_placement: 0, autres_gains: 0, autres_pertes: 0, elements_extraordinaires: 0 };
+  getBilan.mockResolvedValue({
+    annee: 2024, donnees: { annee: 2024, frais: FRAIS_2024, certificats: CERTIFICATS, declarations: null },
+    donnees_precedent: { annee: 2023, frais: {}, certificats: [], declarations: null }, bilan: { donnees: kept }, bilan_precedent: null, declarant: null,
+  });
+  render(<BilanModal moduleId="410" onClose={() => {}} />);
+  expect(await screen.findByDisplayValue('DÉCLARANT TEST')).toBeInTheDocument();
+  const button = screen.getByRole('button', { name: 'Enregistrer' });
+  expect(button).toBeDisabled();
+  await userEvent.type(screen.getByLabelText('Revenus de placement'), '150');
+  expect(button).toBeEnabled();
+  await userEvent.clear(screen.getByLabelText('Revenus de placement'));
+  expect(button).toBeDisabled();
 });
