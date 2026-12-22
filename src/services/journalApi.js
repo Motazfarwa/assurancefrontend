@@ -58,6 +58,9 @@ export const saveTaxDeclaration = (token, body) => request('/api/declaration-imp
 // Bilan annuel (administrator): the year's figures from the app and the inputs saved for the year and the one before.
 export const getBilan = (token, annee) => request(`/api/bilan?${query({ annee })}`, token);
 export const saveBilan = (token, body) => request('/api/bilan', token, { method: 'PUT', body: JSON.stringify(body) });
+// Vérification des comptes compagnies (administrator): primes not remises − sinistres not on a feuille, per account, and the balances typed.
+export const getAccountsVerification = (token, params) => request(`/api/verification-comptes?${query(params)}`, token);
+export const saveAccountsVerification = (token, body) => request('/api/verification-comptes', token, { method: 'PUT', body: JSON.stringify(body) });
 // Opérations journalières (production): the policies or quittances added, modified or deleted between two dates.
 export const getDailyProduction = (token, params) => request(`/api/journaux/production?${query(params)}`, token);
 // Opérations journalières (financières): technique (client payments, claims and rebates paid) or divers, between two dates.

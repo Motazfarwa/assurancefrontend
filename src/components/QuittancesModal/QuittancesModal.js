@@ -8,10 +8,10 @@ import EditQuittanceDialog from './EditQuittanceDialog';
 import ModuleLinks from '../ModuleLinks/ModuleLinks';
 import NewQuittanceDialog from './NewQuittanceDialog';
 import QuittancePrintPreview from './QuittancePrintPreview';
-// the cachet (stamp and signature) put on a quittance printed: the agency's own for BH ASSURANCES, MAGHREBIA and LLOYD
-// (public/cachets), the cachet of the agency for every other compagnie
+// the cachet (stamp and signature) put on a quittance printed: the agency's own for BH ASSURANCES, MAGHREBIA and LLOYD,
+// « Cabinet d'Assurance JEMMALI » for ASTREE and CARTE (public/cachets), the cachet of the agency for every other compagnie
 export const CACHET = `${process.env.PUBLIC_URL || ''}/cachets/cachet.png`;
-const COMPANY_CACHETS = { 'BH ASSURANCES': 'bh.png', MAGHREBIA: 'maghrebia.png', LLOYD: 'lloyd.png' };
+const COMPANY_CACHETS = { 'BH ASSURANCES': 'bh.png', MAGHREBIA: 'maghrebia.png', LLOYD: 'lloyd.png', ASTREE: 'jemmali.png', CARTE: 'jemmali.png' };
 export const cachetOf = (compagnie) => {
   const file = COMPANY_CACHETS[String(compagnie || '').trim().toUpperCase()];
   return file ? `${process.env.PUBLIC_URL || ''}/cachets/${file}` : CACHET;

@@ -1,0 +1,21 @@
+.vcc-modal { width: min(1120px, calc(100vw - 32px)); }
+.vcc-table { font-size: 11.5px; background: #fff; }
+.vcc-table td:first-child, .vcc-table th:first-child { width: 22%; }
+.vcc-table .vcc-company td { font-weight: 800; text-transform: uppercase; letter-spacing: .3px; background: #f4faf8; }
+.vcc-table .vcc-company small { font-weight: 500; text-transform: none; letter-spacing: 0; color: #566d78; }
+.vcc-strong { font-weight: 700; }
+.vcc-muted { color: #7b8f97; }
+.vcc-ecart { font-weight: 800; }
+.vcc-ecart.is-ok { color: #1b7369; }
+.vcc-ecart.is-missing { color: #b42318; background: #fdf0ef; }
+.vcc-ecart.is-over { color: #9a6700; background: #fff8e6; }
+.vcc-input { box-sizing: border-box; width: 100%; height: 26px; padding: 0 6px; border: 1px solid #d9e2e5; border-radius: 5px; font: inherit; text-align: right; }
+.vcc-toggle { padding: 0; border: 0; background: none; color: #1b7369; font: inherit; font-weight: 700; cursor: pointer; text-align: left; }
+.vcc-flag { color: #9a6700; font-size: 10px; font-style: normal; font-weight: 700; }
+.vcc-details-row > td { padding: 6px 10px 10px; background: #fbfcfc; }
+.vcc-details h4 { margin: 8px 0 4px; color: #1b7369; font-size: 11.5px; }
+.vcc-details .dmi-edit td:nth-child(2) { width: auto; }
+.vcc-stale { color: #9a6700; font-weight: 700; }
+.vcc-note { margin-top: 10px; font-size: 10px; color: #000; }
+.vcc-sheet { width: 297mm; }
+@media print { @page { size: A4 landscape; margin: 0; } .vcc-sheet { width: 297mm; } .vcc-ecart.is-missing, .vcc-ecart.is-over { background: none; } }

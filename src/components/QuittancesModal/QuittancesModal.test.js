@@ -117,10 +117,12 @@ test('« Imprimer PDF » shows the quittance in PDF at once, with the cachet of 
   expect(screen.queryByText(/Signer la quittance/)).not.toBeInTheDocument();
 });
 
-test('BH ASSURANCES, MAGHREBIA and LLOYD quittances are printed with their own cachet, the others with the agency’s', () => {
+test('BH ASSURANCES, MAGHREBIA, LLOYD, ASTREE and CARTE quittances are printed with their own cachet, the others with the agency’s', () => {
   expect(cachetOf('BH ASSURANCES')).toBe('/cachets/bh.png');
   expect(cachetOf('Maghrebia ')).toBe('/cachets/maghrebia.png');
   expect(cachetOf('LLOYD')).toBe('/cachets/lloyd.png');
+  expect(cachetOf('ASTREE')).toBe('/cachets/jemmali.png');
+  expect(cachetOf('CARTE')).toBe('/cachets/jemmali.png');
   expect(cachetOf('GAT')).toBe('/cachets/cachet.png');
   expect(cachetOf(null)).toBe('/cachets/cachet.png');
 });
