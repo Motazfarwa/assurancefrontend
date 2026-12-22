@@ -1,0 +1,13 @@
+.dem-people { display: flex; flex-wrap: wrap; gap: 6px; }
+.dem-people button { padding: 5px 10px; border: 1px solid #d9e2e5; border-radius: 14px; background: #fff; color: #294553; font: inherit; font-size: 11px; cursor: pointer; }
+.dem-people button.is-active { border-color: #1b7369; background: #e8f4f1; color: #1b7369; font-weight: 700; }
+.dem-people .dem-add { border-style: dashed; color: #1b7369; }
+.dem-months td:first-child { width: 90px; font-weight: 600; }
+.dem-months td.num { width: 120px; text-align: right; font-variant-numeric: tabular-nums; }
+.dem-danger { color: #a43d3d; }
+.dem-check { padding: 6px 10px; border: 1px solid #d9e2e5; border-radius: 8px; font-size: 11px; color: #294553; }
+.dem-check summary { cursor: pointer; font-weight: 700; color: #1b7369; }
+.dem-check .dem-gap td { color: #a43d3d; }
+.dem-subtitle { margin: 6px 0 2px; color: #1b7369; font-size: 12px; }
+.dem-annexe { font-size: 10.5px; }
+.dem-annexe th { white-space: nowrap; }

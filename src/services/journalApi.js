@@ -58,6 +58,9 @@ export const saveTaxDeclaration = (token, body) => request('/api/declaration-imp
 // Bilan annuel (administrator): the year's figures from the app and the inputs saved for the year and the one before.
 export const getBilan = (token, annee) => request(`/api/bilan?${query({ annee })}`, token);
 export const saveBilan = (token, body) => request('/api/bilan', token, { method: 'PUT', body: JSON.stringify(body) });
+// Déclaration employeur (module 415): the salaires and loyers of a year, typed and saved per year.
+export const getDeclarationEmployeur = (token, annee) => request(`/api/declaration-employeur?${query({ annee })}`, token);
+export const saveDeclarationEmployeur = (token, body) => request('/api/declaration-employeur', token, { method: 'PUT', body: JSON.stringify(body) });
 // Vérification des comptes compagnies (administrator): primes not remises − sinistres not on a feuille, per account, and the balances typed.
 export const getAccountsVerification = (token, params) => request(`/api/verification-comptes?${query(params)}`, token);
 export const saveAccountsVerification = (token, body) => request('/api/verification-comptes', token, { method: 'PUT', body: JSON.stringify(body) });

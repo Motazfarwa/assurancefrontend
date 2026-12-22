@@ -1,0 +1,69 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import DeclarationEmployeurModal, { loyerOf, readForm, salaireOf } from './DeclarationEmployeurModal';
+import { getDeclarationEmployeur, saveDeclarationEmployeur } from '../../services/journalApi';
+import { INSURANCE_MODULES } from '../../data/insuranceModules';
+
+jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 'token' }) }));
+jest.mock('../../services/journalApi', () => ({ getDeclarationEmployeur: jest.fn(), saveDeclarationEmployeur: jest.fn() }));
+
+const APP = { declarations: [], salaires_payes: [], loyers_payes: [{ date: '2026-01-02', libelle: 'LOYER AGENCE 1ER TR 2026', montant: 4385.745 }] };
+const zeros = (value) => Array.from({ length: 12 }, () => value);
+
+test('module 415 « Déclaration employeur » is in Comptabilité', () => {
+  expect(INSURANCE_MODULES.find((item) => item.id === '415')).toMatchObject({ category: 'accounting', form: 'declaration-employeur' });
+});
+
+test('loyer: retenue = brut × taux rounded to the millime, net = brut − retenue', () => {
+  const total = loyerOf({ taux: 10, mois: [4873.05, 0, 0, 1000.005, ...zeros(0).slice(4)] });
+  expect(total.mois[0]).toEqual({ brut: 4873.05, rs: 487.305, net: 4385.745 });
+  expect(total.mois[3].rs).toBe(100.001);
+  expect(total).toMatchObject({ brut: 5873.055, rs: 587.306, net: 5285.749 });
+});
+
+test('salaire: totals of the year, net servi = imposable − IRPP − CSS, période of the months worked', () => {
+  const mois = zeros({ brut: 0, imposable: 0, irpp: 0, css: 0 });
+  mois[2] = { brut: 1000, imposable: 908.2, irpp: 50.5, css: 4.541 };
+  mois[3] = { brut: 1000, imposable: 908.2, irpp: 50.5, css: 4.541 };
+  const total = salaireOf({ mois });
+  expect(total).toMatchObject({ brut: 2000, imposable: 1816.4, irpp: 101, css: 9.082, net: 1706.318, periode: [3, 4] });
+});
+
+test('readForm: an amount that is not a number or a missing name is refused', () => {
+  const form = { declarant: '', matricule_fiscal: '', adresse: '', salaries: [{ identifiant: '', nom: '', adresse: '', situation: '', emploi: '', mois: zeros({ brut: 'abc', imposable: '', irpp: '', css: '' }) }], bailleurs: [] };
+  const { invalid } = readForm(form);
+  expect(invalid[0]).toBe('nom du salarié 1');
+  expect(invalid).toContain('Salaire brut Janvier (salarié 1)');
+});
+
+test('a new year takes the employees and bailleurs of the year before, amounts empty; saved, Enregistrer is grey until a change', async () => {
+  getDeclarationEmployeur.mockResolvedValue({ annee: 2026, declaration: null, app: APP, declarant: { declarant: 'JEMMALI WALID', matricule_fiscal: '123/A', adresse: 'TUNIS' },
+    precedent: { donnees: { declarant: 'JEMMALI WALID', matricule_fiscal: '123/A', adresse: 'TUNIS',
+      salaries: [{ identifiant: '0123', nom: 'MOUNA MAY', adresse: '', situation: '', emploi: '', mois: zeros({ brut: 600, imposable: 600, irpp: 0, css: 0 }) }],
+      bailleurs: [{ identifiant: 'MF1', nom: 'STE IMMO', adresse: '', local: 'Agence Tunis', taux: 10, mois: zeros(100) }] } } });
+  saveDeclarationEmployeur.mockResolvedValue({ enregistre: true });
+  render(<DeclarationEmployeurModal moduleId="415" onClose={() => {}} />);
+  expect(await screen.findByLabelText('Nom du salarié')).toHaveValue('MOUNA MAY');
+  expect(screen.getByLabelText('Salaire brut Janvier')).toHaveValue('');
+  const save = screen.getByRole('button', { name: 'Enregistrer' });
+  expect(save).toBeEnabled(); // the year is new
+
+  await userEvent.type(screen.getByLabelText('Salaire brut Janvier'), '1000');
+  await userEvent.type(screen.getByLabelText('Salaire imposable Janvier'), '908,2');
+  await userEvent.click(screen.getByRole('tab', { name: 'Loyers' }));
+  expect(screen.getByLabelText('Nom du bailleur')).toHaveValue('STE IMMO');
+  await userEvent.type(screen.getByLabelText('Loyer Janvier'), '4873,05');
+  await userEvent.tab();
+  expect(screen.getAllByText('487,305').length).toBeGreaterThan(0); // retenue of January (and its total)
+  expect(screen.getByText(/Loyers payés dans les frais généraux/)).toHaveTextContent('4.385,745');
+
+  await userEvent.click(save);
+  expect(saveDeclarationEmployeur).toHaveBeenCalledWith('token', expect.objectContaining({ annee: new Date().getFullYear(), declarant: 'JEMMALI WALID' }));
+  const sent = saveDeclarationEmployeur.mock.calls[0][1];
+  expect(sent.salaries[0].mois[0]).toEqual({ brut: 1000, imposable: 908.2, irpp: 0, css: 0 });
+  expect(sent.bailleurs[0]).toMatchObject({ taux: 10, mois: [4873.05, ...zeros(0).slice(1)] });
+  expect(await screen.findByRole('status')).toHaveTextContent('enregistrée');
+  expect(save).toBeDisabled();
+  const summary = screen.getByLabelText('Résumé de la déclaration');
+  expect(within(summary).getByText('4.873,050')).toBeInTheDocument();
+});
