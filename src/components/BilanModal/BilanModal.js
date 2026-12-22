@@ -260,7 +260,7 @@ export function BilanSheets({ annee, header, bilan, previous, certificats, refer
 // does not hold typed and saved per year.
 export default function BilanModal({ moduleId, onClose }) {
   const { accessToken } = useAuth();
-  const [annee, setAnnee] = useState(() => new Date().getFullYear() - 1);
+  const [annee, setAnnee] = useState(() => new Date().getFullYear()); // the current exercice
   const [body, setBody] = useState(null);
   const [form, setForm] = useState(null);
   const [tab, setTab] = useState('exploitation');

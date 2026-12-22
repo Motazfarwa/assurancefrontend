@@ -96,10 +96,10 @@ export default function WhatsAppRobotPanel({ agence = 'tunis', nom = 'Tunis' }) 
 
     {!connected && status !== 'qr' && <div className="wa-robot-body">
       {['demarrage', 'reconnexion'].includes(status)
-        ? <p>Connexion à WhatsApp en cours…</p>
+        ? <p>Connexion à WhatsApp en cours… Si le QR code ne s’affiche pas, cliquez sur « Connecter un numéro WhatsApp ».</p>
         : <p>Aucun numéro n’est connecté pour l’agence de {nom} : ses mémoires « Envoyer par WhatsApp » passent par le partage manuel. Connectez le numéro de l’agence{expected ? ` (${formatNumber(expected)})` : ''}.</p>}
       {robot?.erreur && <p className="wa-robot-error">{robot.erreur}</p>}
-      {!['demarrage', 'reconnexion', 'indisponible'].includes(status) && <button type="button" className="wa-robot-primary" disabled={busy} onClick={() => act(() => connectRobot(accessToken, agence))}>{busy ? 'Démarrage…' : 'Connecter un numéro WhatsApp'}</button>}
+      {status !== 'indisponible' && <button type="button" className="wa-robot-primary" disabled={busy} onClick={() => act(() => connectRobot(accessToken, agence))}>{busy ? 'Démarrage…' : 'Connecter un numéro WhatsApp'}</button>}
     </div>}
 
     {error && <p className="wa-robot-error" role="alert">{error}</p>}

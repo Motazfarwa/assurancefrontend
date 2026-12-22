@@ -29,3 +29,14 @@ test('each agency has its own number: the panel reads and links the agency given
   expect(getRobotStatus).toHaveBeenLastCalledWith('token', 'hammamet');
   expect(await screen.findByRole('alert')).toHaveTextContent('Ce n’est pas le numéro de l’agence de Hammamet (+21626746572)');
 });
+
+test('« Connecter » shows the QR code to scan, also while a start hangs on « Démarrage »', async () => {
+  const { connectRobot } = jest.requireMock('../../services/whatsappRobotApi');
+  getRobotStatus.mockResolvedValue({ statut: 'demarrage' });
+  connectRobot.mockResolvedValue({ statut: 'qr', qr_image: 'data:image/svg+xml,new', qr_expire: false });
+  render(<WhatsAppRobotPanel agence="hammamet" nom="Hammamet" />);
+  const button = await screen.findByRole('button', { name: 'Connecter un numéro WhatsApp' });
+  button.click();
+  expect(await screen.findByAltText('QR code à scanner avec WhatsApp')).toHaveAttribute('src', 'data:image/svg+xml,new');
+  expect(connectRobot).toHaveBeenCalledWith('token', 'hammamet');
+});
