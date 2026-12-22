@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import EtatImpayeModal, { accountOf, canChooseAgence, inPeriod, inRange, monthEnd, monthLabel, ribDisplay } from './EtatImpayeModal';
+import EtatImpayeModal, { accountOf, canChooseAgence, inPeriod, inRange, nextMonth, monthEnd, monthLabel, ribDisplay } from './EtatImpayeModal';
 import { getClientReglements } from '../../services/reglementClientApi';
 import { listBanques } from '../../services/banqueApi';
 import { getClientLinks, getMemoireContacts, getRecoveryRate, getUnpaidStatement, sendMemoire } from '../../services/unpaidApi';
@@ -93,6 +93,15 @@ test('"Automobile" with its Période (du ... au ...): the clients with an automo
   expect(screen.queryByText('SALEM ALI')).not.toBeInTheDocument(); // only a non automobile quittance in December
   expect(screen.queryByText('KHALED NOUR')).not.toBeInTheDocument(); // its automobile quittance is of November
   expect(screen.getByLabelText('Critères')).toHaveTextContent('Période automobile : du 01/12/2026 au 31/12/2026');
+});
+
+test('"Automobile" Période: the next month by default (January after December)', () => {
+  expect(nextMonth('2026-12-23')).toBe('2027-01');
+  expect(nextMonth('2026-03-31')).toBe('2026-04');
+  render(<EtatImpayeModal onClose={() => {}} />);
+  const next = nextMonth(new Date().toISOString().slice(0, 10));
+  expect(screen.getByLabelText('Début de la période automobile')).toHaveValue(`${next}-01`);
+  expect(screen.getByLabelText('Fin de la période automobile')).toHaveValue(monthEnd(next));
 });
 
 test('"Automobile" Période: both dates are included, and the start must precede the end', async () => {

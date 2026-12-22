@@ -23,6 +23,11 @@ export const monthEnd = (month) => {
   return new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10);
 };
 const DAY = 86400000;
+// The month after today's, "2027-01" in December 2026.
+export const nextMonth = (day = today()) => {
+  const [year, number] = day.slice(0, 7).split('-').map(Number);
+  return number === 12 ? `${year + 1}-01` : `${year}-${String(number + 1).padStart(2, '0')}`;
+};
 const initialFilters = {
   code_client: '', nom_client: '', view: 'global', piece: 'avec',
   // TC of the quittances: '' every one, 'C' comptant, 'T' terme
@@ -38,10 +43,12 @@ const initialFilters = {
   // "Automobile": only the automobile policies (O) or only the others (N), as the mise en demeure groups tell them apart.
   auto: false, automobile: 'O',
   // with "Automobile": Période (du ... au ...): the clients with an automobile (or non automobile) quittance to pay whose
-  // échéance is between the two dates, each with every quittance still unpaid (of every branch).
-  auto_periode: false, auto_debut: `${today().slice(0, 7)}-01`, auto_fin: monthEnd(today().slice(0, 7)),
+  // échéance is between the two dates, each with every quittance still unpaid (of every branch). By default the next month.
+  auto_periode: false, auto_debut: `${nextMonth()}-01`, auto_fin: monthEnd(nextMonth()),
   compagnie: false, code_compagnie: '', mise_en_demeure: false, jours: 15, jours_autres: 60,
 };
+// The defaults with today's dates (the screen may stay open from one day / month to the next).
+const freshFilters = () => ({ ...initialFilters, date_fin: today(), auto_debut: `${nextMonth()}-01`, auto_fin: monthEnd(nextMonth()) });
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 export const monthLabel = (month) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
 // Période: only the clients that have, in that month, a quittance with something left to pay, with all their unpaid
@@ -130,7 +137,7 @@ export const MEMOIRE_REMARQUE = [
 // for by code gets its mémoire de règlement only, and so do its liens, each in its own dossier.
 export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
   const { accessToken } = useAuth();
-  const [filters, setFilters] = useState(initialFilters);
+  const [filters, setFilters] = useState(freshFilters);
   const [companies, setCompanies] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -325,7 +332,7 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
               </ul>}</label>
             <div className="eti-buttons">
               <button type="button" className="expert-submit" onClick={apercu} disabled={loading}>{loading ? 'Préparation…' : 'Aperçu'}</button>
-              <button type="button" className="expert-cancel" onClick={() => setFilters({ ...initialFilters, date_fin: today() })}>Effacer</button>
+              <button type="button" className="expert-cancel" onClick={() => setFilters(freshFilters())}>Effacer</button>
             </div>
           </div>
           <div className="eti-row">
@@ -374,7 +381,6 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
                   <label><input type="checkbox" name="auto_periode" checked={filters.auto_periode} onChange={update} disabled={!filters.auto} /> Période</label>
                   <label>Du <input type="date" name="auto_debut" aria-label="Début de la période automobile" value={filters.auto_debut} onChange={update} disabled={!filters.auto || !filters.auto_periode} /></label>
                   <label>Au <input type="date" name="auto_fin" aria-label="Fin de la période automobile" value={filters.auto_fin} onChange={update} disabled={!filters.auto || !filters.auto_periode} /></label>
-                  <span className="eti-periode-note">(au moins une quittance {filters.automobile === 'O' ? 'automobile' : 'non automobile'} entre ces dates : toutes ses quittances)</span>
                 </span>
               </fieldset>}
               <div className="eti-check">
