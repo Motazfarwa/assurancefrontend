@@ -24,7 +24,6 @@
 .wa-robot-danger { border: 1px solid #f1c3be; background: #fff5f4; color: #b42318; }
 .wa-robot button:disabled { opacity: .55; cursor: not-allowed; }
 .wa-robot-error { margin: 0; color: #b42318; font-size: 12px; }
-.wa-robot-note { margin: 0; color: #7a8891; font-size: 11px; }
 .wa-robot-backdrop { position: fixed; inset: 0; z-index: 1400; display: grid; place-items: center; padding: 16px; background: rgba(20, 35, 45, .45); }
 .wa-robot-dialog { width: min(440px, 100%); display: grid; gap: 10px; padding: 18px 20px; border-radius: 14px; background: #fff; box-shadow: 0 18px 50px rgba(15, 30, 40, .3); }
 .wa-robot-dialog h3 { margin: 0; color: #1f3a4b; font-size: 16px; }

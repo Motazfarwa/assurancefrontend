@@ -53,6 +53,24 @@ test('"Type client" ticked with Société reads the sociétés only', async () =
   expect(getUnpaidStatement).toHaveBeenLastCalledWith('t', expect.objectContaining({ type_client: 'S' }));
 });
 
+test('"Automobile": every policy by default; ticked, the automobile ones only or the others, named on the état', async () => {
+  render(<EtatImpayeModal onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  await screen.findByLabelText('Taux de recouvrement');
+  expect(getUnpaidStatement).toHaveBeenLastCalledWith('t', expect.objectContaining({ automobile: '' }));
+});
+
+test('"Automobile" ticked with Non automobile reads the non automobile policies only', async () => {
+  render(<EtatImpayeModal onClose={() => {}} />);
+  expect(screen.getByRole('radio', { name: 'Non automobile' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Automobile' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Non automobile' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  await screen.findByLabelText('Taux de recouvrement');
+  expect(getUnpaidStatement).toHaveBeenLastCalledWith('t', expect.objectContaining({ automobile: 'N' }));
+  expect(screen.getByLabelText('Critères')).toHaveTextContent('Branche : Non automobile');
+});
+
 test('"Quittances": every one by default, or only the comptant / the terme', async () => {
   render(<EtatImpayeModal onClose={() => {}} />);
   expect(screen.getByRole('radio', { name: 'Tous' })).toBeChecked();

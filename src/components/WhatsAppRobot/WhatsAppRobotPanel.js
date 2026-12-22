@@ -30,7 +30,9 @@ export default function WhatsAppRobotPanel({ agence = 'tunis', nom = 'Tunis' }) 
   const refresh = useCallback(() => getRobotStatus(accessToken, agence).then((body) => { setRobot(body); setError(''); }).catch((failure) => setError(failure.message)), [accessToken, agence]);
   useEffect(() => { refresh(); }, [refresh]);
   // While linking, the QR code changes every ~20 s: the panel follows it.
-  const waiting = robot && ['qr', 'demarrage', 'reconnexion'].includes(robot.statut);
+  // an expired QR code is shown as « Non connecté »: « Connecter » gives a new one
+  const expired = robot?.statut === 'qr' && robot.qr_expire;
+  const waiting = robot && !expired && ['qr', 'demarrage', 'reconnexion'].includes(robot.statut);
   useEffect(() => {
     if (!waiting) return undefined;
     const timer = setInterval(refresh, 3000);
@@ -54,7 +56,7 @@ export default function WhatsAppRobotPanel({ agence = 'tunis', nom = 'Tunis' }) 
     act(async () => { const body = await robotPairCode(accessToken, agence, phone); setCode(body.code || ''); return body; });
   };
 
-  const status = robot?.statut || 'arrete';
+  const status = expired ? 'arrete' : robot?.statut || 'arrete';
   const connected = status === 'connecte';
   const titleId = `wa-robot-title-${agence}`;
   // the number linked is not the agency's own: said, the administrator decides
@@ -77,8 +79,7 @@ export default function WhatsAppRobotPanel({ agence = 'tunis', nom = 'Tunis' }) 
 
     {status === 'qr' && <div className="wa-robot-body wa-robot-link">
       <div className="wa-robot-qr">
-        {robot.qr_image && !robot.qr_expire ? <img src={robot.qr_image} alt="QR code à scanner avec WhatsApp" />
-          : <p>{robot.qr_expire ? 'Le QR code a expiré.' : 'QR code en préparation…'}</p>}
+        {robot.qr_image ? <img src={robot.qr_image} alt="QR code à scanner avec WhatsApp" /> : <p>QR code en préparation…</p>}
         <button type="button" className="wa-robot-secondary" disabled={busy} onClick={() => act(() => newRobotQr(accessToken, agence))}>Nouveau QR code</button>
       </div>
       <ol>
@@ -97,13 +98,13 @@ export default function WhatsAppRobotPanel({ agence = 'tunis', nom = 'Tunis' }) 
     {!connected && status !== 'qr' && <div className="wa-robot-body">
       {['demarrage', 'reconnexion'].includes(status)
         ? <p>Connexion à WhatsApp en cours… Si le QR code ne s’affiche pas, cliquez sur « Connecter un numéro WhatsApp ».</p>
+        : expired ? <p>Le QR code a expiré sans être scanné. Cliquez sur « Connecter un numéro WhatsApp » pour en afficher un nouveau, puis scannez-le dans la minute.</p>
         : <p>Aucun numéro n’est connecté pour l’agence de {nom} : ses mémoires « Envoyer par WhatsApp » passent par le partage manuel. Connectez le numéro de l’agence{expected ? ` (${formatNumber(expected)})` : ''}.</p>}
       {robot?.erreur && <p className="wa-robot-error">{robot.erreur}</p>}
       {status !== 'indisponible' && <button type="button" className="wa-robot-primary" disabled={busy} onClick={() => act(() => connectRobot(accessToken, agence))}>{busy ? 'Démarrage…' : 'Connecter un numéro WhatsApp'}</button>}
     </div>}
 
     {error && <p className="wa-robot-error" role="alert">{error}</p>}
-    <p className="wa-robot-note">Service non officiel (comme WhatsApp Web) : WhatsApp peut bloquer un numéro qui envoie beaucoup de messages à des personnes qui ne l’ont pas enregistré. Utilisez un numéro dédié.</p>
 
     {confirmLogout && <div className="wa-robot-backdrop" role="presentation">
       <section className="wa-robot-dialog" role="alertdialog" aria-modal="true" aria-labelledby="wa-robot-logout">

@@ -28,7 +28,10 @@ const initialFilters = {
   // quittance still unpaid (the older ones and the later ones too).
   periode: false, mois: today().slice(0, 7),
   // Every client type (particuliers and sociétés), as the legacy report; "Type client" narrows it to one.
-  typed: false, type_client: 'P', compagnie: false, code_compagnie: '', mise_en_demeure: false, jours: 15, jours_autres: 60,
+  typed: false, type_client: 'P',
+  // "Automobile": only the automobile policies (O) or only the others (N), as the mise en demeure groups tell them apart.
+  auto: false, automobile: 'O',
+  compagnie: false, code_compagnie: '', mise_en_demeure: false, jours: 15, jours_autres: 60,
 };
 const DAY = 86400000;
 // The last day of a month "2027-01" -> "2027-01-31".
@@ -159,6 +162,8 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
       // is asked for by code or name.
       type_client: filters.typed && !relance && !filters.code_client.trim() && !filters.nom_client.trim() ? filters.type_client : '',
       code_compagnie: filters.compagnie ? filters.code_compagnie : '',
+      // not in mise en demeure: its two groups already split automobile particuliers and the others
+      automobile: filters.auto && !relance ? filters.automobile : '',
     };
   };
   // The client's dossier, then one per lien (its own Lien and the clients whose Lien it is) that has impayés, read with
@@ -222,12 +227,13 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
         ['Quittances', `${{ C: 'Comptant', T: 'Terme' }[params.tc] || 'Tous'}${{ O: ' · débitées', N: ' · non débitées' }[params.debitee] || ''}`],
         ['Compagnie', compagnie || 'Toutes'],
         ...(params.type_client ? [['Type client', params.type_client === 'S' ? 'Société' : 'Particulier']] : []),
+        ...(params.automobile ? [['Branche', params.automobile === 'O' ? 'Automobile' : 'Non automobile']] : []),
       ];
       // Global and Détaillé: the clients with something to pay only (as the preview shows them).
       const toPay = !relance && !dossiers ? byClient(items).some((client) => total(client.rows) > 0.0005) : items.length > 0;
       if (dossiers ? !dossiers.some((dossier) => dossier.items.length) : !toPay) setError('Aucune quittance impayée ne correspond aux critères.');
       else setPreview({ filtres, items, limit: body.limit, detail: !relance && filters.view === 'detail', sans: filters.piece === 'sans', groups, dossiers, recovery, compagnie,
-        criteria: { piece: params.piece, date_debut: params.date_debut, date_fin: params.date_fin, code_compagnie: params.code_compagnie, tc: params.tc } });
+        criteria: { piece: params.piece, date_debut: params.date_debut, date_fin: params.date_fin, code_compagnie: params.code_compagnie, tc: params.tc, automobile: params.automobile } });
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -335,6 +341,10 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
               {!relance && <fieldset className="unpaid-filter-set unpaid-choice"><legend><label><input type="checkbox" name="typed" checked={filters.typed} onChange={update} /> Type client</label></legend>
                 <label><input type="radio" name="type_client" value="P" checked={filters.type_client === 'P'} onChange={update} disabled={!filters.typed} /> Particulier</label>
                 <label><input type="radio" name="type_client" value="S" checked={filters.type_client === 'S'} onChange={update} disabled={!filters.typed} /> Société</label>
+              </fieldset>}
+              {!relance && <fieldset className="unpaid-filter-set unpaid-choice"><legend><label><input type="checkbox" name="auto" checked={filters.auto} onChange={update} /> Automobile</label></legend>
+                <label><input type="radio" name="automobile" value="O" checked={filters.automobile === 'O'} onChange={update} disabled={!filters.auto} /> Automobile</label>
+                <label><input type="radio" name="automobile" value="N" checked={filters.automobile === 'N'} onChange={update} disabled={!filters.auto} /> Non automobile</label>
               </fieldset>}
               <div className="eti-check">
                 <label className="eti-check"><input type="checkbox" name="mise_en_demeure" checked={filters.mise_en_demeure} onChange={update} /> Mise en demeure</label>

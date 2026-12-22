@@ -40,3 +40,15 @@ test('« Connecter » shows the QR code to scan, also while a start hangs on « 
   expect(await screen.findByAltText('QR code à scanner avec WhatsApp')).toHaveAttribute('src', 'data:image/svg+xml,new');
   expect(connectRobot).toHaveBeenCalledWith('token', 'hammamet');
 });
+
+test('an expired QR code goes back to « Connecter un numéro WhatsApp », which shows a new QR code', async () => {
+  const { connectRobot } = jest.requireMock('../../services/whatsappRobotApi');
+  getRobotStatus.mockResolvedValue({ statut: 'qr', qr_image: 'data:image/svg+xml,old', qr_expire: true });
+  connectRobot.mockResolvedValue({ statut: 'qr', qr_image: 'data:image/svg+xml,fresh', qr_expire: false });
+  render(<WhatsAppRobotPanel agence="hammamet" nom="Hammamet" />);
+  expect(await screen.findByText('Non connecté')).toBeInTheDocument();
+  expect(screen.getByText(/Le QR code a expiré sans être scanné/)).toBeInTheDocument();
+  expect(screen.queryByAltText('QR code à scanner avec WhatsApp')).not.toBeInTheDocument();
+  screen.getByRole('button', { name: 'Connecter un numéro WhatsApp' }).click();
+  expect(await screen.findByAltText('QR code à scanner avec WhatsApp')).toHaveAttribute('src', 'data:image/svg+xml,fresh');
+});
