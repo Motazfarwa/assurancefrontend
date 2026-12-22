@@ -13,8 +13,11 @@ import './BilanModal.css';
 const round3 = (value) => Math.round(value * 1000) / 1000;
 const sum = (values) => round3(values.reduce((total, value) => total + (Number(value) || 0), 0));
 
-// The barème of the impôt sur le revenu (since 2017): [upper bound of the tranche, rate].
-export const BAREME = [[5000, 0], [20000, 0.26], [30000, 0.28], [50000, 0.32], [Infinity, 0.35]];
+// The barèmes of the impôt sur le revenu (IRPP): [upper bound of the tranche, rate]. BAREME_2017 for the revenus up to
+// 2024; BAREME_2025 (loi de finances 2025, article 36) for the revenus realised since 1 January 2025.
+export const BAREME_2017 = [[5000, 0], [20000, 0.26], [30000, 0.28], [50000, 0.32], [Infinity, 0.35]];
+export const BAREME_2025 = [[5000, 0], [10000, 0.15], [20000, 0.25], [30000, 0.30], [40000, 0.33], [50000, 0.36], [70000, 0.38], [Infinity, 0.40]];
+export const baremeOf = (annee) => (Number(annee) && Number(annee) < 2025 ? BAREME_2017 : BAREME_2025);
 export const MINIMUM_RATE = 0.001; // minimum d'impôt: 0,1 % of the chiffre d'affaires
 // The frais généraux types (Saisie frais généraux) of each line of the compte d'exploitation, as the accountant's
 // workbook: achats D04 + D12; personnel: the salaire imposable + D03 less the RS and FOPROLOS declared; the others with
@@ -22,10 +25,10 @@ export const MINIMUM_RATE = 0.001; // minimum d'impôt: 0,1 % of the chiffre d'a
 export const ACHATS_TYPES = ['D04', 'D12'];
 export const AUTRES_TYPES = ['D02', 'D05', 'D06', 'D07', 'D08', 'D09', 'D10', 'D11', 'D13', 'D14', 'D15', 'D16'];
 
-// The impôt of a revenu imposable by the barème: [{ de, a, taux, base, impot }] and their total.
-export function impotBareme(revenu) {
+// The impôt of a revenu imposable by the barème of the year: [{ de, a, taux, base, impot }] and their total.
+export function impotBareme(revenu, annee) {
   let from = 0;
-  const tranches = BAREME.map(([to, taux]) => {
+  const tranches = baremeOf(annee).map(([to, taux]) => {
     const base = Math.max(0, Math.min(revenu, to) - from);
     const tranche = { de: from, a: to, taux, base: round3(base), impot: round3(base * taux) };
     from = to;
@@ -43,8 +46,8 @@ export function amortissement(item) {
 // The immobilisations of a year not saved yet: those of the year before, their amortissements added to the antérieurs.
 export const rollImmobilisations = (items = []) => items.map((item) => ({ ...item, amort_anterieur: round3((item.amort_anterieur || 0) + amortissement(item)), amort_exercice: null }));
 
-// The bilan of a year from the app's figures (donnees: frais by type, certificats, déclarations) and what was typed
-// (inputs; a line typed replaces the computed one).
+// The bilan of a year from the app's figures (donnees: annee, frais by type, certificats, déclarations) and what was
+// typed (inputs; a line typed replaces the computed one). The impôt follows the barème of donnees.annee.
 export function computeBilan(donnees, inputs) {
   const frais = donnees?.frais || {};
   const fraisOf = (codes) => sum(codes.map((code) => frais[code]));
@@ -67,16 +70,17 @@ export function computeBilan(donnees, inputs) {
   const lines = Object.fromEntries(Object.entries(computed).map(([key, value]) => [key, pick(inputs[key], value)]));
   const charges = sum([lines.achats, lines.personnel, lines.dotations, lines.autres_charges]);
   const exploitation = round3(lines.revenus - charges);
-  const avantImpot = round3(exploitation + (inputs.autres_gains || 0) - (inputs.autres_pertes || 0));
+  const placements = round3(inputs.revenus_placement || 0); // produits des placements (intérêts), typed
+  const avantImpot = round3(exploitation + placements + (inputs.autres_gains || 0) - (inputs.autres_pertes || 0));
   const revenuImposable = Math.max(0, Math.ceil(avantImpot - 1e-9));
-  const bareme = impotBareme(revenuImposable);
+  const bareme = impotBareme(revenuImposable, donnees?.annee);
   const minimum = Math.round(lines.revenus * MINIMUM_RATE);
   const impot = Math.max(bareme.impot, minimum);
   const apresImpot = round3(avantImpot - impot);
   const net = round3(apresImpot + (inputs.elements_extraordinaires || 0));
   const reportAnterieur = inputs.report_anterieur || 0;
   return {
-    computed, lines, charges, exploitation, avantImpot, revenuImposable, bareme, minimum, impot, apresImpot, net,
+    computed, lines, charges, exploitation, placements, avantImpot, revenuImposable, bareme, minimum, impot, apresImpot, net,
     ca, rs, salaireImposable, foprolos, rsFoprolos, immobilisations, reportAnterieur,
     report: round3(reportAnterieur + rs - impot),
   };
@@ -94,7 +98,7 @@ export function byCompany(certificats = []) {
   }));
 }
 
-const AMOUNT_FIELDS = ['salaire_imposable', 'rs_foprolos', 'foprolos', 'revenus', 'achats', 'personnel', 'dotations', 'autres_charges', 'autres_gains', 'autres_pertes', 'elements_extraordinaires', 'report_anterieur'];
+const AMOUNT_FIELDS = ['salaire_imposable', 'rs_foprolos', 'foprolos', 'revenus', 'achats', 'personnel', 'dotations', 'autres_charges', 'revenus_placement', 'autres_gains', 'autres_pertes', 'elements_extraordinaires', 'report_anterieur'];
 const OPTIONAL = new Set(['salaire_imposable', 'rs_foprolos', 'foprolos', 'revenus', 'achats', 'personnel', 'dotations', 'autres_charges', 'report_anterieur']);
 const EXPLOITATION = [
   ['achats', "Achats d'approvisionnement consommés", 'Frais D04 + D12'],
@@ -170,7 +174,8 @@ function ExploitationTable({ bilan, previous, annee }) {
       {EXPLOITATION.map(([key, label]) => row(label, key, bilan.lines[key], p.lines?.[key]))}
       {row("Total charges d'exploitation", 'charges', bilan.charges, p.charges, 'bil-total')}
       {row("Résultat d'exploitation", 'exploitation', bilan.exploitation, p.exploitation, 'bil-result')}
-      {row('Autres gains / pertes ordinaires', 'gains', bilan.avantImpot - bilan.exploitation, previous && p.avantImpot - p.exploitation)}
+      {row('Produits des placements', 'placements', bilan.placements, p.placements ?? 0)}
+      {row('Autres gains / pertes ordinaires', 'gains', round3(bilan.avantImpot - bilan.exploitation - bilan.placements), previous && round3(p.avantImpot - p.exploitation - (p.placements ?? 0)))}
       {row('Résultat des activités ordinaires avant impôt', 'avant', bilan.avantImpot, p.avantImpot, 'bil-total')}
       {row('Impôt sur le revenu', 'impot', bilan.impot, p.impot)}
       {row('Résultat des activités ordinaires après impôt', 'apres', bilan.apresImpot, p.apresImpot, 'bil-total')}
@@ -337,6 +342,7 @@ export default function BilanModal({ moduleId, onClose }) {
               <thead><tr><th>Désignation</th><th>Calculé</th><th>Montant retenu</th></tr></thead>
               <tbody>
                 <tr><td><b>Revenus</b><small>Chiffre d&apos;affaires des certificats RS (commissions reçues ÷ 0,9)</small></td><td className="num">{bilan ? formatAmount(bilan.computed.revenus) : '—'}</td><td><input className="num" value={form.revenus} inputMode="decimal" aria-label="Revenus retenus" placeholder="calculé" onChange={set('revenus')} onBlur={tidy('revenus')} /></td></tr>
+                <tr><td><b>Revenus de placement</b><small>Produits des placements : intérêts des dépôts et placements (montant brut)</small></td><td /><td><input className="num" value={form.revenus_placement} inputMode="decimal" aria-label="Revenus de placement" placeholder="0,000" onChange={set('revenus_placement')} onBlur={tidy('revenus_placement')} /></td></tr>
                 {EXPLOITATION.map(([key, label, source]) => <tr key={key}><td><b>{label}</b><small>{source}</small></td><td className="num">{bilan ? formatAmount(bilan.computed[key]) : '—'}</td><td><input className="num" value={form[key]} inputMode="decimal" aria-label={`${label} retenu`} placeholder="calculé" onChange={set(key)} onBlur={tidy(key)} /></td></tr>)}
                 <tr><td><b>Autres gains ordinaires</b></td><td /><td><input className="num" value={form.autres_gains} inputMode="decimal" aria-label="Autres gains ordinaires" placeholder="0,000" onChange={set('autres_gains')} onBlur={tidy('autres_gains')} /></td></tr>
                 <tr><td><b>Autres pertes ordinaires</b></td><td /><td><input className="num" value={form.autres_pertes} inputMode="decimal" aria-label="Autres pertes ordinaires" placeholder="0,000" onChange={set('autres_pertes')} onBlur={tidy('autres_pertes')} /></td></tr>

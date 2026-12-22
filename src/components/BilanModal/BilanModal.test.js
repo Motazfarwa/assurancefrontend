@@ -19,7 +19,7 @@ const INPUTS_2024 = { salaire_imposable: 45193.527, rs_foprolos: 8280.401, fopro
 const CERTIFICATS = [{ code_type: 'E06', compagnie: 'GAT', date: '2024-01-16', libelle: 'COM FC GAT DU 15/01/2024', brut: 257751.587, rs: 25775.13, net: 231976.457 }];
 
 test('computes the bilan 2024 of the workbook: compte d’exploitation, impôt and report', () => {
-  const bilan = computeBilan({ frais: FRAIS_2024, certificats: CERTIFICATS, declarations: null }, INPUTS_2024);
+  const bilan = computeBilan({ annee: 2024, frais: FRAIS_2024, certificats: CERTIFICATS, declarations: null }, INPUTS_2024);
   expect(bilan.lines).toEqual({ revenus: 257751.587, achats: 5446.823, personnel: 80879.255, dotations: 20882.724, autres_charges: 61103.59 });
   expect(bilan.charges).toBe(168312.392);
   expect(bilan.exploitation).toBe(89439.195);
@@ -31,10 +31,31 @@ test('computes the bilan 2024 of the workbook: compte d’exploitation, impôt a
 });
 
 test('the barème of 2023 (revenu imposable 70 493) and the minimum d’impôt when it is higher', () => {
-  expect(impotBareme(70493).impot).toBe(20272.55);
+  expect(impotBareme(70493, 2023).impot).toBe(20272.55);
   const bilan = computeBilan({ frais: {}, certificats: [{ compagnie: 'GAT', brut: 100000, rs: 10000, net: 90000 }] }, { personnel: 99000, immobilisations: [] });
   expect(bilan.bareme.impot).toBe(0); // résultat 1 000: in the first tranche
   expect(bilan.impot).toBe(100); // 0,1 % of 100 000
+});
+
+test('the revenus since 2025 follow the barème of the loi de finances 2025 (0 % to 40 %)', () => {
+  const { tranches, impot } = impotBareme(89440, 2025);
+  expect(tranches.map((tranche) => [tranche.a, tranche.taux, tranche.impot])).toEqual([
+    [5000, 0, 0], [10000, 0.15, 750], [20000, 0.25, 2500], [30000, 0.3, 3000], [40000, 0.33, 3300], [50000, 0.36, 3600], [70000, 0.38, 7600], [Infinity, 0.4, 7776],
+  ]);
+  expect(impot).toBe(28526);
+  expect(impotBareme(89440, 2024).impot).toBe(26904); // up to 2024: the barème of 2017
+  const bilan = computeBilan({ annee: 2025, frais: FRAIS_2024, certificats: CERTIFICATS, declarations: null }, INPUTS_2024);
+  expect(bilan.impot).toBe(28526);
+  expect(bilan.net).toBe(60913.195);
+});
+
+test('the revenus de placement add to the résultat avant impôt (not to the revenus d’exploitation)', () => {
+  const bilan = computeBilan({ annee: 2024, frais: FRAIS_2024, certificats: CERTIFICATS, declarations: null }, { ...INPUTS_2024, revenus_placement: 1000.5 });
+  expect(bilan.lines.revenus).toBe(257751.587);
+  expect(bilan.placements).toBe(1000.5);
+  expect(bilan.avantImpot).toBe(90439.695);
+  expect(bilan.revenuImposable).toBe(90440);
+  expect(bilan.minimum).toBe(258); // 0,1 % of the revenus d'exploitation only
 });
 
 test('a typed line replaces the computed one; the déclarations of the year fill the salaires left empty', () => {
