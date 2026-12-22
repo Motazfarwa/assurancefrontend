@@ -56,8 +56,10 @@ test('groups the certificate lines by company', () => {
   expect(groups.map((group) => [group.compagnie, group.lines.length, group.brut, group.rs])).toEqual([['GAT', 2, 15, 1.5], ['BH', 1, 20, 2]]);
 });
 
-test('module 410 is for the administrator only', () => {
-  expect(INSURANCE_MODULES.find((module) => module.form === 'bilan')).toMatchObject({ id: '410', category: 'accounting', adminOnly: true });
+test('module 410 is given to users in Access users (not for the administrator only)', () => {
+  const module = INSURANCE_MODULES.find((item) => item.form === 'bilan');
+  expect(module).toMatchObject({ id: '410', category: 'accounting' });
+  expect(module.adminOnly).toBeFalsy();
 });
 
 test('shows the year from the app, its certificats, and saves what was typed', async () => {

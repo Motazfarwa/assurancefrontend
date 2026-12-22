@@ -35,8 +35,10 @@ test('reads the balances typed and totals a company only when every account has 
   expect(totalsOf(comptes, { 'ATTIJARI GAT': 3177.536, 'ATB GAT 032': 0 })).toMatchObject({ primes: 3505.123, sinistres: 316.527, releve: 3177.536, ecart: -11.06 });
 });
 
-test('module 599 is for the administrator only', () => {
-  expect(INSURANCE_MODULES.find((module) => module.form === 'verification-comptes')).toMatchObject({ id: '599', category: 'accounting', adminOnly: true });
+test('module 599 is given to users in Access users (not for the administrator only)', () => {
+  const module = INSURANCE_MODULES.find((item) => item.form === 'verification-comptes');
+  expect(module).toMatchObject({ id: '599', category: 'accounting' });
+  expect(module.adminOnly).toBeFalsy();
 });
 
 test('calculates, shows the écart of the balance typed, the detail of an account, and saves the balances', async () => {

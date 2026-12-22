@@ -242,7 +242,7 @@ export function BilanSheets({ annee, header, bilan, previous, certificats, refer
   </div>;
 }
 
-// Module « Bilan annuel » (administrator): the compte d'exploitation, the impôt sur le revenu, the certificats RS and the
+// Module « Bilan annuel » (module 410, for the users given it in Access users): the compte d'exploitation, the impôt sur le revenu, the certificats RS and the
 // tableau d'amortissements of a year, from the frais généraux and the commissions received in the app, with what the app
 // does not hold typed and saved per year.
 export default function BilanModal({ moduleId, onClose }) {

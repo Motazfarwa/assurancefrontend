@@ -119,7 +119,7 @@ export function VerificationSheet({ data, releves, onClose }) {
   </div>;
 }
 
-// Module « Vérification des comptes compagnies » (administrator): for each company account, the money that should be
+// Module « Vérification des comptes compagnies » (module 599, for the users given it in Access users): for each company account, the money that should be
 // on it (primes encaissées not remises − sinistres not passed on a feuille) against the balance of its bank statement.
 export default function VerificationComptesModal({ moduleId, onClose }) {
   const { accessToken } = useAuth();
