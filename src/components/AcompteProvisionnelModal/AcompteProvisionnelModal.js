@@ -12,6 +12,7 @@ import '../DeclarationImpotModal/DeclarationImpotModal.css';
 import '../BilanModal/BilanModal.css';
 import './AcompteProvisionnelModal.css';
 
+const BASE_MISSING = 'base (impôt de l’année précédente)';
 export const RATE = 0.3; // 30 % of the impôt of the year before
 const ORDINALS = { 1: '1er', 2: '2ème', 3: '3ème' };
 const MONTH_OF = { 1: 'JUIN', 2: 'SEPTEMBRE', 3: 'DÉCEMBRE' };
@@ -79,7 +80,9 @@ export function readForm(form) {
     if (!row.organisme.trim()) invalid.push(`organisme du certificat ${index + 1}`);
     return { cle: row.cle, date: row.date.trim(), organisme: row.organisme.trim(), brut: amount(row.brut, `montant brut (${who})`), retenue: amount(row.retenue, `retenue (${who})`) };
   });
-  if (!String(form.base).trim()) invalid.push('base (impôt de l’année précédente)');
+  // the base not typed yet: no calcul, said by the hint under the base (not an error)
+  const missingBase = !String(form.base).trim();
+  if (missingBase) invalid.push(BASE_MISSING);
   return {
     payload: { code_declaration: form.code_declaration, declarant: form.declarant.trim(), matricule_fiscal: form.matricule_fiscal.trim(), adresse: form.adresse.trim(),
       code_postal: form.code_postal.trim(), activite: form.activite.trim(), base: amount(form.base, 'base'),
@@ -223,6 +226,7 @@ export default function AcompteProvisionnelModal({ moduleId, onClose }) {
           <fieldset className="dmi-group"><legend>Calcul</legend>
             {amountInput('base', 'Base : impôt de l’année précédente')}
             <button type="button" className="expert-cancel apv-bilan" onClick={baseFromBilan}>Reprendre l’impôt du bilan {annee - 1}</button>
+            {!String(form.base).trim() && <p className="apv-base-hint dmi-wide">Pour calculer l’acompte, saisissez la base : l’impôt sur le revenu de l’année {annee - 1} (ligne « قاعدة احتساب الضريبة » du formulaire), ou cliquez sur « Reprendre l’impôt du bilan {annee - 1} » si ce bilan est enregistré (module 410). Elle est ensuite reprise pour les autres acomptes de {annee}.</p>}
             {TYPED.map((key) => amountInput(key, DEDUCTIONS.find(([name]) => name === key)[1]))}
           </fieldset>
 
@@ -247,7 +251,7 @@ export default function AcompteProvisionnelModal({ moduleId, onClose }) {
           </div>
           <p className="jrn-hint">Les commissions reçues des compagnies dans l’année (frais « RCOMM » des feuilles de caisse : net ÷ 0,9, retenue de 10 %). Corrigez la retenue d’un certificat différent (20 % sur la vie…). Un certificat déjà déclaré dans un autre acompte est grisé.</p>
 
-          {read.invalid.length > 0 && <div className="expert-error unpaid-error" role="alert">Valeur invalide ou manquante : {read.invalid.slice(0, 5).join(', ')}{read.invalid.length > 5 ? '…' : ''}.</div>}
+          {read.invalid.some((item) => item !== BASE_MISSING) && <div className="expert-error unpaid-error" role="alert">Valeur invalide ou manquante : {read.invalid.filter((item) => item !== BASE_MISSING).slice(0, 5).join(', ')}.</div>}
           {valid && <CalculTable payload={payload} />}
           {valid && <div className="bil-summary apv-summary" aria-label="Résumé de l’acompte">
             {[['(I) 30 %', result.theorique], ['(II) Déductions', result.total], [result.reste >= 0 ? '(III) À payer' : '(III) Excédent', Math.abs(result.reste)]].map(([label, value]) => <Fragment key={label}><span>{label}</span><b>{formatAmount(value)}</b></Fragment>)}

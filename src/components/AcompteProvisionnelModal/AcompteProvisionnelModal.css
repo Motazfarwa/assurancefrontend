@@ -11,3 +11,4 @@
 .apv-calcul .apv-indent { padding-left: 22px; }
 .apv-summary { grid-template-columns: repeat(3, auto); }
 .apv-modal .dmi-table { background: #fff; font-size: 11.5px; }
+.apv-base-hint { margin: 0; padding: 6px 10px; border-radius: 6px; background: #fff7e6; color: #8a5a00; font-size: 11px; }

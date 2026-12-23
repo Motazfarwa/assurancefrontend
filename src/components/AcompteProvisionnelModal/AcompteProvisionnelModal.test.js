@@ -50,3 +50,13 @@ test('« Reprendre l’impôt du bilan » takes the impôt of the bilan of the y
   await userEvent.click(await screen.findByRole('button', { name: /Reprendre l’impôt du bilan/ }));
   expect(await screen.findByText('Le bilan 2025 n’est pas enregistré (module 410).')).toBeInTheDocument();
 });
+
+test('no base yet: a hint (not an error) until it is typed; then the calcul is shown', async () => {
+  getAcompteProvisionnel.mockResolvedValue({ annee: 2026, numero: 1, acompte: null, declarant: null, certificats: [], autres: [] });
+  render(<AcompteProvisionnelModal moduleId="416" onClose={() => {}} />);
+  expect(await screen.findByText(/Pour calculer l’acompte, saisissez la base/)).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).toBeNull();
+  await userEvent.type(screen.getByLabelText('Base : impôt de l’année précédente'), '46730');
+  expect(screen.queryByText(/Pour calculer l’acompte/)).toBeNull();
+  expect(screen.getByLabelText('Résumé de l’acompte')).toHaveTextContent('14.019,000');
+});
