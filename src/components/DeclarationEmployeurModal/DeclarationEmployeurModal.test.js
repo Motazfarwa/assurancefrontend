@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import DeclarationEmployeurModal, { loyerOf, readForm, salaireOf } from './DeclarationEmployeurModal';
+import DeclarationEmployeurModal, { cnssOf, loyerOf, readForm, salaireOf } from './DeclarationEmployeurModal';
 import { getDeclarationEmployeur, saveDeclarationEmployeur } from '../../services/journalApi';
 import { INSURANCE_MODULES } from '../../data/insuranceModules';
 
@@ -60,7 +60,7 @@ test('a new year takes the employees and bailleurs of the year before, amounts e
   await userEvent.click(save);
   expect(saveDeclarationEmployeur).toHaveBeenCalledWith('token', expect.objectContaining({ annee: new Date().getFullYear(), declarant: 'JEMMALI WALID' }));
   const sent = saveDeclarationEmployeur.mock.calls[0][1];
-  expect(sent.salaries[0].mois[0]).toEqual({ brut: 1000, imposable: 908.2, irpp: 0, css: 0 });
+  expect(sent.salaries[0].mois[0]).toEqual({ brut: 1000, cnss: 96.6, imposable: 908.2, irpp: 0, css: 0 }); // CNSS not typed: 9,66 %
   expect(sent.bailleurs[0]).toMatchObject({ taux: 10, mois: [4873.05, ...zeros(0).slice(1)] });
   expect(await screen.findByRole('status')).toHaveTextContent('enregistrée');
   expect(save).toBeDisabled();
@@ -95,4 +95,19 @@ test('the next year takes only the salariés not archived', async () => {
   render(<DeclarationEmployeurModal moduleId="415" onClose={() => {}} />);
   expect(await screen.findByLabelText('Nom du salarié')).toHaveValue('MOUNA MAY');
   expect(screen.queryByText(/GHAZOUA/)).not.toBeInTheDocument();
+});
+
+test('CNSS = brut × 9,66 % and salaire imposable = brut − CNSS when not typed; both may be typed', () => {
+  expect(cnssOf(2463.716)).toBe(237.995);
+  const month = (values) => ({ brut: '', cnss: '', imposable: '', irpp: '', css: '', ...values });
+  const mois = zeros(month({}));
+  mois[0] = month({ brut: '2.463,716' });
+  mois[1] = month({ brut: '2.463,716', cnss: '238,488' });
+  mois[2] = month({ brut: '2.463,716', cnss: '238,488', imposable: '2.225,228', irpp: '330,902', css: '9,334' });
+  const form = { declarant: '', matricule_fiscal: '', adresse: '', bailleurs: [], salaries: [{ identifiant: '', nom: 'BOUAZZI MOURAD', adresse: '', situation: '', emploi: '', archive: false, mois }] };
+  const lines = readForm(form).payload.salaries[0].mois;
+  expect(lines[0]).toMatchObject({ cnss: 237.995, imposable: 2225.721 });
+  expect(lines[1]).toMatchObject({ cnss: 238.488, imposable: 2225.228 });
+  expect(lines[2]).toMatchObject({ cnss: 238.488, imposable: 2225.228 });
+  expect(salaireOf({ mois: lines }).mois[2].net).toBe(1884.992); // as the module shows for BOUAZZI MOURAD
 });

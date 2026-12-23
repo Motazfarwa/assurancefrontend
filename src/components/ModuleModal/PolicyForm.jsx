@@ -550,6 +550,10 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
         venale: numberOrNull(form.venale)
     });
     const startEditing = () => { setMessage(""); setError(""); setEditing(values); };
+    // While modifying, a click on another police of the list opens it in « Modifier » at once (its own values in the form);
+    // changes not saved on the police shown are only dropped once confirmed.
+    const editNext = useRef(false);
+    const unsaved = () => Boolean(editing) && JSON.stringify(policeChanges(editing)) !== JSON.stringify(policeChanges(values));
     const cancelEditing = () => { setValues(editing); setEditing(null); setError(""); };
     async function saveChanges() {
         const before = policeChanges(editing);
@@ -687,10 +691,16 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
     // quittances in a window over the list.
     const choosingPolice = !isCreate && Boolean(values.code_client.trim()) && !loadedExisting;
     const showPolice = (item) => {
-        if (loadedExisting && String(item.num_int || "").trim() === loadedRef.current.numInt) return; // already shown
+        const same = loadedExisting && String(item.num_int || "").trim() === loadedRef.current.numInt;
+        if (editing && !same) {
+            if (unsaved() && !window.confirm(`Les modifications de la police ${values.num_police} ne sont pas enregistrées. Les abandonner et modifier la police ${String(item.num_police || "").trim()} ?`)) return false;
+            editNext.current = true; // the police loaded opens in « Modifier »
+        }
+        if (same) return true; // already shown
         rowLookup.current?.abort();
         rowLookup.current = new AbortController();
         lookup({ num_int: String(item.num_int || "").trim() }, rowLookup.current.signal);
+        return true;
     };
     // Another client: nothing of the police shown before is kept.
     const showPolicesOf = (code) => {
@@ -927,6 +937,14 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             matches: rows.length
         };
     };
+
+    // The police clicked while modifying, once loaded: « Modifier » on its own values (not loaded: modifying ends).
+    useEffect(() => {
+        if (!editNext.current || loading) return;
+        editNext.current = false;
+        setEditing(loadedExisting ? values : null);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [loading, values]);
 
     // Fetches a policy (with its receipts) by number or by client code and fills the form.
     const lookup = async (params, signal) => {
@@ -1634,7 +1652,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                                 <tr><td colSpan={POLICE_COLUMNS.length + 1} className="pf-receipts-empty">Aucune police pour ce client</td></tr>
                             ) : clientPolices.map(item => {
                                 const current = loadedExisting && String(item.num_int || "").trim() === loadedRef.current.numInt;
-                                const open = () => { if (!editing || current) showPolice(item); }; // while modifying: only its own quittances
+                                const open = () => { showPolice(item); }; // while modifying: that police opens in « Modifier »
                                 return (
                                     // a click shows that police and its quittances (by its internal number: two clients may share a N° police)
                                     <tr key={item.num_int || item.num_police} tabIndex={0} title="Afficher les quittances de cette police" className={current ? "is-current" : undefined} aria-selected={current}
@@ -1643,9 +1661,9 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                                             <td key={key} className={kind === "money" ? "is-number" : undefined}>{formatCell(typeof item[key] === "string" ? item[key].trim() : item[key], kind)}</td>
                                         ))}
                                         {/* its quittances in a window (the police is shown in the form too) */}
-                                        <td className="pf-row-action"><button type="button" className="pf-link-button" disabled={Boolean(editing) && !current}
+                                        <td className="pf-row-action"><button type="button" className="pf-link-button"
                                             aria-label={`Quittances de la police ${String(item.num_police || "").trim()}`}
-                                            onClick={e => { e.stopPropagation(); showPolice(item); setReceiptsFor(item); }} onKeyDown={e => e.stopPropagation()}>Quittances</button></td>
+                                            onClick={e => { e.stopPropagation(); if (showPolice(item)) setReceiptsFor(item); }} onKeyDown={e => e.stopPropagation()}>Quittances</button></td>
                                     </tr>
                                 );
                             })}

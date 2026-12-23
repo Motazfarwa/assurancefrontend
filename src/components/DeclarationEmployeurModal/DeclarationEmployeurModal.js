@@ -12,13 +12,18 @@ import '../BilanModal/BilanModal.css';
 import './DeclarationEmployeurModal.css';
 
 export const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
-const SALARY_KEYS = [['brut', 'Salaire brut'], ['imposable', 'Salaire imposable'], ['irpp', 'Retenue IRPP'], ['css', 'CSS']];
+const SALARY_KEYS = [['brut', 'Salaire brut'], ['cnss', 'CNSS'], ['imposable', 'Salaire imposable'], ['irpp', 'Retenue IRPP'], ['css', 'CSS']];
+// the keys of the monthly déclaration (module 405), which has no CNSS
+const DECLARED_KEYS = SALARY_KEYS.filter(([key]) => key !== 'cnss');
+export const CNSS_RATE = 0.0966; // part salariale CNSS: brut × 9,66 % (rounded to the millime) when not typed
+export const cnssOf = (brut) => round3(Number(brut || 0) * CNSS_RATE);
+const TOTAL_KEYS = ['brut', 'cnss', 'imposable', 'irpp', 'css', 'net'];
 const TABS = [['salaires', 'Salaires'], ['loyers', 'Loyers'], ['recap', 'Récapitulatif']];
 const DEFAULT_RATE = 10; // retenue à la source on the loyers, in % (editable per bailleur)
 const round3 = (value) => Math.round(value * 1000) / 1000;
 const sum = (values) => round3(values.reduce((total, value) => total + Number(value || 0), 0));
 const shown = (value) => (Number(value) ? formatAmount(value) : '');
-const emptySalary = () => ({ brut: '', imposable: '', irpp: '', css: '' });
+const emptySalary = () => ({ brut: '', cnss: '', imposable: '', irpp: '', css: '' });
 const newSalarie = () => ({ identifiant: '', nom: '', adresse: '', situation: '', emploi: '', archive: false, mois: Array.from({ length: 12 }, emptySalary) });
 // A salarié just added with nothing typed yet (it may be taken back; any other one is archived, never deleted).
 const isBlank = (item) => !['identifiant', 'nom', 'adresse', 'situation', 'emploi'].some((key) => String(item[key] || '').trim())
@@ -60,7 +65,13 @@ export function readForm(form) {
     const who = item.nom.trim() || `salarié ${index + 1}`;
     if (!item.nom.trim()) invalid.push(`nom du salarié ${index + 1}`);
     return { identifiant: item.identifiant.trim(), nom: item.nom.trim(), adresse: item.adresse.trim(), situation: item.situation.trim(), emploi: item.emploi.trim(),
-      archive: Boolean(item.archive), mois: item.mois.map((m, month) => Object.fromEntries(SALARY_KEYS.map(([key, label]) => [key, amount(m[key], `${label} ${MONTHS[month]} (${who})`)]))) };
+      archive: Boolean(item.archive), mois: item.mois.map((m, month) => {
+        const line = Object.fromEntries(SALARY_KEYS.map(([key, label]) => [key, amount(m[key], `${label} ${MONTHS[month]} (${who})`)]));
+        // not typed: CNSS = brut × 9,66 %, salaire imposable = brut − CNSS
+        if (!String(m.cnss ?? '').trim()) line.cnss = cnssOf(line.brut);
+        if (!String(m.imposable ?? '').trim()) line.imposable = round3(line.brut - line.cnss);
+        return line;
+      }) };
   });
   const bailleurs = form.bailleurs.map((item, index) => {
     const who = item.nom.trim() || `bailleur ${index + 1}`;
@@ -71,6 +82,15 @@ export function readForm(form) {
       mois: item.mois.map((value, month) => amount(value, `Loyer ${MONTHS[month]} (${who})`)) };
   });
   return { payload: { declarant: form.declarant.trim(), matricule_fiscal: form.matricule_fiscal.trim(), adresse: form.adresse.trim(), salaries, bailleurs }, invalid };
+}
+// The value an empty CNSS / salaire imposable takes, shown greyed in its box.
+function placeholderOf(m, key) {
+  if (key !== 'cnss' && key !== 'imposable') return undefined;
+  const brut = parseAmount(m.brut);
+  if (Number.isNaN(brut) || !brut) return undefined;
+  const typed = parseAmount(m.cnss);
+  const cnss = String(m.cnss ?? '').trim() && !Number.isNaN(typed) ? typed : cnssOf(brut);
+  return formatAmount(key === 'cnss' ? cnss : round3(brut - cnss));
 }
 const signatureOf = (form) => JSON.stringify(readForm(form).payload);
 const periodLabel = (periode) => (periode ? `${String(periode[0]).padStart(2, '0')} à ${String(periode[1]).padStart(2, '0')}` : '—');
@@ -85,11 +105,11 @@ function Head({ header, annee, title }) {
 function SalairesTable({ salaries }) {
   const rows = salaries.map((item) => ({ item, total: salaireOf(item) }));
   return <table className="dmi-table dem-annexe">
-    <thead><tr><th>N°</th><th className="dmi-label">Identifiant</th><th className="dmi-label">Nom et prénom</th><th className="dmi-label">Adresse</th><th className="dmi-label">Situation</th><th>Période</th><th>Salaire brut</th><th>Salaire imposable</th><th>Retenue IRPP</th><th>CSS</th><th>Net servi</th></tr></thead>
+    <thead><tr><th>N°</th><th className="dmi-label">Identifiant</th><th className="dmi-label">Nom et prénom</th><th className="dmi-label">Adresse</th><th className="dmi-label">Situation</th><th>Période</th><th>Salaire brut</th><th>CNSS</th><th>Salaire imposable</th><th>Retenue IRPP</th><th>CSS</th><th>Net servi</th></tr></thead>
     <tbody>{rows.map(({ item, total }, index) => <tr key={index}><td>{index + 1}</td><td>{item.identifiant}</td><td>{item.nom}</td><td>{item.adresse}</td><td>{item.situation}</td><td>{periodLabel(total.periode)}</td>
-      <td className="num">{formatAmount(total.brut)}</td><td className="num">{formatAmount(total.imposable)}</td><td className="num">{formatAmount(total.irpp)}</td><td className="num">{formatAmount(total.css)}</td><td className="num">{formatAmount(total.net)}</td></tr>)}
-      {!rows.length && <tr><td colSpan={11} className="dmi-empty">Aucun salarié.</td></tr>}</tbody>
-    <tfoot><tr><td colSpan={6}>TOTAL</td>{['brut', 'imposable', 'irpp', 'css', 'net'].map((key) => <td key={key} className="num">{formatAmount(sum(rows.map(({ total }) => total[key])))}</td>)}</tr></tfoot>
+      <td className="num">{formatAmount(total.brut)}</td><td className="num">{formatAmount(total.cnss)}</td><td className="num">{formatAmount(total.imposable)}</td><td className="num">{formatAmount(total.irpp)}</td><td className="num">{formatAmount(total.css)}</td><td className="num">{formatAmount(total.net)}</td></tr>)}
+      {!rows.length && <tr><td colSpan={12} className="dmi-empty">Aucun salarié.</td></tr>}</tbody>
+    <tfoot><tr><td colSpan={6}>TOTAL</td>{TOTAL_KEYS.map((key) => <td key={key} className="num">{formatAmount(sum(rows.map(({ total }) => total[key])))}</td>)}</tr></tfoot>
   </table>;
 }
 
@@ -109,13 +129,13 @@ function MonthlyTable({ salaries, bailleurs }) {
   const pay = salaries.map(salaireOf);
   const rent = bailleurs.map(loyerOf);
   const line = (month) => ({
-    brut: sum(pay.map((p) => p.mois[month].brut)), imposable: sum(pay.map((p) => p.mois[month].imposable)), irpp: sum(pay.map((p) => p.mois[month].irpp)),
+    brut: sum(pay.map((p) => p.mois[month].brut)), cnss: sum(pay.map((p) => p.mois[month].cnss)), imposable: sum(pay.map((p) => p.mois[month].imposable)), irpp: sum(pay.map((p) => p.mois[month].irpp)),
     css: sum(pay.map((p) => p.mois[month].css)), loyer: sum(rent.map((r) => r.mois[month].brut)), rs: sum(rent.map((r) => r.mois[month].rs)),
   });
   const lines = MONTHS.map((_, month) => line(month));
-  const keys = ['brut', 'imposable', 'irpp', 'css', 'loyer', 'rs'];
+  const keys = ['brut', 'cnss', 'imposable', 'irpp', 'css', 'loyer', 'rs'];
   return <table className="dmi-table dem-annexe">
-    <thead><tr><th className="dmi-label">Mois</th><th>Salaires bruts</th><th>Salaires imposables</th><th>Retenue IRPP</th><th>CSS</th><th>Loyers bruts</th><th>RS loyers</th><th>Total retenues</th></tr></thead>
+    <thead><tr><th className="dmi-label">Mois</th><th>Salaires bruts</th><th>CNSS</th><th>Salaires imposables</th><th>Retenue IRPP</th><th>CSS</th><th>Loyers bruts</th><th>RS loyers</th><th>Total retenues</th></tr></thead>
     <tbody>{lines.map((item, month) => <tr key={month}><td>{MONTHS[month]}</td>{keys.map((key) => <td key={key} className="num">{formatAmount(item[key])}</td>)}<td className="num">{formatAmount(round3(item.irpp + item.css + item.rs))}</td></tr>)}</tbody>
     <tfoot><tr><td>TOTAL</td>{keys.map((key) => <td key={key} className="num">{formatAmount(sum(lines.map((item) => item[key])))}</td>)}<td className="num">{formatAmount(sum(lines.map((item) => item.irpp + item.css + item.rs)))}</td></tr></tfoot>
   </table>;
@@ -261,10 +281,11 @@ export default function DeclarationEmployeurModal({ moduleId, onClose }) {
                 <thead><tr><th>Mois</th>{SALARY_KEYS.map(([key, label]) => <th key={key}>{label}</th>)}<th>Net servi</th></tr></thead>
                 <tbody>{salarie.mois.map((m, month) => <tr key={month}><td>{MONTHS[month]}</td>
                   {SALARY_KEYS.map(([key, label]) => <td key={key}><input className="num" value={m[key]} inputMode="decimal" aria-label={`${label} ${MONTHS[month]}`}
+                    placeholder={placeholderOf(m, key)}
                     onChange={(event) => setGroup('salaries', pick.salarie, (item) => ({ ...item, mois: item.mois.map((v, at) => (at === month ? { ...v, [key]: event.target.value } : v)) }))}
                     onBlur={() => setGroup('salaries', pick.salarie, (item) => ({ ...item, mois: item.mois.map((v, at) => (at === month ? { ...v, [key]: tidy(v[key]) } : v)) }))} /></td>)}
                   <td className="num">{valid ? shown(payload.salaries[pick.salarie] && salaireOf(payload.salaries[pick.salarie]).mois[month].net) : '—'}</td></tr>)}</tbody>
-                {valid && payload.salaries[pick.salarie] && (() => { const total = salaireOf(payload.salaries[pick.salarie]); return <tfoot><tr><td>Total</td>{['brut', 'imposable', 'irpp', 'css', 'net'].map((key) => <td key={key} className="num">{formatAmount(total[key])}</td>)}</tr></tfoot>; })()}
+                {valid && payload.salaries[pick.salarie] && (() => { const total = salaireOf(payload.salaries[pick.salarie]); return <tfoot><tr><td>Total</td>{TOTAL_KEYS.map((key) => <td key={key} className="num">{formatAmount(total[key])}</td>)}</tr></tfoot>; })()}
               </table>
               <div className="dmi-line-tools">
                 <button type="button" className="expert-cancel" onClick={() => setGroup('salaries', pick.salarie, (item) => ({ ...item, mois: item.mois.map((v, at) => (at === 0 ? v : { ...item.mois[0] })) }))}>Recopier janvier sur l&apos;année</button>
@@ -277,10 +298,10 @@ export default function DeclarationEmployeurModal({ moduleId, onClose }) {
                   }}>{salarie.archive ? 'Désarchiver ce salarié' : 'Archiver ce salarié'}</button>}
               </div>
             </>}
-            <p className="jrn-hint">Net servi = salaire imposable − IRPP − CSS. Les mois sans salaire restent vides (période d&apos;emploi).</p>
+            <p className="jrn-hint">CNSS vide : salaire brut × 9,66 % ; salaire imposable vide : brut − CNSS (les deux modifiables). Net servi = salaire imposable − IRPP − CSS. Les mois sans salaire restent vides (période d&apos;emploi).</p>
             {app && <details className="dem-check"><summary>Contrôle avec la déclaration mensuelle (module 405) : {app.declarations.length ? `${control.filter((c) => !c.ok).length} mois en écart sur ${app.declarations.length} enregistrés` : 'aucun mois enregistré'}</summary>
-              {app.declarations.length > 0 && <table className="dmi-edit"><thead><tr><th>Mois</th>{SALARY_KEYS.map(([key, label]) => <th key={key}>{label} saisi / déclaré</th>)}</tr></thead>
-                <tbody>{control.map((c) => <tr key={c.month} className={c.ok ? '' : 'dem-gap'}><td>{MONTHS[c.month]}</td>{SALARY_KEYS.map(([key]) => <td key={key} className="num">{formatAmount(c.typed[key])} / {formatAmount(c.declared[key])}</td>)}</tr>)}</tbody></table>}
+              {app.declarations.length > 0 && <table className="dmi-edit"><thead><tr><th>Mois</th>{DECLARED_KEYS.map(([key, label]) => <th key={key}>{label} saisi / déclaré</th>)}</tr></thead>
+                <tbody>{control.map((c) => <tr key={c.month} className={c.ok ? '' : 'dem-gap'}><td>{MONTHS[c.month]}</td>{DECLARED_KEYS.map(([key]) => <td key={key} className="num">{formatAmount(c.typed[key])} / {formatAmount(c.declared[key])}</td>)}</tr>)}</tbody></table>}
               <p className="jrn-hint">Salaires payés dans les frais généraux (D01, montants nets, souvent plusieurs salariés par ligne) : {formatAmount(sum(app.salaires_payes.map((p) => p.montant)))} sur {app.salaires_payes.length} ligne(s){totals ? ` · net servi saisi : ${formatAmount(totals.net)}` : ''}.</p>
             </details>}
           </>}

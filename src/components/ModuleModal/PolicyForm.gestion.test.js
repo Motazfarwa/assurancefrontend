@@ -102,9 +102,6 @@ test('the police is locked until "Modifier"; "Enregistrer" stores only what chan
   expect(risque.closest('fieldset')).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Modifier' }));
   expect(risque.closest('fieldset')).not.toBeDisabled();
-  fireEvent.click(within(await policesTable()).getByText('6320200013')); // another police is not opened meanwhile
-  expect(screen.getByRole('textbox', { name: 'N° Police' })).toHaveValue('053202535665');
-  expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.change(risque, { target: { value: 'MRP RUE ALI BALHAOUANE' } });
   fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
   await waitFor(() => expect(puts).toHaveLength(1));
@@ -162,4 +159,27 @@ test('a Tous risques police whose garanties were never saved says so; Modifier s
   fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
   await waitFor(() => expect(puts).toHaveLength(1));
   expect(puts[0].body).toEqual({ dommages_cumules: { collision: 50000 } });
+});
+
+test('while modifying, a click on another police opens it in « Modifier » with its own values; unsaved changes are asked first', async () => {
+  await openClient();
+  fireEvent.click(await screen.findByRole('button', { name: 'Modifier' }));
+  const table = await policesTable();
+  // nothing changed: the other police opens at once, still in « Modifier »
+  fireEvent.click(within(table).getByText('011202324153'));
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'N° Police' })).toHaveValue('011202324153'));
+  expect(await screen.findByRole('button', { name: 'Enregistrer' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Modifier' })).toBeNull();
+  // a change not saved: refused, the police stays; accepted, the next one opens
+  fireEvent.change(screen.getByDisplayValue('MRP RUE ALI'), { target: { value: 'CHANGE' } });
+  window.confirm = jest.fn(() => false);
+  fireEvent.click(within(table).getByText('053202535665'));
+  expect(window.confirm).toHaveBeenCalled();
+  expect(screen.getByRole('textbox', { name: 'N° Police' })).toHaveValue('011202324153');
+  window.confirm = jest.fn(() => true);
+  fireEvent.click(within(table).getByText('053202535665'));
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'N° Police' })).toHaveValue('053202535665'));
+  expect(await screen.findByDisplayValue('MRP RUE ALI')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeInTheDocument();
+  expect(puts).toHaveLength(0); // nothing was saved
 });
