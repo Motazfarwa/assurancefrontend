@@ -41,10 +41,9 @@ const openClient = async (numero = '053202535665') => {
   render(<div className="policy-modal-expanded"><PolicyForm initialClient="2973" /></div>);
   fireEvent.click(await within(await policesTable()).findByText(numero));
   await waitFor(() => expect(screen.getByRole('textbox', { name: 'N° Police' })).toHaveValue(numero));
-  fireEvent.click(screen.getByRole('button', { name: 'Fermer les quittances' }));
 };
 
-test('a client typed lists its polices instead of the quittances, without N° police; a click shows the police and its quittances', async () => {
+test('a client typed lists its polices instead of the quittances, without N° police; a click shows the police, « Quittances » its quittances', async () => {
   const base = global.fetch;
   global.fetch = (url, options) => (String(url).includes('num_int=C1') ? ok({ ...detail('6320200013'), quittances: [quittance] }) : base(url, options));
   render(<div className="policy-modal-expanded"><PolicyForm /></div>);
@@ -57,8 +56,11 @@ test('a client typed lists its polices instead of the quittances, without N° po
   expect(screen.queryByRole('textbox', { name: 'N° Police' })).toBeNull();
   expect(screen.queryByRole('region', { name: 'Visualisation des quittances' })).toBeNull();
 
-  // a click: its quittances in a window, the police in the form, the list still there
+  // a click: the police in the form (no window), the list still there; « Quittances » opens its quittances
   fireEvent.click(within(table).getByText('6320200013'));
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'N° Police' })).toHaveValue('6320200013'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Quittances de la police 6320200013' }));
   const receipts = await screen.findByRole('dialog', { name: /Visualisation des quittances/ });
   expect(await within(receipts).findByText('Q1')).toBeInTheDocument();
   expect(within(receipts).getByText('POLICE N° 6320200013 · CARTE')).toBeInTheDocument();
@@ -68,7 +70,9 @@ test('a client typed lists its polices instead of the quittances, without N° po
   expect(within(table).getAllByRole('row')[3]).toHaveAttribute('aria-selected', 'true');
 
   // another police: its own quittances only
-  fireEvent.click(within(table).getByText('011202324153'));
+  // the button of another row: that police in the form and its own quittances
+  fireEvent.click(screen.getByRole('button', { name: 'Quittances de la police 011202324153' }));
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'N° Police' })).toHaveValue('011202324153'));
   const other = await screen.findByRole('dialog', { name: 'Visualisation des quittances (0)' });
   expect(within(other).getByText('Aucune quittance à afficher')).toBeInTheDocument();
   expect(screen.queryByText('Q1')).toBeNull();

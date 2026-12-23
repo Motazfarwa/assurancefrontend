@@ -781,3 +781,5 @@ fieldset.pf-lock-contents { display: contents; }
 .pf-police-receipts-body .pf-receipts td { padding: 8px 12px; border-top: 1px solid #e5ecef; white-space: nowrap; }
 .pf-police-receipts-body .pf-receipts .is-number { text-align: right; font-variant-numeric: tabular-nums; }
 .pf-police-receipts-body .pf-receipts-empty { padding: 24px; color: #5f7a83; text-align: center; }
+.pf-client-polices .pf-row-action { width: 1%; white-space: nowrap; text-align: right; }
+.pf-client-polices .pf-row-action button:disabled { opacity: .4; cursor: not-allowed; }

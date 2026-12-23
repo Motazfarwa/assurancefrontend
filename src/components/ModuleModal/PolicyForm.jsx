@@ -683,10 +683,10 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
         if (clientPolices?.length) handleNumberChange(clientPolices[0].num_police);
     };
     // "Gestion des polices": a client typed shows the list of its polices, without N° police until one is clicked (or its
-    // number was typed): that police is then shown in the form, and its quittances in a window over the list.
+    // number was typed): that police is then shown in the form; the « Quittances » button of its row also opens its
+    // quittances in a window over the list.
     const choosingPolice = !isCreate && Boolean(values.code_client.trim()) && !loadedExisting;
     const showPolice = (item) => {
-        setReceiptsFor(item);
         if (loadedExisting && String(item.num_int || "").trim() === loadedRef.current.numInt) return; // already shown
         rowLookup.current?.abort();
         rowLookup.current = new AbortController();
@@ -1626,12 +1626,12 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                 <h3>Visualisation des polices{clientPolices?.length ? ` (${clientPolices.length}, dont ${clientPolices.filter(isInForce).length} en vigueur)` : ""}</h3>
                 <div className="pf-receipts-wrap">
                     <table className="pf-receipts pf-client-polices">
-                        <thead><tr>{POLICE_COLUMNS.map(([, label]) => <th key={label}>{label}</th>)}</tr></thead>
+                        <thead><tr>{POLICE_COLUMNS.map(([, label]) => <th key={label}>{label}</th>)}<th aria-label="Quittances" /></tr></thead>
                         <tbody>
                             {clientPolices === null ? (
-                                <tr><td colSpan={POLICE_COLUMNS.length} className="pf-receipts-empty">Chargement des polices…</td></tr>
+                                <tr><td colSpan={POLICE_COLUMNS.length + 1} className="pf-receipts-empty">Chargement des polices…</td></tr>
                             ) : clientPolices.length === 0 ? (
-                                <tr><td colSpan={POLICE_COLUMNS.length} className="pf-receipts-empty">Aucune police pour ce client</td></tr>
+                                <tr><td colSpan={POLICE_COLUMNS.length + 1} className="pf-receipts-empty">Aucune police pour ce client</td></tr>
                             ) : clientPolices.map(item => {
                                 const current = loadedExisting && String(item.num_int || "").trim() === loadedRef.current.numInt;
                                 const open = () => { if (!editing || current) showPolice(item); }; // while modifying: only its own quittances
@@ -1642,6 +1642,10 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                                         {POLICE_COLUMNS.map(([key, , kind]) => (
                                             <td key={key} className={kind === "money" ? "is-number" : undefined}>{formatCell(typeof item[key] === "string" ? item[key].trim() : item[key], kind)}</td>
                                         ))}
+                                        {/* its quittances in a window (the police is shown in the form too) */}
+                                        <td className="pf-row-action"><button type="button" className="pf-link-button" disabled={Boolean(editing) && !current}
+                                            aria-label={`Quittances de la police ${String(item.num_police || "").trim()}`}
+                                            onClick={e => { e.stopPropagation(); showPolice(item); setReceiptsFor(item); }} onKeyDown={e => e.stopPropagation()}>Quittances</button></td>
                                     </tr>
                                 );
                             })}
