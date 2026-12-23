@@ -1153,24 +1153,24 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
          <>
         <form ref={formRef} noValidate className={`policy-legacy-form ${isCreate ? "is-create" : "is-view"}`} onSubmit={submitForm}>
             <div className="pf-toolbar">
-                <strong>{isCreate && step === 2 ? "GESTION DES QUITTANCES" : "GESTION DES POLICES"}</strong>
+                {/* the title only on the new police (its 2 steps); the consultation shows its buttons alone, on the right */}
+                {isCreate && <strong>{step === 2 ? "GESTION DES QUITTANCES" : "GESTION DES POLICES"}</strong>}
                 <div className="pf-toolbar-actions">
-           <button
-               type="button"
-               className="pf-view-client-button"
-               disabled={Boolean(editing)}
-               onClick={() => {
-               setShowClientPolices(true);
-                }}
-             >
-             Vis. Pol. Client
-                  </button>
-                    {canModify && !editing && <button type="button" className="pf-view-client-button pf-modify-button" onClick={startEditing}>Modifier</button>}
+                    <button type="button" className="pf-view-client-button pf-tool-button" disabled={Boolean(editing)}
+                        title="Toutes les polices de ce client" onClick={() => setShowClientPolices(true)}>
+                        <span className="pf-tool-icon" aria-hidden="true">☰</span>Polices du client
+                    </button>
+                    {canModify && !editing && <button type="button" className="pf-view-client-button pf-modify-button pf-tool-button" title="Modifier cette police" onClick={startEditing}>
+                        <span className="pf-tool-icon" aria-hidden="true">✎</span>Modifier
+                    </button>}
                     {editing && <>
-                        <button type="button" className="pf-view-client-button" onClick={cancelEditing} disabled={saving}>Annuler</button>
-                        <button type="button" className="pf-view-client-button pf-modify-button" onClick={saveChanges} disabled={saving}>{saving ? "Enregistrement..." : "Enregistrer"}</button>
+                        <button type="button" className="pf-view-client-button pf-tool-button pf-tool-cancel" onClick={cancelEditing} disabled={saving}>
+                            <span className="pf-tool-icon" aria-hidden="true">✕</span>Annuler
+                        </button>
+                        <button type="button" className="pf-view-client-button pf-modify-button pf-tool-button" onClick={saveChanges} disabled={saving}>
+                            <span className="pf-tool-icon" aria-hidden="true">✓</span>{saving ? "Enregistrement..." : "Enregistrer"}
+                        </button>
                     </>}
-               
                 </div>
             </div>
 

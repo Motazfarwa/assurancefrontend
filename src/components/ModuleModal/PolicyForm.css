@@ -809,3 +809,14 @@ fieldset.pf-lock-contents { display: contents; }
   .policy-modal-expanded .is-view .pf-policy-info .pf-term-row { margin-bottom: clamp(4px, .8vh, 8px); }
   .policy-modal-expanded .is-view .pf-police-search { margin-bottom: 4px; }
 }
+
+/* ===== Toolbar of the consultation: no title, the buttons alone on the right, in their own row (the « Identification
+   de la police » title no longer runs into them) ===== */
+.policy-modal-expanded .is-view > .pf-toolbar { justify-content: flex-end; padding: 0; margin: 0 0 10px; border-bottom: 0; }
+.policy-modal-expanded .pf-toolbar .pf-tool-button { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 16px; border-radius: 8px; font-size: 12.5px; font-weight: 700 !important; letter-spacing: .01em; box-shadow: 0 1px 2px rgba(23, 50, 71, .08); transition: background .15s, box-shadow .15s; }
+.policy-modal-expanded .pf-toolbar .pf-tool-button:hover:not(:disabled) { box-shadow: 0 3px 8px rgba(23, 50, 71, .14); }
+.policy-modal-expanded .pf-toolbar .pf-tool-icon { font-size: 13px; line-height: 1; }
+.policy-modal-expanded .pf-toolbar .pf-modify-button.pf-tool-button:hover:not(:disabled) { background: #17665b !important; }
+.policy-modal-expanded .pf-toolbar .pf-tool-cancel { background: #fff !important; color: #44606e !important; border-color: #cdd9df !important; }
+.policy-modal-expanded .pf-toolbar .pf-tool-cancel:hover:not(:disabled) { background: #f3f6f8 !important; }
+.policy-modal-expanded .pf-toolbar .pf-tool-button:disabled { opacity: .5; box-shadow: none; }
