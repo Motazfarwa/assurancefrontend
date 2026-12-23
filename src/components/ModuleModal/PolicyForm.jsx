@@ -1423,6 +1423,12 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                         <textarea rows={3} maxLength={isCreate ? undefined : 50} value={values.risque} onChange={e => update("risque", e.target.value)} />
                         {err("risque")}
                     </label>
+                    {/* consultation: the observation of the police beside the risque, in this box (more room for the polices below) */}
+                    {!isCreate && <label className="pf-field pf-risque pf-observation-field">
+                        <span>Observation</span>
+                        <textarea rows={3} maxLength={500} value={values.observation} onChange={e => update("observation", e.target.value)} />
+                        {err("observation")}
+                    </label>}
                     {/* Non signée: a date de rappel, the day this employee is reminded of the police (bell of the workspace) */}
                     {isCreate && <div className="pf-field pf-signature">
                         <span>Signature *</span>
@@ -1443,7 +1449,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                 </div>
             </section>
             {/* the observation of the police (TPolice.obser); the quittance step of a new police has its own below */}
-            {!(isCreate && step === 2) && (
+            {isCreate && step !== 2 && (
             <section className="pf-section pf-observation-section pf-observation-side">
                 <h3>Observation</h3>
                 <textarea

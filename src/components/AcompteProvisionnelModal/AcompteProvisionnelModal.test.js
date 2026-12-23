@@ -19,6 +19,14 @@ test('the 3rd acompte 2026 of the paper form: 30 % of 46 730 less the retenues a
   expect(result).toMatchObject({ theorique: 14019, retenues: 12346.796, total: 160049.559, reste: -146030.559 });
 });
 
+test('the 2nd acompte 2026 of the télédéclaration: excédent 147 702,763 (ف), total 0; plus/moins-value and pénalités', () => {
+  const second = computeAcompte({ base: 46730, excedent_precedent: 155466.642, certificats: [{ retenue: 6255.121 }] });
+  expect(second).toMatchObject({ baseTheorique: 46730, theorique: 14019, total: 161721.763, reste: -147702.763, aPayer: 0 });
+  // base théorique = base + moins-value − plus-value; the pénalités added to what is due
+  expect(computeAcompte({ base: 10000, plus_value: 2000, moins_value: 500, penalites: 12.5, certificats: [] }))
+    .toMatchObject({ baseTheorique: 8500, theorique: 2550, reste: 2550, aPayer: 2562.5 });
+});
+
 test('the certificats not declared before are ticked; one of another acompte is greyed; the excédent of the acompte before is carried', async () => {
   getAcompteProvisionnel.mockResolvedValue({ annee: 2026, numero: 3, acompte: null, declarant: { declarant: 'JEMMALI WALID', matricule_fiscal: '043083F', adresse: '4 RUE OHOD' },
     certificats: [cert('a', 'GAT', 'COM FC GAT DU 31/10/2026', 16892.541, 1689.254), cert('b', 'GAT', 'COM FC GAT DU 15/09/2026', 6477.443, 647.744)],

@@ -17,15 +17,23 @@ export const RATE = 0.3; // 30 % of the impôt of the year before
 const ORDINALS = { 1: '1er', 2: '2ème', 3: '3ème' };
 const MONTH_OF = { 1: 'JUIN', 2: 'SEPTEMBRE', 3: 'DÉCEMBRE' };
 const CODES = [['0', 'Spontanée'], ['1', 'Régularisation'], ['2', 'Rectificative'], ['3', 'Taxation d’office']];
+// the lines (II) of the form, in its order (French · Arabic of the DGI form)
 const DEDUCTIONS = [
-  ['excedent_declaration', 'Excédent de la déclaration annuelle de l’année précédente'],
-  ['retenues', 'Montants retenus à la source (certificats ci-dessous)'],
-  ['avance_10', 'Avance de 10 % sur les produits importés'],
-  ['avance_1', 'Avance de 1 % sur les ventes des industriels et grossistes'],
-  ['excedent_precedent', 'Excédent de l’acompte provisionnel précédent'],
-  ['acompte_paye', 'Montant de l’acompte payé (déclaration rectificative)'],
+  ['excedent_declaration', 'Excédent de la déclaration annuelle de l’année précédente', 'فائض الضريبة الناتج عن التصريح بعنوان مداخيل أو أرباح السنة الفارطة'],
+  ['retenues', 'Montants retenus à la source (certificats ci-dessous)', 'المبالغ المخصومة من المورد'],
+  ['avance_10', 'Avance de 10 % sur les produits importés', 'التسبقة على المنتجات الموردة'],
+  ['avance_alcool', 'Avance sur les ventes de boissons alcoolisées', 'التسبقة على بيوعات المشروبات الكحولية'],
+  ['avance_1', 'Avance de 1 % sur les ventes des industriels et grossistes', 'التسبقة الموظفة على بيوعات المؤسسات الصناعية ومؤسسات تجارة الجملة'],
+  ['excedent_precedent', 'Excédent de l’acompte provisionnel précédent', 'فائض القسط الاحتياطي السابق'],
+  ['acompte_paye', 'Montant de l’acompte payé (déclaration rectificative)', 'مبلغ القسط المدفوع'],
 ];
-const TYPED = ['excedent_declaration', 'avance_10', 'avance_1', 'excedent_precedent', 'acompte_paye'];
+const TYPED = ['excedent_declaration', 'avance_10', 'avance_alcool', 'avance_1', 'excedent_precedent', 'acompte_paye'];
+// the other amounts typed: the plus-value / moins-value (cessions of immobilisations, portefeuille titres) and the pénalités
+const OTHERS = [['plus_value', 'Plus-value (cessions d’immobilisations, de titres)'], ['moins_value', 'Moins-value (cessions d’immobilisations, de titres)'], ['penalites', 'Pénalités']];
+const AMOUNTS = [...TYPED, ...OTHERS.map(([key]) => key)];
+const labelOf = (key) => (DEDUCTIONS.find(([name]) => name === key) || OTHERS.find(([name]) => name === key))[1];
+const RESULTATS = [['R', 'Bénéfice'], ['K', 'Perte']];
+const HEADER = ['declarant', 'matricule_fiscal', 'code_tva', 'code_categorie', 'registre_commerce', 'adresse', 'code_postal', 'activite'];
 const round3 = (value) => Math.round(value * 1000) / 1000;
 const sum = (values) => round3(values.reduce((total, value) => total + Number(value || 0), 0));
 const text = (value) => (Number(value) ? formatAmount(value) : '');
@@ -34,13 +42,17 @@ export const numeroOf = (month) => (month <= 6 ? 1 : month <= 9 ? 2 : 3);
 // « COM FC GAT DU 30/09/2026 » -> « 30/09/2026 »; else the date of the line.
 const dateLabel = (item) => (String(item.libelle || '').match(/(\d{2}\/\d{2}\/\d{4})\s*$/)?.[1] || String(item.date || '').split('-').reverse().join('/'));
 
-// (I), (II) and (III) of an acompte read as numbers.
+// (I), (II) and (III) of an acompte read as numbers, as the form: base théorique = base + moins-value − plus-value
+// (note 4), (I) = 30 % of it, (III) = I − II (positive: due « ب », negative: excédent « ف »), total = due + pénalités.
 export function computeAcompte(values) {
-  const theorique = round3(Number(values.base || 0) * RATE);
+  const baseTheorique = Math.max(0, round3(Number(values.base || 0) + Number(values.moins_value || 0) - Number(values.plus_value || 0)));
+  const theorique = round3(baseTheorique * RATE);
   const retenues = sum((values.certificats || []).map((item) => item.retenue));
   const deductions = { ...Object.fromEntries(TYPED.map((key) => [key, Number(values[key] || 0)])), retenues };
   const total = sum(Object.values(deductions));
-  return { theorique, retenues, deductions, total, reste: round3(theorique - total) };
+  const reste = round3(theorique - total);
+  const penalites = round3(Number(values.penalites || 0));
+  return { baseTheorique, theorique, retenues, deductions, total, reste, penalites, aPayer: round3(Math.max(0, reste) + penalites) };
 }
 
 // The form (amounts as typed text): the acompte as saved; else the base, the déclarant and the excédent of the acomptes
@@ -65,9 +77,9 @@ function formOf(body) {
   const carried = previous ? -computeAcompte(previous.donnees).reste : 0;
   const base = saved?.base ?? sameYear.find((item) => item.donnees.base)?.donnees.base;
   return {
-    code_declaration: saved?.code_declaration || '0', declarant: pick('declarant'), matricule_fiscal: pick('matricule_fiscal'), adresse: pick('adresse'),
-    code_postal: pick('code_postal'), activite: pick('activite'), base: text(base),
-    ...Object.fromEntries(TYPED.map((key) => [key, text(saved ? saved[key] : key === 'excedent_precedent' && carried > 0 ? carried : 0)])),
+    code_declaration: saved?.code_declaration || '0', ...Object.fromEntries(HEADER.map((key) => [key, pick(key)])),
+    resultat: saved?.resultat || before?.donnees?.resultat || 'R', base: text(base),
+    ...Object.fromEntries(AMOUNTS.map((key) => [key, text(saved ? saved[key] : key === 'excedent_precedent' && carried > 0 ? carried : 0)])),
     rows: [...appRows, ...manual],
   };
 }
@@ -84,9 +96,9 @@ export function readForm(form) {
   const missingBase = !String(form.base).trim();
   if (missingBase) invalid.push(BASE_MISSING);
   return {
-    payload: { code_declaration: form.code_declaration, declarant: form.declarant.trim(), matricule_fiscal: form.matricule_fiscal.trim(), adresse: form.adresse.trim(),
-      code_postal: form.code_postal.trim(), activite: form.activite.trim(), base: amount(form.base, 'base'),
-      ...Object.fromEntries(TYPED.map((key) => [key, amount(form[key], DEDUCTIONS.find(([name]) => name === key)[1])])), certificats },
+    payload: { code_declaration: form.code_declaration, ...Object.fromEntries(HEADER.map((key) => [key, String(form[key] || '').trim()])),
+      resultat: form.resultat, base: amount(form.base, 'base'),
+      ...Object.fromEntries(AMOUNTS.map((key) => [key, amount(form[key], labelOf(key))])), certificats },
     invalid,
   };
 }
@@ -94,21 +106,30 @@ const signatureOf = (form) => JSON.stringify(readForm(form).payload);
 
 function Head({ payload, annee, numero, title }) {
   return <header className="bil-head">
-    <div className="dmi-who"><strong>{payload.declarant || '—'}</strong><span><b>Matricule fiscal :</b> {payload.matricule_fiscal || '—'}</span><span><b>Adresse :</b> {[payload.adresse, payload.code_postal].filter(Boolean).join(' ') || '—'}</span>{payload.activite && <span><b>Activité :</b> {payload.activite}</span>}</div>
+    <div className="dmi-who"><strong>{payload.declarant || '—'}</strong><span><b>Matricule fiscal :</b> {payload.matricule_fiscal || '—'}{payload.code_tva && <> · <b>Code TVA :</b> {payload.code_tva}</>}{payload.code_categorie && <> · <b>Catégorie :</b> {payload.code_categorie}</>}</span>{payload.registre_commerce && <span><b>Registre de commerce :</b> {payload.registre_commerce}</span>}<span><b>Adresse :</b> {[payload.adresse, payload.code_postal].filter(Boolean).join(' ') || '—'}</span>{payload.activite && <span><b>Activité :</b> {payload.activite}</span>}</div>
     <div className="dmi-title"><h1>{title}</h1><p>Année {annee} · {ORDINALS[numero]} acompte · {CODES.find(([code]) => code === payload.code_declaration)?.[1]}</p></div>
   </header>;
 }
 
+// The lines of the DGI form, in its order (as the télédéclaration prints them).
 function CalculTable({ payload }) {
   const result = computeAcompte(payload);
+  const resultat = payload.resultat === 'K' ? 'خ' : 'ر';
+  const line = (label, arabic, value, className, mark = '') => <tr className={className}><td>{label}{arabic && <span className="apv-ar" lang="ar" dir="rtl">{arabic}</span>}</td><td className="apv-mark" lang="ar">{mark}</td><td className="num">{formatAmount(value)}</td></tr>;
   return <table className="dmi-table apv-calcul">
     <tbody>
-      <tr><td>Base de calcul : impôt sur le revenu de l’année précédente</td><td className="num">{formatAmount(payload.base)}</td></tr>
-      <tr className="bil-total"><td>(I) 30 % de l’impôt théorique</td><td className="num">{formatAmount(result.theorique)}</td></tr>
-      <tr className="bil-group"><td colSpan={2}>(II) Déductions</td></tr>
-      {DEDUCTIONS.map(([key, label]) => <tr key={key}><td className="apv-indent">{label}</td><td className="num">{formatAmount(result.deductions[key])}</td></tr>)}
-      <tr className="bil-total"><td>Total (II)</td><td className="num">{formatAmount(result.total)}</td></tr>
-      <tr className="bil-result"><td>(III) = (I) − (II) : {result.reste >= 0 ? 'montant à payer' : 'excédent (reporté sur l’acompte suivant)'}</td><td className="num">{formatAmount(Math.abs(result.reste))}</td></tr>
+      {line('Base de calcul de l’impôt sur le revenu de l’année précédente', 'قاعدة احتساب الضريبة على الدخل بعنوان مداخيل أو أرباح السنة الفارطة', payload.base, '', resultat)}
+      {line('Plus-value', 'القيمة الزائدة', payload.plus_value || 0, '')}
+      {line('Moins-value', 'القيمة الناقصة', payload.moins_value || 0, '')}
+      {line('Base de calcul de l’impôt théorique', 'قاعدة احتساب الضريبة النظرية قاعدة احتساب الأقساط الاحتياطية', result.baseTheorique, '', resultat)}
+      {line('Impôt théorique, base de calcul des acomptes provisionnels', 'الضريبة النظرية قاعدة احتساب الأقساط الاحتياطية', result.baseTheorique, '')}
+      {line('(I) 30 % de l’impôt théorique', '30% من الضريبة النظرية', result.theorique, 'bil-total')}
+      <tr className="bil-group"><td colSpan={3}>(II) À déduire <span className="apv-ar" lang="ar" dir="rtl">يطرح</span></td></tr>
+      {DEDUCTIONS.map(([key, label, arabic]) => <Fragment key={key}>{line(label, arabic, result.deductions[key], 'apv-indent')}</Fragment>)}
+      {line('Total (II)', '', result.total, 'bil-total')}
+      {line(`(III) = (I) − (II) : ${result.reste >= 0 ? 'montant dû' : 'excédent (reporté sur l’acompte suivant)'}`, 'الباقي : (ب) مستوجب أو (ف) فائض', Math.abs(result.reste), 'bil-result', result.reste > 0 ? 'ب' : result.reste < 0 ? 'ف' : '')}
+      {line('Pénalités', 'الخطايا', result.penalites, '')}
+      {line('Total à payer', 'المجموع', result.aPayer, 'bil-total')}
     </tbody>
   </table>;
 }
@@ -219,15 +240,22 @@ export default function AcompteProvisionnelModal({ moduleId, onClose }) {
           <fieldset className="dmi-group"><legend>Contribuable</legend>
             <label className="acompte-field"><span>Nom</span><input value={form.declarant} maxLength={100} onChange={set('declarant')} /></label>
             <label className="acompte-field"><span>Matricule fiscal</span><input value={form.matricule_fiscal} maxLength={50} onChange={set('matricule_fiscal')} /></label>
+            <label className="acompte-field"><span>Code TVA</span><input value={form.code_tva} maxLength={5} placeholder="N" onChange={set('code_tva')} /></label>
+            <label className="acompte-field"><span>Code catégorie</span><input value={form.code_categorie} maxLength={5} placeholder="P" onChange={set('code_categorie')} /></label>
+            <label className="acompte-field"><span>Registre de commerce</span><input value={form.registre_commerce} maxLength={30} onChange={set('registre_commerce')} /></label>
             <label className="acompte-field"><span>Activité</span><input value={form.activite} maxLength={100} onChange={set('activite')} /></label>
             <label className="acompte-field dmi-wide"><span>Adresse</span><input value={form.adresse} maxLength={200} onChange={set('adresse')} /></label>
             <label className="acompte-field"><span>Code postal</span><input value={form.code_postal} maxLength={10} onChange={set('code_postal')} /></label>
           </fieldset>
           <fieldset className="dmi-group"><legend>Calcul</legend>
             {amountInput('base', 'Base : impôt de l’année précédente')}
+            <label className="acompte-field"><span>Résultat de l’année précédente</span><select value={form.resultat} onChange={set('resultat')}>{RESULTATS.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
             <button type="button" className="expert-cancel apv-bilan" onClick={baseFromBilan}>Reprendre l’impôt du bilan {annee - 1}</button>
             {!String(form.base).trim() && <p className="apv-base-hint dmi-wide">Pour calculer l’acompte, saisissez la base : l’impôt sur le revenu de l’année {annee - 1} (ligne « قاعدة احتساب الضريبة » du formulaire), ou cliquez sur « Reprendre l’impôt du bilan {annee - 1} » si ce bilan est enregistré (module 410). Elle est ensuite reprise pour les autres acomptes de {annee}.</p>}
-            {TYPED.map((key) => amountInput(key, DEDUCTIONS.find(([name]) => name === key)[1]))}
+            {amountInput('plus_value', labelOf('plus_value'))}
+            {amountInput('moins_value', labelOf('moins_value'))}
+            {TYPED.map((key) => amountInput(key, labelOf(key)))}
+            {amountInput('penalites', labelOf('penalites'))}
           </fieldset>
 
           <h3 className="apv-subtitle">Certificats de retenue à la source : {chosenRows.length} retenu(s) · {result ? formatAmount(result.retenues) : '—'}</h3>
@@ -254,7 +282,7 @@ export default function AcompteProvisionnelModal({ moduleId, onClose }) {
           {read.invalid.some((item) => item !== BASE_MISSING) && <div className="expert-error unpaid-error" role="alert">Valeur invalide ou manquante : {read.invalid.filter((item) => item !== BASE_MISSING).slice(0, 5).join(', ')}.</div>}
           {valid && <CalculTable payload={payload} />}
           {valid && <div className="bil-summary apv-summary" aria-label="Résumé de l’acompte">
-            {[['(I) 30 %', result.theorique], ['(II) Déductions', result.total], [result.reste >= 0 ? '(III) À payer' : '(III) Excédent', Math.abs(result.reste)]].map(([label, value]) => <Fragment key={label}><span>{label}</span><b>{formatAmount(value)}</b></Fragment>)}
+            {[['(I) 30 %', result.theorique], ['(II) Déductions', result.total], [result.reste >= 0 ? '(III) Dû' : '(III) Excédent', Math.abs(result.reste)], ['Total à payer', result.aPayer]].map(([label, value]) => <Fragment key={label}><span>{label}</span><b>{formatAmount(value)}</b></Fragment>)}
           </div>}
           <div className="dmi-actions">
             <button type="button" className="expert-cancel" onClick={preview} disabled={!valid}>Aperçu</button>

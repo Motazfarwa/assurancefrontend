@@ -786,3 +786,26 @@ fieldset.pf-lock-contents { display: contents; }
 .pf-police-search { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
 .pf-police-search input { width: min(280px, 100%); height: 30px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; font-size: 12px; }
 .pf-police-search small { color: #566d78; }
+
+/* ===== « Gestion des polices » (consultation), desktop: Observation inside « Information Police » beside the Risque;
+   Information Police takes the whole width (or the left column beside the garanties of an automobile police), and
+   « Visualisation des polices » fills the rest of the window: most polices in view, the table scrolls inside. ===== */
+@media (min-width: 901px) {
+  .policy-modal-expanded .policy-legacy-form.is-view { grid-template-rows: auto auto auto minmax(240px, 1fr); grid-auto-rows: max-content; overflow-y: auto; }
+  .policy-modal-expanded .is-view .pf-info-row > .pf-policy-info { grid-column: 1 / -1; grid-row: 3; }
+  .policy-modal-expanded .is-view:has(> .pf-right-column) .pf-info-row > .pf-policy-info { grid-column: 1; }
+  .policy-modal-expanded .is-view > .pf-right-column { grid-row: 3; }
+  .policy-modal-expanded .is-view > .pf-quittance-info { grid-column: 1 / -1; grid-row: 4; display: flex; flex-direction: column; min-height: 0; }
+  .policy-modal-expanded .is-view > .pf-quittance-info .pf-receipts-wrap,
+  .policy-modal-expanded .is-view .pf-receipts-wrap:has(> .pf-client-polices) { flex: 1 1 auto; min-height: 0; max-height: none; }
+  .policy-modal-expanded .is-view .pf-receipts thead th { position: sticky; top: 0; z-index: 1; background: #edf3f5; }
+  /* État, Date mouvement, Signature on one row; Risque and Observation side by side under them */
+  .policy-modal-expanded .is-view .pf-policy-info .pf-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: start; }
+  .policy-modal-expanded .is-view .pf-policy-info .pf-grid > .pf-field { grid-column: span 2; }
+  .policy-modal-expanded .is-view .pf-policy-info .pf-grid > .pf-field.pf-risque { grid-column: span 3; }
+  .policy-modal-expanded .is-view:has(> .pf-right-column) .pf-policy-info .pf-grid > .pf-field.pf-risque { grid-column: 1 / -1; }
+  .policy-modal-expanded .is-view .pf-field.pf-risque textarea { min-height: clamp(38px, 6vh, 56px); height: clamp(38px, 6vh, 56px); resize: vertical; }
+  .policy-modal-expanded .is-view .pf-policy-info .pf-check-row,
+  .policy-modal-expanded .is-view .pf-policy-info .pf-term-row { margin-bottom: clamp(4px, .8vh, 8px); }
+  .policy-modal-expanded .is-view .pf-police-search { margin-bottom: 4px; }
+}
