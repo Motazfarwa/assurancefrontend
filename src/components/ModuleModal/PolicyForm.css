@@ -812,7 +812,7 @@ fieldset.pf-lock-contents { display: contents; }
 
 /* ===== Toolbar of the consultation: no title, the buttons alone on the right, in their own row (the « Identification
    de la police » title no longer runs into them) ===== */
-.policy-modal-expanded .policy-legacy-form.is-view > .pf-toolbar { justify-content: flex-end; align-items: flex-start; box-sizing: border-box; min-height: 0; height: auto; padding: 4px 0 24px; margin: 0; border-bottom: 0; }
+.policy-modal-expanded .policy-legacy-form.is-view > .pf-toolbar { justify-content: flex-end; align-items: flex-start; box-sizing: border-box; min-height: 0; height: auto; padding: 6px 0 40px; margin: 0; border-bottom: 0; }
 .policy-modal-expanded .policy-legacy-form.is-view > .pf-toolbar .pf-toolbar-actions { gap: 14px; }
 .policy-modal-expanded .pf-toolbar .pf-tool-button { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 16px; border-radius: 8px; font-size: 12.5px; font-weight: 700 !important; letter-spacing: .01em; box-shadow: 0 1px 2px rgba(23, 50, 71, .08); transition: background .15s, box-shadow .15s; }
 .policy-modal-expanded .pf-toolbar .pf-tool-button:hover:not(:disabled) { box-shadow: 0 3px 8px rgba(23, 50, 71, .14); }
