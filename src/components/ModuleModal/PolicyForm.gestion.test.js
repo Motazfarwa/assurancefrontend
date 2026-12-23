@@ -120,11 +120,11 @@ test('"Annuler" puts the police back as it was', async () => {
   expect(puts).toHaveLength(0);
 });
 
-test('an employee sees the police without the "Modifier" button', async () => {
+test('an employee (not the administrator) has the "Modifier" button too', async () => {
   mockAdmin = false;
   await openClient();
   await screen.findByDisplayValue('MRP RUE ALI');
-  expect(screen.queryByRole('button', { name: 'Modifier' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Modifier' })).toBeInTheDocument();
 });
 
 test('the garanties ticked at the creation, with their montants, and the signature are shown again; Modifier changes them', async () => {

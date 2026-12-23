@@ -293,7 +293,7 @@ const AUTO_BRANCH = /AUTO|MOTO|VEHICULE|DEUX ROUES/i;
 // onSaveHere(result, withQuittance): embedded only, « Enregistrer » of a step stores the client and the police (with its
 // quittance on the quittance step) without going on to the next step.
 export default function PolicyForm({ clientCode = "", prefill = null, onStepChange, onClose, initialClient = "", embedded = false, beforeSave, onReceiptReady, saveRef, fleetRetryRef, finalLabel = "Soumettre", clientName = "", onSaveHere }) {
-    const { accessToken, user } = useAuth();
+    const { accessToken } = useAuth();
     // Opened from a client file: a new policy (then its receipt) is entered for that client.
     const isCreate = Boolean(clientCode);
     const [step, setStep] = useState(1);
@@ -522,7 +522,8 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
     // "Gestion des polices": the police is shown locked; "Modifier" (administrator) opens its fields, "Enregistrer" stores them.
     const locked = !isCreate && !editing;
     const fixed = !isCreate; // parts stored elsewhere (garanties véhicule, revalorisation, flotte): not changed here
-    const canModify = !isCreate && Boolean(user?.isAdmin) && loadedExisting && Boolean(loadedRef.current.numInt);
+    // every user of « Gestion des polices » may modify a police (not only the administrator)
+    const canModify = !isCreate && loadedExisting && Boolean(loadedRef.current.numInt);
     const numberOrNull = (value) => (value === "" || value == null ? null : Number(value));
     // The guarantees ticked under Tous risques / Dommages cumulés with their amounts; null: neither cover.
     const dommagesOf = (form) => (form.tous_risque || form.dommages_cumules
