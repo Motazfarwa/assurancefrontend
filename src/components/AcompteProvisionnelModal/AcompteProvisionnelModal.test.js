@@ -1,0 +1,52 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import AcompteProvisionnelModal, { computeAcompte, numeroOf } from './AcompteProvisionnelModal';
+import { getAcompteProvisionnel, getBilan, saveAcompteProvisionnel } from '../../services/journalApi';
+import { INSURANCE_MODULES } from '../../data/insuranceModules';
+
+jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 'token' }) }));
+jest.mock('../../services/journalApi', () => ({ getAcompteProvisionnel: jest.fn(), saveAcompteProvisionnel: jest.fn(), getBilan: jest.fn() }));
+
+const cert = (cle, compagnie, libelle, brut, rs) => ({ cle, code_type: 'E06', compagnie, date: '2026-10-29', libelle, brut, rs, net: brut - rs });
+
+test('module 416 « Acompte provisionnel » is in Comptabilité; the acompte of the month by default', () => {
+  expect(INSURANCE_MODULES.find((item) => item.id === '416')).toMatchObject({ category: 'accounting', form: 'acompte-provisionnel' });
+  expect([numeroOf(6), numeroOf(7), numeroOf(9), numeroOf(12)]).toEqual([1, 2, 2, 3]);
+});
+
+test('the 3rd acompte 2026 of the paper form: 30 % of 46 730 less the retenues and the excédent before = excédent 146 030,559', () => {
+  const result = computeAcompte({ base: 46730, excedent_precedent: 147702.763, certificats: [{ retenue: 12346.796 }] });
+  expect(result).toMatchObject({ theorique: 14019, retenues: 12346.796, total: 160049.559, reste: -146030.559 });
+});
+
+test('the certificats not declared before are ticked; one of another acompte is greyed; the excédent of the acompte before is carried', async () => {
+  getAcompteProvisionnel.mockResolvedValue({ annee: 2026, numero: 3, acompte: null, declarant: { declarant: 'JEMMALI WALID', matricule_fiscal: '043083F', adresse: '4 RUE OHOD' },
+    certificats: [cert('a', 'GAT', 'COM FC GAT DU 31/10/2026', 16892.541, 1689.254), cert('b', 'GAT', 'COM FC GAT DU 15/09/2026', 6477.443, 647.744)],
+    autres: [{ annee: 2026, numero: 2, donnees: { base: 46730, excedent_precedent: 160000, certificats: [{ cle: 'b', date: '15/09/2026', organisme: 'GAT', brut: 6477.443, retenue: 647.744 }] } }] });
+  saveAcompteProvisionnel.mockResolvedValue({ enregistre: true });
+  render(<AcompteProvisionnelModal moduleId="416" onClose={() => {}} />);
+  // the base of the year (same for the three acomptes) and the excédent of the 2nd: 14 019 − (160 000 + 647,744) < 0
+  expect(await screen.findByLabelText('Base : impôt de l’année précédente')).toHaveValue('46.730,000');
+  expect(screen.getByLabelText('Excédent de l’acompte provisionnel précédent')).toHaveValue('146.628,744');
+  expect(screen.getByRole('checkbox', { name: 'Déclarer GAT 31/10/2026' })).toBeChecked();
+  expect(screen.getByRole('checkbox', { name: 'Déclarer GAT 15/09/2026' })).toBeDisabled();
+  expect(screen.getByText('déclaré en acompte n° 2 de 2026')).toBeInTheDocument();
+  // a vie certificat at 20 %
+  const retenue = screen.getByLabelText('Retenue 1');
+  await userEvent.clear(retenue);
+  await userEvent.type(retenue, '3378,508');
+  await userEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+  const sent = saveAcompteProvisionnel.mock.calls[0][1];
+  expect(sent).toMatchObject({ annee: 2026, numero: 3, base: 46730, excedent_precedent: 146628.744, declarant: 'JEMMALI WALID' });
+  expect(sent.certificats).toEqual([{ cle: 'a', date: '31/10/2026', organisme: 'GAT', brut: 16892.541, retenue: 3378.508 }]);
+  expect(await screen.findByRole('status')).toHaveTextContent('3ème acompte 2026 enregistré');
+  expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDisabled();
+});
+
+test('« Reprendre l’impôt du bilan » takes the impôt of the bilan of the year before', async () => {
+  getAcompteProvisionnel.mockResolvedValue({ annee: 2026, numero: 1, acompte: null, declarant: null, certificats: [], autres: [] });
+  getBilan.mockResolvedValue({ bilan: null });
+  render(<AcompteProvisionnelModal moduleId="416" onClose={() => {}} />);
+  await userEvent.click(await screen.findByRole('button', { name: /Reprendre l’impôt du bilan/ }));
+  expect(await screen.findByText('Le bilan 2025 n’est pas enregistré (module 410).')).toBeInTheDocument();
+});

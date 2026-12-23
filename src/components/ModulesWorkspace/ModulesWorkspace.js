@@ -41,6 +41,7 @@ import ReglementTechniqueModal from '../FraisGenerauxModal/ReglementTechnique';
 import DeclarationImpotModal from '../DeclarationImpotModal/DeclarationImpotModal';
 import BilanModal from '../BilanModal/BilanModal';
 import DeclarationEmployeurModal from '../DeclarationEmployeurModal/DeclarationEmployeurModal';
+import AcompteProvisionnelModal from '../AcompteProvisionnelModal/AcompteProvisionnelModal';
 import VerificationComptesModal from '../VerificationComptesModal/VerificationComptesModal';
 import MessageTypeModal from '../MessageTypeModal/MessageTypeModal';
 import RecetteModal from '../RecetteModal/RecetteModal';
@@ -86,6 +87,7 @@ export default function ModulesWorkspace() {
   const [declarationModule, setDeclarationModule] = useState(null);
   const [bilanModule, setBilanModule] = useState(null);
   const [employeurModule, setEmployeurModule] = useState(null);
+  const [acompteProvModule, setAcompteProvModule] = useState(null);
   const [verificationModule, setVerificationModule] = useState(null);
   const [operationsModule, setOperationsModule] = useState(null);
   const [comptesModule, setComptesModule] = useState(null);
@@ -181,6 +183,11 @@ export default function ModulesWorkspace() {
     if (module.form === 'declaration-impot') {
       setActiveModuleId(module.id);
       setDeclarationModule(module);
+      return;
+    }
+    if (module.form === 'acompte-provisionnel') {
+      setActiveModuleId(module.id);
+      setAcompteProvModule(module);
       return;
     }
     if (module.form === 'declaration-employeur') {
@@ -461,6 +468,7 @@ export default function ModulesWorkspace() {
       {fraisModule && <FraisGenerauxModal key={fraisModule.id} moduleId={fraisModule.id} nature={{ 'sorties-diverses': 'S', 'recettes-diverses': 'E' }[fraisModule.form] || 'D'} onClose={() => setFraisModule(null)} />}
       {reglementTechniqueModule && <ReglementTechniqueModal moduleId={reglementTechniqueModule.id} onClose={() => setReglementTechniqueModule(null)} />}
       {declarationModule && <DeclarationImpotModal moduleId={declarationModule.id} onClose={() => { setDeclarationModule(null); setActiveModuleId(null); }} />}
+      {acompteProvModule && <AcompteProvisionnelModal moduleId={acompteProvModule.id} onClose={() => { setAcompteProvModule(null); setActiveModuleId(null); }} />}
       {employeurModule && <DeclarationEmployeurModal moduleId={employeurModule.id} onClose={() => { setEmployeurModule(null); setActiveModuleId(null); }} />}
       {bilanModule && <BilanModal moduleId={bilanModule.id} onClose={() => { setBilanModule(null); setActiveModuleId(null); }} />}
       {verificationModule && <VerificationComptesModal moduleId={verificationModule.id} onClose={() => { setVerificationModule(null); setActiveModuleId(null); }} />}

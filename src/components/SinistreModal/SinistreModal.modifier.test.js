@@ -61,3 +61,26 @@ test('"Annuler" puts the claim back as stored', async () => {
   expect(screen.getByLabelText('Observation')).toBeDisabled();
   expect(updateSinistre).not.toHaveBeenCalled();
 });
+
+test('Règlement: « Comptabiliser » ticked by default; « Réglé par le siège » makes the N° pièce optional and keeps it out of the feuille de caisse', async () => {
+  getSinistre.mockResolvedValue({ ...record, Montant_Reglement: 1800 });
+  await openClaim();
+  fireEvent.click(screen.getByRole('button', { name: 'Modifier' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Réglé' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Règlement du sinistre' });
+  const comptabiliser = screen.getByRole('checkbox', { name: /Comptabiliser dans la feuille de caisse/ });
+  expect(comptabiliser).toBeChecked();
+  // a normal settlement needs its N° pièce
+  fireEvent.click(screen.getByRole('button', { name: 'Valider' }));
+  expect(await screen.findByText('Renseignez le N° pièce, la date de règlement et le compte banque.')).toBeInTheDocument();
+  // paid by the compagnie: N° pièce and compte optional, never comptabilisé
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Réglé par le siège' }));
+  expect(comptabiliser).not.toBeChecked();
+  expect(comptabiliser).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Valider' }));
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  expect(screen.getByText(/Règlement réglé par le siège/)).toHaveTextContent('hors feuille de caisse');
+  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+  await waitFor(() => expect(updateSinistre).toHaveBeenCalled());
+  expect(updateSinistre.mock.calls.at(-1)[2].reglement).toMatchObject({ num_piece: '', regle_siege: true, pris_en_charge: false, comptabiliser: false });
+});

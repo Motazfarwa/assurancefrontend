@@ -783,3 +783,6 @@ fieldset.pf-lock-contents { display: contents; }
 .pf-police-receipts-body .pf-receipts-empty { padding: 24px; color: #5f7a83; text-align: center; }
 .pf-client-polices .pf-row-action { width: 1%; white-space: nowrap; text-align: right; }
 .pf-client-polices .pf-row-action button:disabled { opacity: .4; cursor: not-allowed; }
+.pf-police-search { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.pf-police-search input { width: min(280px, 100%); height: 30px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; font-size: 12px; }
+.pf-police-search small { color: #566d78; }

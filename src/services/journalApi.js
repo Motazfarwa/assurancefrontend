@@ -61,6 +61,9 @@ export const saveBilan = (token, body) => request('/api/bilan', token, { method:
 // Déclaration employeur (module 415): the salaires and loyers of a year, typed and saved per year.
 export const getDeclarationEmployeur = (token, annee) => request(`/api/declaration-employeur?${query({ annee })}`, token);
 export const saveDeclarationEmployeur = (token, body) => request('/api/declaration-employeur', token, { method: 'PUT', body: JSON.stringify(body) });
+// Acompte provisionnel (module 416): an acompte (1, 2, 3) of a year, its calcul and the certificats RS it declares.
+export const getAcompteProvisionnel = (token, annee, numero) => request(`/api/acompte-provisionnel?${query({ annee, numero })}`, token);
+export const saveAcompteProvisionnel = (token, body) => request('/api/acompte-provisionnel', token, { method: 'PUT', body: JSON.stringify(body) });
 // Vérification des comptes compagnies (administrator): primes not remises − sinistres not on a feuille, per account, and the balances typed.
 export const getAccountsVerification = (token, params) => request(`/api/verification-comptes?${query(params)}`, token);
 export const saveAccountsVerification = (token, body) => request('/api/verification-comptes', token, { method: 'PUT', body: JSON.stringify(body) });

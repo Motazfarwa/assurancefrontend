@@ -730,14 +730,21 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
     setPayDraft({
       num_piece: reglement?.num_piece || '', date_reglement: form.Date_Reglement || today(),
       code_banque: reglement?.code_banque || companyAccount(accounts, form.Code_Compagnie_Assure),
-      mod_dep: reglement?.mod_dep || 'C', typ_dep: 'T', comptabiliser: Boolean(reglement?.comptabiliser), tried: false,
+      // « Comptabiliser » ticked by default; « Réglé par le siège » / « Pris en charge »: paid by the compagnie, never in the
+      // feuille de caisse
+      mod_dep: reglement?.mod_dep || 'C', typ_dep: 'T', comptabiliser: reglement ? Boolean(reglement.comptabiliser) : true,
+      regle_siege: Boolean(reglement?.regle_siege), pris_en_charge: Boolean(reglement?.pris_en_charge), tried: false,
     });
   }
 
+  const horsCaissePay = Boolean(payDraft?.regle_siege || payDraft?.pris_en_charge);
+
   function validatePay(event) {
     event.preventDefault();
-    const draft = { num_piece: payDraft.num_piece.trim(), date_reglement: payDraft.date_reglement, code_banque: payDraft.code_banque, mod_dep: payDraft.mod_dep || 'C', typ_dep: 'T', comptabiliser: Boolean(payDraft.comptabiliser) };
-    if (!draft.num_piece || !draft.date_reglement || !draft.code_banque) { setPayDraft((value) => ({ ...value, tried: true })); return; }
+    const horsCaisse = Boolean(payDraft.regle_siege || payDraft.pris_en_charge);
+    const draft = { num_piece: payDraft.num_piece.trim(), date_reglement: payDraft.date_reglement, code_banque: payDraft.code_banque, mod_dep: payDraft.mod_dep || 'C', typ_dep: 'T',
+      regle_siege: Boolean(payDraft.regle_siege), pris_en_charge: Boolean(payDraft.pris_en_charge), comptabiliser: !horsCaisse && Boolean(payDraft.comptabiliser) };
+    if (!draft.date_reglement || (!horsCaisse && (!draft.num_piece || !draft.code_banque))) { setPayDraft((value) => ({ ...value, tried: true })); return; }
     setReglement(draft); setPayDraft(null);
     change({ Regle: true, Date_Reglement: draft.date_reglement, ...closeWhenSettled({ Regle: true, Date_Reglement: draft.date_reglement }) });
   }
@@ -932,7 +939,7 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
             {flag('Clôturé', 'Cloture', 'Date_Cloture')}
             {reglement && form.Regle && (
               <p className="snr-span-6 snr-pay-note">
-                Règlement : pièce <b>{reglement.num_piece}</b> · {DEPENSE_MODES.find(([code]) => code === reglement.mod_dep)?.[1] || 'Chèque'} · compte <b>{reglement.code_banque}</b> · {reglement.comptabiliser ? <>comptabilisé dans la feuille de caisse du <b>{frenchDate(journalDayOf(reglement.date_reglement))}</b></> : 'à comptabiliser'} · enregistré avec le dossier
+                Règlement{reglement.regle_siege ? ' réglé par le siège' : reglement.pris_en_charge ? ' pris en charge' : ''} : pièce <b>{reglement.num_piece || '—'}</b> · {DEPENSE_MODES.find(([code]) => code === reglement.mod_dep)?.[1] || 'Chèque'} · compte <b>{reglement.code_banque || '—'}</b> · {reglement.regle_siege || reglement.pris_en_charge ? 'hors feuille de caisse' : reglement.comptabiliser ? <>comptabilisé dans la feuille de caisse du <b>{frenchDate(journalDayOf(reglement.date_reglement))}</b></> : 'à comptabiliser'} · enregistré avec le dossier
                 <button type="button" onClick={() => tickRegle(true)}>Modifier</button>
               </p>
             )}
@@ -951,16 +958,21 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
         <div className="snr-nested" role="presentation">
           <form className="snr-pay" role="dialog" aria-modal="true" aria-labelledby="snr-pay-title" onSubmit={validatePay}>
             <header><h3 id="snr-pay-title">Règlement du sinistre</h3><button type="button" className="snr-close" onClick={() => setPayDraft(null)} aria-label="Fermer">×</button></header>
-            <label className={payDraft.tried && !payDraft.num_piece.trim() ? 'is-missing' : ''}>
-              <span>N° pièce <i>*</i></span>
+            {/* paid by the compagnie: the N° pièce and the compte banque are optional, never in the feuille de caisse */}
+            <div className="snr-pay-row snr-pay-checks">
+              <label className="snr-pay-check"><input type="checkbox" checked={Boolean(payDraft.regle_siege)} onChange={(event) => { const regle_siege = event.target.checked; setPayDraft((value) => ({ ...value, regle_siege })); }} />Réglé par le siège</label>
+              <label className="snr-pay-check"><input type="checkbox" checked={Boolean(payDraft.pris_en_charge)} onChange={(event) => { const pris_en_charge = event.target.checked; setPayDraft((value) => ({ ...value, pris_en_charge })); }} />Pris en charge</label>
+            </div>
+            <label className={payDraft.tried && !payDraft.num_piece.trim() && !horsCaissePay ? 'is-missing' : ''}>
+              <span>N° pièce {!horsCaissePay && <i>*</i>}</span>
               <input autoFocus value={payDraft.num_piece} maxLength={20} onChange={(event) => { const num_piece = event.target.value; setPayDraft((value) => ({ ...value, num_piece })); }} placeholder="Ex : STB 612440" />
             </label>
             <label className={payDraft.tried && !payDraft.date_reglement ? 'is-missing' : ''}>
               <span>Date de règlement <i>*</i></span>
               <input type="date" value={payDraft.date_reglement} onChange={(event) => { const date_reglement = event.target.value; setPayDraft((value) => ({ ...value, date_reglement })); }} />
             </label>
-            <label className={payDraft.tried && !payDraft.code_banque ? 'is-missing' : ''}>
-              <span>Compte banque <i>*</i></span>
+            <label className={payDraft.tried && !payDraft.code_banque && !horsCaissePay ? 'is-missing' : ''}>
+              <span>Compte banque {!horsCaissePay && <i>*</i>}</span>
               <select value={payDraft.code_banque} onChange={(event) => { const code_banque = event.target.value; setPayDraft((value) => ({ ...value, code_banque, chosen: true })); }}>
                 <option value="">—</option>
                 {accounts.map((row) => <option key={row.code_banque} value={row.code_banque}>{row.nom_banque && row.nom_banque !== row.code_banque ? `${row.code_banque} · ${row.nom_banque}` : row.code_banque}</option>)}
@@ -981,11 +993,11 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
             {/* ticked: comptabilisé on the journal day of its date (cochée in that journal de dépense, counted in that feuille de
                 caisse); unticked: it stays to comptabiliser, as a pièce « à verser » not comptabilisée */}
             <label className="snr-pay-check">
-              <input type="checkbox" checked={Boolean(payDraft.comptabiliser)} onChange={(event) => { const comptabiliser = event.target.checked; setPayDraft((value) => ({ ...value, comptabiliser })); }} />
+              <input type="checkbox" checked={!horsCaissePay && Boolean(payDraft.comptabiliser)} disabled={horsCaissePay} onChange={(event) => { const comptabiliser = event.target.checked; setPayDraft((value) => ({ ...value, comptabiliser })); }} />
               Comptabiliser dans la feuille de caisse du {frenchDate(journalDayOf(payDraft.date_reglement)) || '…'}
             </label>
-            <small id="snr-pay-type" className="snr-pay-note">Le règlement est enregistré comme dépense technique. Coché : il est comptabilisé à cette date (coché dans le Journal de dépense et compté dans la feuille de caisse de ce jour). Non coché : il reste à comptabiliser dans le Journal de dépense.</small>
-            {payDraft.tried && <p className="snr-message is-error">Renseignez le N° pièce, la date de règlement et le compte banque.</p>}
+            <small id="snr-pay-type" className="snr-pay-note">{horsCaissePay ? 'Réglé par la compagnie : le règlement reste un sinistre du client (état des comptes client) mais n’entre ni dans le Journal de dépense ni dans la feuille de caisse. N° pièce et compte banque facultatifs. ' : ''}Le règlement est enregistré comme dépense technique. Coché : il est comptabilisé à cette date (coché dans le Journal de dépense et compté dans la feuille de caisse de ce jour). Non coché : il reste à comptabiliser dans le Journal de dépense.</small>
+            {payDraft.tried && <p className="snr-message is-error">{horsCaissePay ? 'Renseignez la date de règlement.' : 'Renseignez le N° pièce, la date de règlement et le compte banque.'}</p>}
             <footer>
               <button type="button" className="snr-tool" onClick={() => setPayDraft(null)}>Annuler</button>
               <button type="submit" className="snr-tool snr-primary">Valider</button>

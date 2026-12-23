@@ -1,0 +1,13 @@
+.apv-subtitle { margin: 4px 0 0; color: #1b7369; font-size: 12px; }
+.apv-bilan { align-self: flex-end; }
+.apv-rows td:first-child { width: 28px; text-align: center; }
+.apv-rows td:nth-child(2) { width: 130px; }
+.apv-rows td:nth-child(4), .apv-rows td:nth-child(5) { width: 120px; }
+.apv-rows td:nth-child(6) { width: 140px; text-align: right; font-variant-numeric: tabular-nums; }
+.apv-rows td:last-child { width: 30px; }
+.apv-rows .apv-used td { color: #9aa9b0; }
+.apv-rows .apv-used small { font-size: 10px; }
+.apv-calcul td:first-child { width: 75%; }
+.apv-calcul .apv-indent { padding-left: 22px; }
+.apv-summary { grid-template-columns: repeat(3, auto); }
+.apv-modal .dmi-table { background: #fff; font-size: 11.5px; }

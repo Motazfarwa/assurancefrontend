@@ -332,6 +332,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
     const [nomBranche, setNomBranche] = useState(""); // the branch name the database gives with a loaded police
     const [branchCandidates, setBranchCandidates] = useState(null); // companies / branches the N° police can belong to
     const [clientPolices, setClientPolices] = useState(null); // the client's polices, the latest first
+    const [policeSearch, setPoliceSearch] = useState(""); // « Visualisation des polices »: only the N° police containing it
     const [policesVersion, setPolicesVersion] = useState(0); // the client's polices are read again once one is modified
     const [receiptsFor, setReceiptsFor] = useState(null); // the police clicked: its quittances are shown in a window
     const rowLookup = useRef(null); // "Gestion des polices": the request of the police clicked, dropped when the client changes
@@ -689,6 +690,9 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
     // "Gestion des polices": a client typed shows the list of its polices, without N° police until one is clicked (or its
     // number was typed): that police is then shown in the form; the « Quittances » button of its row also opens its
     // quittances in a window over the list.
+    // the polices listed: those whose N° police contains what is typed (spaces ignored)
+    const policeKey = (value) => String(value || "").replace(/\s/g, "").toUpperCase();
+    const shownPolices = (clientPolices || []).filter(item => policeKey(item.num_police).includes(policeKey(policeSearch)));
     const choosingPolice = !isCreate && Boolean(values.code_client.trim()) && !loadedExisting;
     const showPolice = (item) => {
         const same = loadedExisting && String(item.num_int || "").trim() === loadedRef.current.numInt;
@@ -707,6 +711,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
         rowLookup.current?.abort();
         loadedRef.current = { num: "", client: "", numInt: "" };
         setValues({ ...freshValues(), code_client: code });
+        setPoliceSearch("");
         setQuittances([]);
         setNomBranche("");
         setLoading(false);
@@ -1642,15 +1647,21 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             {!isCreate && values.code_client.trim() && (
             <section className="pf-section pf-quittance-info pf-span-full" aria-label="Visualisation des polices">
                 <h3>Visualisation des polices{clientPolices?.length ? ` (${clientPolices.length}, dont ${clientPolices.filter(isInForce).length} en vigueur)` : ""}</h3>
+                {clientPolices?.length > 0 && <div className="pf-police-search">
+                    <input type="search" value={policeSearch} placeholder="Rechercher un N° police…" aria-label="Rechercher un N° police" onChange={e => setPoliceSearch(e.target.value)} />
+                    {policeSearch.trim() && <small>{shownPolices.length} / {clientPolices.length}</small>}
+                </div>}
                 <div className="pf-receipts-wrap">
                     <table className="pf-receipts pf-client-polices">
                         <thead><tr>{POLICE_COLUMNS.map(([, label]) => <th key={label}>{label}</th>)}<th aria-label="Quittances" /></tr></thead>
                         <tbody>
                             {clientPolices === null ? (
                                 <tr><td colSpan={POLICE_COLUMNS.length + 1} className="pf-receipts-empty">Chargement des polices…</td></tr>
+                            ) : clientPolices.length > 0 && shownPolices.length === 0 ? (
+                                <tr><td colSpan={POLICE_COLUMNS.length + 1} className="pf-receipts-empty">Aucune police ne correspond à « {policeSearch.trim()} »</td></tr>
                             ) : clientPolices.length === 0 ? (
                                 <tr><td colSpan={POLICE_COLUMNS.length + 1} className="pf-receipts-empty">Aucune police pour ce client</td></tr>
-                            ) : clientPolices.map(item => {
+                            ) : shownPolices.map(item => {
                                 const current = loadedExisting && String(item.num_int || "").trim() === loadedRef.current.numInt;
                                 const open = () => { showPolice(item); }; // while modifying: that police opens in « Modifier »
                                 return (

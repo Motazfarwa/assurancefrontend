@@ -183,3 +183,15 @@ test('while modifying, a click on another police opens it in « Modifier » with
   expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeInTheDocument();
   expect(puts).toHaveLength(0); // nothing was saved
 });
+
+test('« Rechercher un N° police » keeps only the polices whose number contains it', async () => {
+  render(<div className="policy-modal-expanded"><PolicyForm initialClient="2973" /></div>);
+  const table = await policesTable();
+  await within(table).findByText('6320200013');
+  fireEvent.change(within(table).getByRole('searchbox', { name: 'Rechercher un N° police' }), { target: { value: '2023 36' } });
+  expect(within(table).getByText('074202336918')).toBeInTheDocument();
+  expect(within(table).queryByText('053202535665')).toBeNull();
+  expect(within(table).getAllByRole('row')).toHaveLength(2); // the header and the police found
+  fireEvent.change(within(table).getByRole('searchbox', { name: 'Rechercher un N° police' }), { target: { value: '999' } });
+  expect(within(table).getByText('Aucune police ne correspond à « 999 »')).toBeInTheDocument();
+});
