@@ -114,7 +114,8 @@ const memoirePath = (code) => `/api/impayes-agence/memoire/${encodeURIComponent(
 // The emails and phones stored on the client file: { code_client, nom_client, emails, telephones }.
 export const getMemoireContacts = (accessToken, code) => getJson(`${memoirePath(code)}/contacts`, accessToken);
 // { envois: { code_client: date } }: when each client was last sent its mémoire by this canal (email | whatsapp)
-export const getMemoireSendings = (accessToken, canal) => getJson(`/api/impayes-agence/memoire/envois?canal=${canal}`, accessToken);
+// (canal as a filter: getJson writes the « ? » itself, a second one made it « whatsapp? », refused, and no date was shown)
+export const getMemoireSendings = (accessToken, canal) => getJson('/api/impayes-agence/memoire/envois', accessToken, { canal });
 // The PDF as a File (shared to WhatsApp by the system share menu when the server cannot send it).
 export async function fetchMemoirePdf(accessToken, code, criteria) {
   const params = new URLSearchParams();

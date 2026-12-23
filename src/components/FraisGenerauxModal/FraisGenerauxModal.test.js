@@ -79,3 +79,13 @@ describe('module 401: every nature consulted from one état', () => {
     expect(listFrais).toHaveBeenLastCalledWith('t', expect.objectContaining({ nature: 'R' }));
   });
 });
+
+test('Etat recap « Tous »: the frais généraux and the RCOMM only, not the recettes / sorties diverses, sinistres, ristournes', () => {
+  // eslint-disable-next-line global-require
+  const { inRecap } = require('./FraisGenerauxModal');
+  const kept = [
+    { nature: 'D', code_type: 'D01' }, { nature: 'E', code_type: 'E06' }, { nature: 'E', code_type: 'E01' },
+    { nature: 'S', code_type: 'S01' }, { nature: 'T', code_type: 'T01' }, { nature: 'T', code_type: 'T04' }, { nature: 'T', code_type: 'T06' },
+  ].filter(inRecap).map((item) => item.code_type);
+  expect(kept).toEqual(['D01', 'E06']);
+});

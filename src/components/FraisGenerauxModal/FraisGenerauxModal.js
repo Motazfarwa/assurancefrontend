@@ -92,16 +92,21 @@ function FraisSheet({ nature, natureLabel, debut, fin, options, presentation = '
 
 // Global: as the legacy « Etat recap des frais généraux », the total recette, total dépense and solde, then one line
 // per type of frais (code, nature, cumul of the period), in the order of the codes.
+// Tous: only the frais généraux and the commissions received (RCOMM); not the recettes diverses (E01), the sorties
+// diverses, the sinistres and the ristournes. The totals are those of the lines shown.
+export const inRecap = (item) => item.nature === 'D' || (item.nature === 'E' && String(item.code_type || '').trim() !== 'E01');
 function FraisRecap({ nature, debut, fin, state, onClose }) {
   const { data } = state;
-  const groups = Object.values((data?.items || []).reduce((acc, item) => {
+  const items = nature === 'T' ? (data?.items || []).filter(inRecap) : (data?.items || []);
+  const sumOf = (rows) => rows.reduce((total, item) => total + Number(item.montant || 0), 0);
+  const groups = Object.values(items.reduce((acc, item) => {
     const code = String(item.code_type || '').trim();
     const group = acc[code] || (acc[code] = { code, libelle: item.libelle || code, cumul: 0 });
     group.cumul += Number(item.montant || 0);
     return acc;
   }, {})).sort((a, b) => a.code.localeCompare(b.code, 'fr', { numeric: true }));
-  const recettes = Number(data?.total_recettes || 0);
-  const depenses = Number(data?.total_depenses || 0);
+  const recettes = nature === 'T' ? sumOf(items.filter((item) => item.nature === 'E')) : Number(data?.total_recettes || 0);
+  const depenses = nature === 'T' ? sumOf(items.filter((item) => item.nature !== 'E')) : Number(data?.total_depenses || 0);
   return <div className="jrn-page">
     <div className="jrn-sheet-frame">
       <div className="jrn-sheet-tools"><button type="button" className="expert-submit" onClick={(event) => event.currentTarget.ownerDocument.defaultView.print()} disabled={!data}>Imprimer</button><button type="button" className="expert-cancel" onClick={onClose}>Fermer</button></div>
