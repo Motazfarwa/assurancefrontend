@@ -67,3 +67,32 @@ test('a new year takes the employees and bailleurs of the year before, amounts e
   const summary = screen.getByLabelText('Résumé de la déclaration');
   expect(within(summary).getByText('4.873,050')).toBeInTheDocument();
 });
+
+test('a salarié is archived, not deleted: kept (and saved) in the year, hidden from the list, not taken into the next year', async () => {
+  const salarie = (nom, archive) => ({ identifiant: '', nom, adresse: '', situation: '', emploi: '', archive, mois: zeros({ brut: 500, imposable: 500, irpp: 0, css: 0 }) });
+  getDeclarationEmployeur.mockResolvedValue({ annee: 2026, app: APP, declarant: null, precedent: null,
+    declaration: { donnees: { declarant: '', matricule_fiscal: '', adresse: '', salaries: [salarie('GHAZOUA MAMI', false), salarie('MOUNA MAY', false)], bailleurs: [] } } });
+  saveDeclarationEmployeur.mockResolvedValue({ enregistre: true });
+  render(<DeclarationEmployeurModal moduleId="415" onClose={() => {}} />);
+  expect(await screen.findByLabelText('Nom du salarié')).toHaveValue('GHAZOUA MAMI');
+  expect(screen.queryByRole('button', { name: /Retirer/ })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Archiver ce salarié' }));
+  expect(screen.queryByRole('button', { name: 'GHAZOUA MAMI' })).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Nom du salarié')).toHaveValue('MOUNA MAY');
+  await userEvent.click(screen.getByRole('checkbox', { name: /Afficher les archivés \(1\)/ }));
+  expect(screen.getByRole('button', { name: 'GHAZOUA MAMI (archivé)' })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+  const sent = saveDeclarationEmployeur.mock.calls[0][1];
+  expect(sent.salaries.map((item) => [item.nom, item.archive])).toEqual([['GHAZOUA MAMI', true], ['MOUNA MAY', false]]);
+  expect(sent.salaries[0].mois[0].brut).toBe(500); // its salaries stay in the year's déclaration
+});
+
+test('the next year takes only the salariés not archived', async () => {
+  getDeclarationEmployeur.mockResolvedValue({ annee: 2027, app: APP, declarant: null, declaration: null,
+    precedent: { donnees: { declarant: '', matricule_fiscal: '', adresse: '', bailleurs: [], salaries: [
+      { identifiant: '', nom: 'GHAZOUA MAMI', adresse: '', situation: '', emploi: '', archive: true, mois: zeros({ brut: 0, imposable: 0, irpp: 0, css: 0 }) },
+      { identifiant: '', nom: 'MOUNA MAY', adresse: '', situation: '', emploi: '', archive: false, mois: zeros({ brut: 0, imposable: 0, irpp: 0, css: 0 }) }] } } });
+  render(<DeclarationEmployeurModal moduleId="415" onClose={() => {}} />);
+  expect(await screen.findByLabelText('Nom du salarié')).toHaveValue('MOUNA MAY');
+  expect(screen.queryByText(/GHAZOUA/)).not.toBeInTheDocument();
+});

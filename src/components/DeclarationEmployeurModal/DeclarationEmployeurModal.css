@@ -11,3 +11,6 @@
 .dem-subtitle { margin: 6px 0 2px; color: #1b7369; font-size: 12px; }
 .dem-annexe { font-size: 10.5px; }
 .dem-annexe th { white-space: nowrap; }
+.dem-people .dem-archived { border-style: dashed; color: #7b8f97; }
+.dem-show-archived { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; font-size: 11px; color: #566d78; }
+.dem-archive-note { margin: 0; padding: 6px 10px; border-radius: 6px; background: #fff7e6; color: #8a5a00; font-size: 11px; }

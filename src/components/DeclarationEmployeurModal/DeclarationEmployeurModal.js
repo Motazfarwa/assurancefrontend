@@ -19,7 +19,10 @@ const round3 = (value) => Math.round(value * 1000) / 1000;
 const sum = (values) => round3(values.reduce((total, value) => total + Number(value || 0), 0));
 const shown = (value) => (Number(value) ? formatAmount(value) : '');
 const emptySalary = () => ({ brut: '', imposable: '', irpp: '', css: '' });
-const newSalarie = () => ({ identifiant: '', nom: '', adresse: '', situation: '', emploi: '', mois: Array.from({ length: 12 }, emptySalary) });
+const newSalarie = () => ({ identifiant: '', nom: '', adresse: '', situation: '', emploi: '', archive: false, mois: Array.from({ length: 12 }, emptySalary) });
+// A salarié just added with nothing typed yet (it may be taken back; any other one is archived, never deleted).
+const isBlank = (item) => !['identifiant', 'nom', 'adresse', 'situation', 'emploi'].some((key) => String(item[key] || '').trim())
+  && item.mois.every((m) => SALARY_KEYS.every(([key]) => !String(m[key] || '').trim()));
 const newBailleur = () => ({ identifiant: '', nom: '', adresse: '', local: '', taux: String(DEFAULT_RATE), mois: Array(12).fill('') });
 
 // Loyer: the retenue of a month is brut × taux, rounded to the millime; the net servi is what is left.
@@ -42,8 +45,8 @@ function formOf(body) {
   const previous = body.precedent?.donnees;
   const header = saved || previous || body.declarant || {};
   const text = (value) => (Number(value) ? formatAmount(value) : '');
-  const salaries = saved ? saved.salaries.map((item) => ({ ...newSalarie(), ...item, mois: item.mois.map((m) => Object.fromEntries(SALARY_KEYS.map(([key]) => [key, text(m[key])]))) }))
-    : (previous?.salaries || []).map((item) => ({ ...newSalarie(), identifiant: item.identifiant, nom: item.nom, adresse: item.adresse, situation: item.situation, emploi: item.emploi }));
+  const salaries = saved ? saved.salaries.map((item) => ({ ...newSalarie(), ...item, archive: Boolean(item.archive), mois: item.mois.map((m) => Object.fromEntries(SALARY_KEYS.map(([key]) => [key, text(m[key])]))) }))
+    : (previous?.salaries || []).filter((item) => !item.archive).map((item) => ({ ...newSalarie(), identifiant: item.identifiant, nom: item.nom, adresse: item.adresse, situation: item.situation, emploi: item.emploi }));
   const bailleurs = saved ? saved.bailleurs.map((item) => ({ ...newBailleur(), ...item, taux: String(item.taux).replace('.', ','), mois: item.mois.map(text) }))
     : (previous?.bailleurs || []).map((item) => ({ ...newBailleur(), identifiant: item.identifiant, nom: item.nom, adresse: item.adresse, local: item.local, taux: String(item.taux).replace('.', ',') }));
   return { declarant: header.declarant || '', matricule_fiscal: header.matricule_fiscal || '', adresse: header.adresse || '', salaries, bailleurs };
@@ -57,7 +60,7 @@ export function readForm(form) {
     const who = item.nom.trim() || `salarié ${index + 1}`;
     if (!item.nom.trim()) invalid.push(`nom du salarié ${index + 1}`);
     return { identifiant: item.identifiant.trim(), nom: item.nom.trim(), adresse: item.adresse.trim(), situation: item.situation.trim(), emploi: item.emploi.trim(),
-      mois: item.mois.map((m, month) => Object.fromEntries(SALARY_KEYS.map(([key, label]) => [key, amount(m[key], `${label} ${MONTHS[month]} (${who})`)]))) };
+      archive: Boolean(item.archive), mois: item.mois.map((m, month) => Object.fromEntries(SALARY_KEYS.map(([key, label]) => [key, amount(m[key], `${label} ${MONTHS[month]} (${who})`)]))) };
   });
   const bailleurs = form.bailleurs.map((item, index) => {
     const who = item.nom.trim() || `bailleur ${index + 1}`;
@@ -140,6 +143,7 @@ export default function DeclarationEmployeurModal({ moduleId, onClose }) {
   const [saved, setSaved] = useState(null); // the signature as saved (null: the year is not saved yet)
   const [tab, setTab] = useState('salaires');
   const [pick, setPick] = useState({ salarie: 0, bailleur: 0 });
+  const [showArchived, setShowArchived] = useState(false); // the archived salariés shown among the others
   const [state, setState] = useState({ loading: false, saving: false, error: '', notice: '' });
   const [report, setReport] = useState(null);
 
@@ -239,11 +243,13 @@ export default function DeclarationEmployeurModal({ moduleId, onClose }) {
 
           {tab === 'salaires' && <>
             <div className="dem-people" aria-label="Salariés">
-              {form.salaries.map((item, index) => <button key={index} type="button" className={index === pick.salarie ? 'is-active' : ''} onClick={() => setPick({ ...pick, salarie: index })}>{item.nom.trim() || `Salarié ${index + 1}`}</button>)}
+              {form.salaries.map((item, index) => (!item.archive || showArchived) && <button key={index} type="button" className={`${index === pick.salarie ? 'is-active' : ''}${item.archive ? ' dem-archived' : ''}`} onClick={() => setPick({ ...pick, salarie: index })}>{item.nom.trim() || `Salarié ${index + 1}`}{item.archive ? ' (archivé)' : ''}</button>)}
               <button type="button" className="dem-add" onClick={() => { setForm({ ...form, salaries: [...form.salaries, newSalarie()] }); setPick({ ...pick, salarie: form.salaries.length }); }}>+ Ajouter un salarié</button>
+              {form.salaries.some((item) => item.archive) && <label className="dem-show-archived"><input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} /> Afficher les archivés ({form.salaries.filter((item) => item.archive).length})</label>}
             </div>
-            {!salarie && <p className="jrn-hint">Aucun salarié : ajoutez-en un.</p>}
-            {salarie && <>
+            {(!salarie || (salarie.archive && !showArchived)) && <p className="jrn-hint">{form.salaries.length ? 'Choisissez un salarié.' : 'Aucun salarié : ajoutez-en un.'}</p>}
+            {salarie && (!salarie.archive || showArchived) && <>
+              {salarie.archive && <p className="dem-archive-note">Salarié archivé : il reste dans la déclaration de {annee} pour les mois où il a été payé, il n&apos;est plus repris l&apos;année suivante.</p>}
               <fieldset className="dmi-group"><legend>Salarié</legend>
                 <label className="acompte-field"><span>Nom et prénom</span><input value={salarie.nom} maxLength={100} aria-label="Nom du salarié" onChange={(event) => setGroup('salaries', pick.salarie, (item) => ({ ...item, nom: event.target.value }))} /></label>
                 <label className="acompte-field"><span>CIN / Identifiant</span><input value={salarie.identifiant} maxLength={30} aria-label="Identifiant du salarié" onChange={(event) => setGroup('salaries', pick.salarie, (item) => ({ ...item, identifiant: event.target.value }))} /></label>
@@ -262,7 +268,13 @@ export default function DeclarationEmployeurModal({ moduleId, onClose }) {
               </table>
               <div className="dmi-line-tools">
                 <button type="button" className="expert-cancel" onClick={() => setGroup('salaries', pick.salarie, (item) => ({ ...item, mois: item.mois.map((v, at) => (at === 0 ? v : { ...item.mois[0] })) }))}>Recopier janvier sur l&apos;année</button>
-                <button type="button" className="expert-cancel dem-danger" onClick={() => { setForm({ ...form, salaries: form.salaries.filter((_, at) => at !== pick.salarie) }); setPick({ ...pick, salarie: Math.max(0, pick.salarie - 1) }); }}>Retirer ce salarié</button>
+                {isBlank(salarie)
+                  ? <button type="button" className="expert-cancel dem-danger" onClick={() => { setForm({ ...form, salaries: form.salaries.filter((_, at) => at !== pick.salarie) }); setPick({ ...pick, salarie: Math.max(0, pick.salarie - 1) }); }}>Annuler l&apos;ajout</button>
+                  : <button type="button" className="expert-cancel dem-danger" onClick={() => {
+                    const archive = !salarie.archive;
+                    setGroup('salaries', pick.salarie, (item) => ({ ...item, archive }));
+                    if (archive && !showArchived) { const next = form.salaries.findIndex((item, at) => at !== pick.salarie && !item.archive); setPick({ ...pick, salarie: next >= 0 ? next : pick.salarie }); }
+                  }}>{salarie.archive ? 'Désarchiver ce salarié' : 'Archiver ce salarié'}</button>}
               </div>
             </>}
             <p className="jrn-hint">Net servi = salaire imposable − IRPP − CSS. Les mois sans salaire restent vides (période d&apos;emploi).</p>
