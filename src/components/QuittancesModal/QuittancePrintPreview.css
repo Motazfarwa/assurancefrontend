@@ -39,3 +39,5 @@
 .qprint-send-notice { margin: 12px 0 0; padding: 9px 12px; border-radius: 8px; background: #e8f5f1; color: #1b6a5e; font-size: 13px; }
 .qprint-send .qprint-message { margin: 12px 0 0; max-width: none; }
 @media (max-width: 640px) { .qprint-send-grid { grid-template-columns: 1fr; } .qprint-send-grid .qprint-wide { grid-column: auto; } }
+/* over a window of z-index 10000 (« Polices du client ») */
+.qprint-overlay.qprint-over-modal { z-index: 10010; }

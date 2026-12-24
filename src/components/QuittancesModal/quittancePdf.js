@@ -123,10 +123,13 @@ export function drawQuittance(data, images = {}, payment = paymentOf(data), edit
     bold(year, 732, bottom - 3, 11, 'center');
   });
 
-  // the client
-  const name = client.nom_client || '';
-  [['Nom Prénom', client.societe ? '' : name], ['ou :', ''], ['Raison social', client.societe ? name : ''], ['Adresse', client.adresse || '']]
-    .forEach(([label, value], index) => {
+  // the client: a société its raison sociale and adresse; a particulier its nom, prénom and adresse (as on its file;
+  // the whole name in Nom when the prénom is not given apart)
+  const name = String(client.nom_client || '').replace(/\s+\.$/, '').trim();
+  const lines = client.societe
+    ? [['Raison sociale', name], ['Adresse', client.adresse || '']]
+    : [['Nom', client.nom || name], ['Prénom', client.nom ? client.prenom || '' : ''], ['Adresse', client.adresse || '']];
+  lines.forEach(([label, value], index) => {
       bold(label, 155, 240 + index * 15, 11, 'right');
       bold(value, 160, 240 + index * 15, 11);
     });

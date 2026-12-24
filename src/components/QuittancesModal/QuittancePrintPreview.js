@@ -41,15 +41,18 @@ function blobToBase64(blob) {
   });
 }
 
-function SendDialog({ code, number, montant, reference: initialReference, date: initialDate, makePdf, onClose }) {
+// « Envoyer (WhatsApp / mail) » of a PDF made in the browser (a quittance, the list of the polices of a client) to its
+// client: the contacts of its file, the message built from the fields shown (modifiable), the PDF attached.
+// fields: [[key, label, value]] put in the message by messageOf(values); none: the message only.
+export function SendDialog({ code, title, fichier, subject: initialSubject, fields = [], messageOf, makePdf, onClose }) {
   const { accessToken } = useAuth();
   const [contacts, setContacts] = useState(null); // { emails, telephones, canal }
   const [canal, setCanal] = useState('whatsapp');
   const [to, setTo] = useState('');
-  const [fields, setFields] = useState({ montant, reference: initialReference, date: initialDate });
-  const [message, setMessage] = useState(() => quittanceMessage({ montant, reference: initialReference, date: initialDate }));
+  const [values, setValues] = useState(() => Object.fromEntries(fields.map(([key, , value]) => [key, value])));
+  const [message, setMessage] = useState(() => messageOf(values));
   const [edited, setEdited] = useState(false); // the message typed: no longer rebuilt from the fields
-  const [subject, setSubject] = useState(`Quittance de règlement n° ${number}`);
+  const [subject, setSubject] = useState(initialSubject);
   const [state, setState] = useState({ sending: false, error: '', notice: '' });
 
   useEffect(() => {
@@ -69,9 +72,9 @@ function SendDialog({ code, number, montant, reference: initialReference, date: 
 
   const options = contacts ? (canal === 'email' ? contacts.emails : contacts.telephones) || [] : [];
   const setField = (key) => (event) => {
-    const next = { ...fields, [key]: event.target.value };
-    setFields(next);
-    if (!edited) setMessage(quittanceMessage(next));
+    const next = { ...values, [key]: event.target.value };
+    setValues(next);
+    if (!edited) setMessage(messageOf(next));
   };
   const chooseCanal = (value) => { setCanal(value); setTo(((value === 'email' ? contacts?.emails : contacts?.telephones) || [])[0] || ''); };
 
@@ -79,7 +82,6 @@ function SendDialog({ code, number, montant, reference: initialReference, date: 
     setState({ sending: true, error: '', notice: '' });
     try {
       const blob = await makePdf();
-      const fichier = `Quittance ${number}.pdf`;
       const result = await sendQuittance(accessToken, code, { canal, destinataire: to.trim(), sujet: subject.trim(), message, fichier, pdf: await blobToBase64(blob) });
       if (result.envoye) { setState({ sending: false, error: '', notice: `Quittance envoyée à ${result.destinataire}.` }); return; }
       // no direct WhatsApp sending: WhatsApp opens with the message, the PDF is downloaded to attach there
@@ -95,17 +97,15 @@ function SendDialog({ code, number, montant, reference: initialReference, date: 
   }
 
   return <div className="qprint-send-backdrop">
-    <section className="qprint-send" role="dialog" aria-modal="true" aria-label="Envoyer la quittance">
-      <header><strong>Envoyer la quittance {number}</strong><button type="button" className="qprint-secondary" onClick={onClose} aria-label="Fermer l’envoi">×</button></header>
+    <section className="qprint-send" role="dialog" aria-modal="true" aria-label={title}>
+      <header><strong>{title}</strong><button type="button" className="qprint-secondary" onClick={onClose} aria-label="Fermer l’envoi">×</button></header>
       <div className="qprint-send-grid">
         <label><span>Envoyer par</span><select value={canal} onChange={(event) => chooseCanal(event.target.value)}><option value="whatsapp">WhatsApp</option><option value="email">Email</option></select></label>
         <label className="qprint-wide"><span>{canal === 'email' ? 'Adresse email' : 'N° WhatsApp'}</span>
           <input value={to} list="qprint-contacts" onChange={(event) => setTo(event.target.value)} placeholder={contacts === null ? 'Chargement…' : options.length ? '' : 'Aucun contact sur la fiche : saisissez-le'} aria-label="Destinataire" />
           <datalist id="qprint-contacts">{options.map((value) => <option key={value} value={value} />)}</datalist></label>
         {canal === 'email' && <label className="qprint-wide"><span>Objet</span><input value={subject} maxLength={200} onChange={(event) => setSubject(event.target.value)} aria-label="Objet" /></label>}
-        <label><span>Montant (DT)</span><input value={fields.montant} onChange={setField('montant')} aria-label="Montant du message" /></label>
-        <label><span>Référence</span><input value={fields.reference} onChange={setField('reference')} aria-label="Référence du message" /></label>
-        <label><span>En date du</span><input value={fields.date} onChange={setField('date')} aria-label="Date du message" /></label>
+        {fields.map(([key, label]) => <label key={key}><span>{label}</span><input value={values[key]} onChange={setField(key)} aria-label={`${label} du message`} /></label>)}
         <label className="qprint-full"><span>Message</span><textarea rows={8} value={message} maxLength={4000} onChange={(event) => { setMessage(event.target.value); setEdited(true); }} aria-label="Message" /></label>
       </div>
       {state.error && <p className="qprint-message is-error" role="alert">{state.error}</p>}
@@ -222,10 +222,11 @@ export default function QuittancePrintPreview({ record, signature, onClose }) {
       {state.error && <p className="qprint-message is-error" role="alert">{state.error}</p>}
       {state.url && <iframe ref={frameRef} className="qprint-pdf" src={state.url} title={`Quittance ${number} (PDF)`} />}
     </div>
-    {sending && data && <SendDialog code={data.client?.code_client} number={number}
-      montant={formatAmount(edited.prime_totale ?? data.montants.prime_totale)}
-      reference={String(payment?.piece || '').trim() || number}
-      date={dateText(data.date_reglement || lastPay?.date) || todayText()}
+    {sending && data && <SendDialog code={data.client?.code_client} title={`Envoyer la quittance ${number}`} fichier={`Quittance ${number}.pdf`}
+      subject={`Quittance de règlement n° ${number}`} messageOf={quittanceMessage}
+      fields={[['montant', 'Montant (DT)', formatAmount(edited.prime_totale ?? data.montants.prime_totale)],
+        ['reference', 'Référence', String(payment?.piece || '').trim() || number],
+        ['date', 'En date du', dateText(data.date_reglement || lastPay?.date) || todayText()]]}
       makePdf={() => quittancePdfBlob(data, loaded.signature, payment, edited)} onClose={() => setSending(false)} />}
   </div>, document.body);
 }

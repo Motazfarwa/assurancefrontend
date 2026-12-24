@@ -30,8 +30,16 @@ export class PdfDocument {
   constructor({ width = 297, height = 210 } = {}) {
     this.width = width;
     this.height = height;
-    this.ops = [];
+    this.pages = [[]];
+    this.ops = this.pages[0]; // the page being drawn
     this.images = [];
+  }
+
+  // A new page: what is drawn next goes on it.
+  addPage() {
+    this.ops = [];
+    this.pages.push(this.ops);
+    return this;
   }
 
   // Width of a text in millimetres.
@@ -85,18 +93,22 @@ export class PdfDocument {
       if (stream) { push('stream\n'); push(stream); push('\nendstream\n'); }
       push('endobj\n');
     };
-    const content = latin1(this.ops.join('\n'));
-    const imageIds = this.images.map((_, index) => 7 + index);
+    // objects: 1 catalog, 2 pages, 3 / 4 the fonts, then each page and its content, the images, the info
+    const pageIds = this.pages.map((_, index) => 5 + index * 2);
+    const imageIds = this.images.map((_, index) => 5 + this.pages.length * 2 + index);
     push('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n');
     object(1, '<< /Type /Catalog /Pages 2 0 R >>');
-    object(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+    object(2, `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pageIds.length} >>`);
+    object(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+    object(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
     const xobjects = this.images.map((image, index) => `/${image.name} ${imageIds[index]} 0 R`).join(' ');
-    object(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(this.width * PT)} ${num(this.height * PT)}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >>${xobjects ? ` /XObject << ${xobjects} >>` : ''} >> >>`);
-    object(4, `<< /Length ${content.length} >>`, content);
-    object(5, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
-    object(6, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+    this.pages.forEach((ops, index) => {
+      const content = latin1(ops.join('\n'));
+      object(pageIds[index], `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(this.width * PT)} ${num(this.height * PT)}] /Contents ${pageIds[index] + 1} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xobjects ? ` /XObject << ${xobjects} >>` : ''} >> >>`);
+      object(pageIds[index] + 1, `<< /Length ${content.length} >>`, content);
+    });
     this.images.forEach((image, index) => object(imageIds[index], `<< /Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${image.bytes.length} >>`, image.bytes));
-    const infoId = 7 + this.images.length;
+    const infoId = 5 + this.pages.length * 2 + this.images.length;
     object(infoId, `<< /Title (${escapeText(winAnsi(title))}) /Producer (Gestion Assurances) >>`);
     const xref = length;
     const count = infoId + 1;

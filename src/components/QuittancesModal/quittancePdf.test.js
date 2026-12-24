@@ -95,3 +95,14 @@ test('the amounts printed may be corrected: prime nette, taxe, prime totale', ()
   expect(pdf).toContain('(1.143,800)');
   expect(pdf).not.toContain('(1.651,016)');
 });
+
+test('the client: a société its raison sociale and adresse, a particulier its nom, prénom and adresse', () => {
+  const societe = text(drawQuittance({ ...DATA, client: { nom_client: 'CORIS TUNISIE .', societe: true, nom: 'CORIS TUNISIE', prenom: '', adresse: 'RUE DU LAC' } }));
+  expect(societe).toContain('(Raison sociale)');
+  expect(societe).toContain('(CORIS TUNISIE)');
+  expect(societe).not.toContain('(Nom)');
+  expect(societe).not.toContain('(Pr\xe9nom)');
+  const particulier = text(drawQuittance({ ...DATA, client: { nom_client: 'JEMMALI WALID', societe: false, nom: 'JEMMALI', prenom: 'WALID', adresse: '4 RUE OHOD' } }));
+  ['(Nom)', '(JEMMALI)', '(Pr\xe9nom)', '(WALID)', '(Adresse)', '(4 RUE OHOD)'].forEach((piece) => expect(particulier).toContain(piece));
+  expect(particulier).not.toContain('(Raison sociale)');
+});

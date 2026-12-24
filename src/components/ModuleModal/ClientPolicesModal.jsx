@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "../../auth/AuthContext";
 import { searchClients } from "../../services/clientApi";
+import { SendDialog } from "../QuittancesModal/QuittancePrintPreview";
+import "../QuittancesModal/QuittancePrintPreview.css";
+import { drawClientPolices } from "./clientPolicesPdf";
 import "./ClientPolicesModal.css";
 
 import { API_BASE_URL as API_URL } from "../../services/apiBase";
@@ -35,6 +38,47 @@ function formatMoney(value) {
 }
 
 const PAGE_SIZE = 50;
+const todayText = () => new Date().toLocaleDateString("fr-FR");
+
+// The message sent with the list of the polices (modifiable).
+export function policesMessage({ titre, nombre, jour }) {
+  return ["Cher client,", "",
+    `Nous avons le plaisir de vous communiquer ci-joint la liste de vos polices d’assurance (${String(titre).replace(/^Les polices/i, "polices").replace(/^Toutes les polices/i, "toutes vos polices")} : ${nombre} police(s)) au ${jour}.`,
+    "", "Nous restons à votre disposition pour tout renseignement complémentaire.", "", "Cordialement,", "Cabinet d’Assurance Jemmali"].join("\n");
+}
+
+// The list of the polices shown (the filter chosen, every page) as a PDF: « Imprimer », « Télécharger », « Envoyer ».
+function PolicesPrint({ client, titre, polices, sendFirst, onClose }) {
+  const [url, setUrl] = useState("");
+  const [sending, setSending] = useState(sendFirst);
+  const frameRef = useRef(null);
+  const jour = todayText();
+  const fichier = `Polices ${client.code}.pdf`;
+  const makePdf = () => Promise.resolve(new Blob([drawClientPolices({ client, polices, titre, jour })], { type: "application/pdf" }));
+  useEffect(() => {
+    const link = URL.createObjectURL(new Blob([drawClientPolices({ client, polices, titre, jour })], { type: "application/pdf" }));
+    setUrl(link);
+    return () => URL.revokeObjectURL(link);
+  }, [client, polices, titre, jour]);
+  function print() {
+    try { frameRef.current.contentWindow.focus(); frameRef.current.contentWindow.print(); } catch { window.open(url, "_blank", "noopener"); }
+  }
+  return createPortal(<div className="qprint-overlay qprint-over-modal" role="dialog" aria-modal="true" aria-label={`Polices du client ${client.code}`}>
+    <header className="qprint-toolbar">
+      <button type="button" className="qprint-secondary" onClick={onClose}>← Retour</button>
+      <strong>{titre} · {client.code} {client.nom}</strong>
+      <span className="qprint-actions">
+        <button type="button" className="qprint-secondary" onClick={() => setSending(true)} disabled={!url}>Envoyer (WhatsApp / mail)</button>
+        {url && <a className="qprint-secondary" href={url} download={fichier}>Télécharger</a>}
+        <button type="button" className="qprint-primary" onClick={print} disabled={!url}>Imprimer</button>
+      </span>
+    </header>
+    <div className="qprint-sheet">{url && <iframe ref={frameRef} className="qprint-pdf" src={url} title={`${titre} (PDF)`} />}</div>
+    {sending && <SendDialog code={client.code} title={`Envoyer la liste des polices · ${client.nom}`} fichier={fichier}
+      subject={`Vos polices d’assurance – ${client.nom}`} messageOf={() => policesMessage({ titre, nombre: polices.length, jour })}
+      makePdf={makePdf} onClose={() => setSending(false)} />}
+  </div>, document.body);
+}
 
 export default function ClientPolicesModal({ codeClient, onClose, onSelect }) {
   const { accessToken } = useAuth();
@@ -49,6 +93,8 @@ export default function ClientPolicesModal({ codeClient, onClose, onSelect }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [searched, setSearched] = useState(false);
+  const [printing, setPrinting] = useState(null); // { polices, send } the list printed / sent
+  const [gathering, setGathering] = useState(false);
   const codeRef = useRef(null);
   // The client found by its name (as by its code): the clients whose name holds the typed text, one picked fills the code.
   const [matches, setMatches] = useState({ open: false, items: [], active: -1 });
@@ -178,6 +224,30 @@ export default function ClientPolicesModal({ codeClient, onClose, onSelect }) {
   }, [code, statut, revalorisation, page]);
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  // every police of the client for the filter chosen (all the pages), to print or send
+  async function openPrint(send) {
+    setGathering(true);
+    setError("");
+    try {
+      const all = [];
+      for (let at = 1; at <= 50; at += 1) {
+        const params = new URLSearchParams({ statut, page: String(at), page_size: "200", code_client: code.trim() });
+        if (revalorisation) params.set("revalorisation", revalorisation);
+        const response = await fetch(`${API_URL}/api/polices/search?${params}`, { credentials: "include" });
+        const data = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(typeof data?.detail === "string" ? data.detail : `Erreur de recherche (${response.status})`);
+        const items = Array.isArray(data) ? data : data?.items || [];
+        all.push(...items);
+        if (Array.isArray(data) || items.length < 200 || all.length >= Number(data.total || 0)) break;
+      }
+      setPrinting({ polices: all, send, client: { code: code.trim(), nom: nomClient.trim() }, titre: current.title });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setGathering(false);
+    }
+  }
 
   const current = STATUTS.find((item) => item.value === statut);
 
@@ -326,6 +396,11 @@ export default function ClientPolicesModal({ codeClient, onClose, onSelect }) {
             <button type="button" onClick={() => setPage(pageCount)} disabled={page >= pageCount || loading} aria-label="Dernière page">»</button>
           </div>
           <div>
+            {/* the list shown, to the client (a client chosen: its code) */}
+            <button type="button" onClick={() => openPrint(false)} disabled={!code.trim() || !polices.length || loading || gathering}
+              title={code.trim() ? "Imprimer la liste des polices affichées" : "Choisissez un client"}>{gathering ? "Préparation…" : "Imprimer"}</button>
+            <button type="button" onClick={() => openPrint(true)} disabled={!code.trim() || !polices.length || loading || gathering}
+              title={code.trim() ? "Envoyer la liste au client (WhatsApp / mail)" : "Choisissez un client"}>Envoyer</button>
             <button
               type="button"
               className="client-polices-primary"
@@ -338,6 +413,8 @@ export default function ClientPolicesModal({ codeClient, onClose, onSelect }) {
           </div>
         </footer>
       </section>
+      {printing && <PolicesPrint client={printing.client} titre={printing.titre} polices={printing.polices}
+        sendFirst={printing.send} onClose={() => setPrinting(null)} />}
     </div>,
     document.body
   );
