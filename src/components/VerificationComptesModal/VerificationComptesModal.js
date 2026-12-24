@@ -124,7 +124,9 @@ export function VerificationSheet({ data, releves, onClose }) {
 export default function VerificationComptesModal({ moduleId, onClose }) {
   const { accessToken } = useAuth();
   const today = useMemo(() => new Date(), []);
-  const [dates, setDates] = useState({ debut: iso(new Date(today.getFullYear(), today.getMonth() - 1, 16)), fin: iso(today) });
+  // only the date of the verification: the primes are taken from the 16th of the month before it (the start of the
+  // feuille de caisse not yet remise), or from the start saved with that verification (chosen by the server)
+  const [dates, setDates] = useState({ fin: iso(today) });
   const [data, setData] = useState(null);
   const [texts, setTexts] = useState({});
   const [open, setOpen] = useState(null);
@@ -140,7 +142,7 @@ export default function VerificationComptesModal({ moduleId, onClose }) {
   const load = useCallback(async () => {
     setState({ loading: true, saving: false, error: '', notice: '' });
     try {
-      const body = await getAccountsVerification(accessToken, { date_fin: dates.fin, date_debut: dates.debut });
+      const body = await getAccountsVerification(accessToken, { date_fin: dates.fin });
       const saved = body.enregistrement?.releves || {};
       setData(body);
       setTexts(Object.fromEntries(body.compagnies.flatMap((company) => company.comptes).map((account) => [account.code_banque, saved[account.code_banque] != null ? formatAmount(saved[account.code_banque]) : ''])));
@@ -149,7 +151,7 @@ export default function VerificationComptesModal({ moduleId, onClose }) {
     } catch (error) {
       setState({ loading: false, saving: false, error: error.message, notice: '' });
     }
-  }, [accessToken, dates.fin, dates.debut]);
+  }, [accessToken, dates.fin]);
 
   const { releves, invalid } = useMemo(() => readReleves(texts), [texts]);
   const input = (account) => <input className="num vcc-input" value={texts[account.code_banque] ?? ''} inputMode="decimal" placeholder="relevé"
@@ -170,17 +172,16 @@ export default function VerificationComptesModal({ moduleId, onClose }) {
     try { setReport({ popup: openReportWindow('Vérification des comptes'), data, releves }); } catch (error) { setState((previous) => ({ ...previous, error: error.message })); }
   }
 
-  const stale = data && (data.date_debut !== dates.debut || data.date_fin !== dates.fin);
+  const stale = data && data.date_fin !== dates.fin;
   return <div className="expert-modal-backdrop">
     <section className="unpaid-modal dmi-modal vcc-modal" role="dialog" aria-modal="true" aria-labelledby="vcc-title">
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali</small></span></div><div className="expert-title"><span>COMPTABILITÉ · MODULE {moduleId}</span><h2 id="vcc-title">Vérification des comptes compagnies</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       <div className="unpaid-content dmi-content">
         <form className="unpaid-filter-form acompte-filters" onSubmit={(event) => { event.preventDefault(); load(); }}>
-          <label className="acompte-field jrn-date"><span>Primes encaissées depuis le</span><input type="date" value={dates.debut} max={dates.fin} onChange={(event) => setDates({ ...dates, debut: event.target.value })} required /></label>
           <label className="acompte-field jrn-date"><span>Vérification au</span><input type="date" value={dates.fin} onChange={(event) => setDates({ ...dates, fin: event.target.value })} required /></label>
           <button type="submit" className="expert-submit" disabled={state.loading}>{state.loading ? 'Calcul…' : 'Aperçu'}</button>
         </form>
-        <p className="jrn-hint">Choisissez comme départ un jour où les comptes étaient justes (par exemple le lendemain d&apos;une feuille de caisse remise). Une FC est remise quand sa sortie « FC &lt;compagnie&gt; DU jj/mm/aaaa » est saisie sur un compte de la compagnie.</p>
+        <p className="jrn-hint">{data ? <>Primes encaissées depuis le {dateText(data.date_debut)}. </> : 'Les primes sont prises depuis le 16 du mois précédent. '}Une FC est remise quand sa sortie « FC &lt;compagnie&gt; DU jj/mm/aaaa » est saisie sur un compte de la compagnie.</p>
         {data?.enregistrement?.update_date && <p className="jrn-hint">Enregistrée le {data.enregistrement.update_date.replace('T', ' à ')} par {data.enregistrement.update_user}.</p>}
         {stale && <p className="jrn-hint vcc-stale">Dates modifiées : cliquez sur Aperçu.</p>}
         {data && !state.loading && <>

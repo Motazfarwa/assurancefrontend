@@ -42,12 +42,14 @@ test('module 599 is given to users in Access users (not for the administrator on
 });
 
 test('calculates, shows the écart of the balance typed, the detail of an account, and saves the balances', async () => {
-  getAccountsVerification.mockImplementation((token, params) => Promise.resolve({ ...BODY, date_debut: params.date_debut, date_fin: params.date_fin }));
+  getAccountsVerification.mockImplementation((token, params) => Promise.resolve({ ...BODY, date_fin: params.date_fin }));
   saveAccountsVerification.mockResolvedValue({ enregistre: true });
   render(<VerificationComptesModal moduleId="599" onClose={() => {}} />);
   expect(screen.queryByRole('button', { name: /Reprendre/ })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
-  expect(getAccountsVerification).toHaveBeenCalledWith('token', expect.objectContaining({ date_debut: expect.any(String), date_fin: expect.any(String) }));
+  // only the date of the verification is chosen (the start is the server's: the 16th of the month before)
+  expect(getAccountsVerification).toHaveBeenCalledWith('token', { date_fin: expect.any(String) });
+  expect(screen.queryByLabelText(/Primes encaissées depuis le/)).toBeNull();
   const input = await screen.findByLabelText('Solde relevé ATTIJARI BH');
   await userEvent.type(input, '24000');
   expect(screen.getAllByText('-243,000')[0]).toHaveClass('is-missing');

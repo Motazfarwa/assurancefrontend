@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import AcompteProvisionnelModal, { computeAcompte, numeroOf } from './AcompteProvisionnelModal';
+import AcompteProvisionnelModal, { computeAcompte, numeroOf, rowWithBrut } from './AcompteProvisionnelModal';
 import { getAcompteProvisionnel, getBilan, saveAcompteProvisionnel } from '../../services/journalApi';
 import { INSURANCE_MODULES } from '../../data/insuranceModules';
 
@@ -67,4 +67,13 @@ test('no base yet: a hint (not an error) until it is typed; then the calcul is s
   await userEvent.type(screen.getByLabelText('Base : impôt de l’année précédente'), '46730');
   expect(screen.queryByText(/Pour calculer l’acompte/)).toBeNull();
   expect(screen.getByLabelText('Résumé de l’acompte')).toHaveTextContent('14.019,000');
+});
+
+test('a certificat typed: the montant brut fills the retenue (10 %), which stays modifiable', () => {
+  const typed = rowWithBrut({ brut: '', retenue: '', autoRs: true }, '2.353,000');
+  expect(typed).toMatchObject({ brut: '2.353,000', retenue: '235,300', autoRs: true });
+  // the retenue typed otherwise (20 % on the vie) is kept when the brut changes
+  expect(rowWithBrut({ ...typed, retenue: '470,600', autoRs: false }, '2.400,000')).toMatchObject({ retenue: '470,600' });
+  // a line of the app (its retenue the 10 %) follows its brut corrected
+  expect(rowWithBrut({ brut: '1.000,000', retenue: '100,000' }, '1.200,000')).toMatchObject({ retenue: '120,000' });
 });

@@ -171,3 +171,23 @@ export async function sendMemoire(accessToken, code, payload) {
   }
   return body;
 }
+
+// A quittance printed in the browser, sent to its client: { canal, destinataire, sujet, message, fichier, pdf (base64) }
+// → { envoye, destinataire, fichier, lien? } (lien: wa.me, the PDF attached by hand).
+export async function sendQuittance(accessToken, code, payload) {
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${memoirePath(code)}/quittance/envoyer`, {
+      method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new Error(`Impossible de joindre l'API (${API_BASE_URL}).`);
+  }
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = Array.isArray(body.detail) ? body.detail.map((item) => item.msg).join(' ; ') : body.detail;
+    throw new Error(typeof detail === 'string' && detail ? detail : 'Envoi impossible.');
+  }
+  return body;
+}

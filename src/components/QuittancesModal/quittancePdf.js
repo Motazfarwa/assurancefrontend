@@ -38,17 +38,43 @@ const X = (value) => 10 + (value - 60) * UNIT;
 const Y = (value) => 10 + (value - 30) * UNIT;
 const SIZE = (value) => value * UNIT * (72 / 25.4); // a text height of the form, in points
 
-// How the quittance is shown paid: { mode: 'E' espèces | 'C' chèque | 'B' carte bancaire | '' none ticked, piece: N° du
-// chèque }, by default from its last règlement (a virement or a traite: none ticked). Chosen again in the print window.
-export const PAYMENT_MODES = [['E', 'Espèces'], ['C', 'Chèque'], ['B', 'Carte bancaire']];
+// How the quittance is shown paid: { mode, piece: its N° / référence }, by default from its last règlement, chosen again
+// in the print window. The agency enters most règlements as « chèque » and says the real mode in the N° pièce
+// (« ESP16.12.2026 », « VIR09.06-2026 », « T20.12.2026 », « PREL… », « RIS… », « CB… »): the mode is read from it.
+// A règlement of type R (no N° pièce) is a compensation of a ristourne.
+export const PAYMENT_MODES = [['E', 'Espèces'], ['C', 'Chèque'], ['V', 'Virement'], ['T', 'Traite'], ['P', 'Prélèvement'], ['B', 'Carte bancaire'], ['R', 'Compensation ristourne']];
+const PRINTED = { E: 'Espèces', C: 'par Chèque', V: 'par Virement', T: 'par Traite', P: 'par Prélèvement', B: 'par Carte bancaire', R: 'Compensation ristourne' };
+export function modeOfPiece(mode, piece) {
+  const code = String(mode || '').trim().toUpperCase();
+  const ref = String(piece || '').trim().toUpperCase();
+  if (code === 'C' || code === '') {
+    if (/^ESP/.test(ref)) return 'E';
+    if (/^VIR/.test(ref)) return 'V';
+    if (/^(PREL|PRLV|PRÉL)/.test(ref)) return 'P';
+    if (/^RIS/.test(ref)) return 'R';
+    if (/^CB/.test(ref)) return 'B';
+    if (/^(TRA|TRT|T\d)/.test(ref)) return 'T';
+    return code;
+  }
+  return PAYMENT_MODES.some(([known]) => known === code) ? code : '';
+}
 export function paymentOf(data) {
   const pay = data?.reglements?.[data.reglements.length - 1];
-  const mode = PAYMENT_MODES.some(([code]) => code === pay?.mode) ? pay.mode : '';
-  return { mode, piece: mode === 'C' ? String(pay.piece || '').trim() : '' };
+  const mode = pay ? modeOfPiece(pay.mode, pay.piece) : '';
+  return { mode, piece: mode && mode !== 'E' ? String(pay.piece || '').trim() : '' };
+}
+// The amounts printed: those of the quittance, or as corrected in the print window ({ prime_nette, accessoires, taxe,
+// prime_totale } numbers; a missing one: the quittance's).
+export function amountsOf(data, edited = {}) {
+  const montants = data.montants;
+  const taxes = [...(montants.taxes || []), 0, 0, 0].slice(0, 3);
+  const pick = (key, value) => (edited[key] != null && !Number.isNaN(edited[key]) ? edited[key] : value);
+  return { prime_nette: pick('prime_nette', montants.prime_nette), accessoires: pick('accessoires', montants.accessoires),
+    taxes: [pick('taxe', taxes[0]), taxes[1], taxes[2]], prime_totale: pick('prime_totale', montants.prime_totale) };
 }
 
 // images: { logo, signature } already loaded as JPEG (or null).
-export function drawQuittance(data, images = {}, payment = paymentOf(data)) {
+export function drawQuittance(data, images = {}, payment = paymentOf(data), edited = {}) {
   const pdf = new PdfDocument({ width: 297, height: 210 });
   const { compagnie, police, validite, client, montants } = data;
   const header = companyPrint(compagnie.nom);
@@ -107,32 +133,33 @@ export function drawQuittance(data, images = {}, payment = paymentOf(data)) {
   hline(60, 765, 289);
 
   // the amounts
-  const taxes = [...(montants.taxes || []), 0, 0, 0].slice(0, 3);
+  const shown = amountsOf(data, edited);
+  const { taxes } = shown;
   hline(60, 585, 293); hline(60, 585, 307); hline(60, 425, 321); hline(60, 425, 335); hline(60, 585, 350);
   [60, 160, 310, 425, 585].forEach((x) => vline(x, 293, 350));
   [['PRIME NETTE', 110], ['ACCESSOIRES', 235], ['TAXES', 367], ['PRIME TOTALE', 505]].forEach(([label, x]) => bold(label, x, 304, 11, 'center'));
   bold('Pour la Compagnie', 670, 304, 11, 'center');
-  [[amount(montants.prime_nette), amount(montants.accessoires), amount(taxes[0])], [amount(0), '', amount(taxes[1])], [amount(0), '', amount(taxes[2])]]
+  [[amount(shown.prime_nette), amount(shown.accessoires), amount(taxes[0])], [amount(0), '', amount(taxes[1])], [amount(0), '', amount(taxes[2])]]
     .forEach(([nette, accessoires, taxe], index) => {
       const y = 318 + index * 14;
       plain(nette, 110, y, 11, 'center');
       plain(accessoires, 235, y, 11, 'center');
       plain(taxe, 367, y, 11, 'center');
     });
-  bold(amount(montants.prime_totale), 505, 332, 11, 'center');
+  bold(amount(shown.prime_totale), 505, 332, 11, 'center');
   // the cachet of the agency (stamp and signature), centred under « Pour la Compagnie », at its own proportions
   if (images.signature) pdf.image(images.signature, X(595), Y(310), 150 * UNIT, 85 * UNIT);
 
   // how it was paid
   const pay = data.reglements[data.reglements.length - 1];
   const paidOn = montants.solde <= 0.0005 ? (data.date_reglement || pay?.date) : null;
-  const check = (checked, top) => { box(308, top, 330, top + 16); bold(checked ? 'X' : '0', 319, top + 12, 11, 'center'); };
-  // the bank of the cheque is not printed
-  check(payment.mode === 'E', 370); bold('Espèces', 335, 382);
+  // the modes in two columns, the one of the règlement ticked « X »; its N° / référence under the second column (the
+  // bank of the cheque is not printed)
+  const check = (code, x, top) => { box(x, top, x + 20, top + 16); bold(payment.mode === code ? 'X' : '0', x + 10, top + 12, 11, 'center'); bold(PRINTED[code], x + 26, top + 12); };
   bold(`Quittance payée le : ${date(paidOn)}`, 62, 412);
-  check(payment.mode === 'C', 400); bold('par Chèque N°', 335, 412);
-  if (payment.mode === 'C' && payment.piece) bold(payment.piece, 468, 412);
-  check(payment.mode === 'B', 430); bold('par Carte bancaire', 335, 442);
+  ['E', 'C', 'V', 'T'].forEach((code, index) => check(code, 245, 362 + index * 22));
+  ['P', 'B', 'R'].forEach((code, index) => check(code, 405, 362 + index * 22));
+  if (payment.mode && payment.mode !== 'E' && String(payment.piece || '').trim()) bold(`N° : ${String(payment.piece).trim()}`, 405, 362 + 3 * 22 + 12);
 
   return pdf.output({ title: `Quittance ${data.num_quittance}` });
 }
@@ -148,11 +175,11 @@ export async function loadQuittancePrint(accessToken, record, signature) {
 }
 
 // The quittance as a PDF file (Blob), with its logo and signature.
-export async function quittancePdfBlob(data, signature, payment = paymentOf(data)) {
+export async function quittancePdfBlob(data, signature, payment = paymentOf(data), edited = {}) {
   const file = companyLogo(data.compagnie.nom);
   const [logo, signed] = await Promise.all([
     file ? loadJpeg(`${process.env.PUBLIC_URL || ''}/logos/compagnies/${file}`) : null,
     signature ? loadJpeg(signature) : null,
   ]);
-  return new Blob([drawQuittance(data, { logo, signature: signed }, payment)], { type: 'application/pdf' });
+  return new Blob([drawQuittance(data, { logo, signature: signed }, payment, edited)], { type: 'application/pdf' });
 }

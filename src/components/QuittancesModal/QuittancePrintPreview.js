@@ -1,39 +1,165 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../../auth/AuthContext';
-import { PAYMENT_MODES, loadQuittancePrint, paymentOf, quittancePdfBlob } from './quittancePdf';
+import { getMemoireContacts, sendQuittance } from '../../services/unpaidApi';
+import { formatAmount, parseAmount } from '../DeclarationImpotModal/DeclarationImpotModal';
+import { PAYMENT_MODES, amountsOf, loadQuittancePrint, paymentOf, quittancePdfBlob } from './quittancePdf';
 import './QuittancePrintPreview.css';
 
-// The signed quittance shown directly as its PDF (the browser's PDF viewer), with « Imprimer » and « Télécharger ».
-// The payment printed is chosen here (espèces, chèque with its N°, carte bancaire), its last règlement by default.
+const AMOUNTS = [['prime_nette', 'Prime nette'], ['accessoires', 'Accessoires'], ['taxe', 'Taxe'], ['prime_totale', 'Prime totale']];
+const round3 = (value) => Math.round(value * 1000) / 1000;
+const dateText = (value) => (value ? String(value).slice(0, 10).split('-').reverse().join('/') : '');
+const todayText = () => dateText(new Date().toISOString());
+
+// The message sent with the quittance (modifiable): the montant, the référence and the date are those of the window.
+export function quittanceMessage({ montant, reference, date }) {
+  return ['Cher client,', '',
+    `Nous avons le plaisir de vous communiquer ci-joint votre/vos quittance(s) de règlement d’un montant de ${montant} DT.`,
+    `Référence : ${reference}`, `En date du : ${date}`, '',
+    'Cordialement,', 'Cabinet d’Assurance Jemmali'].join('\n');
+}
+
+// The amounts typed read back: numbers (a field left empty: the quittance's); the prime totale follows the others
+// until it is typed itself.
+export function readAmounts(texts) {
+  const edited = {};
+  const invalid = [];
+  AMOUNTS.forEach(([key, label]) => {
+    if (!String(texts[key] ?? '').trim()) return;
+    const value = parseAmount(texts[key]);
+    if (Number.isNaN(value) || value < 0) invalid.push(label); else edited[key] = round3(value);
+  });
+  return { edited, invalid };
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+    reader.onerror = () => reject(new Error('Lecture du PDF impossible.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function SendDialog({ code, number, montant, reference: initialReference, date: initialDate, makePdf, onClose }) {
+  const { accessToken } = useAuth();
+  const [contacts, setContacts] = useState(null); // { emails, telephones, canal }
+  const [canal, setCanal] = useState('whatsapp');
+  const [to, setTo] = useState('');
+  const [fields, setFields] = useState({ montant, reference: initialReference, date: initialDate });
+  const [message, setMessage] = useState(() => quittanceMessage({ montant, reference: initialReference, date: initialDate }));
+  const [edited, setEdited] = useState(false); // the message typed: no longer rebuilt from the fields
+  const [subject, setSubject] = useState(`Quittance de règlement n° ${number}`);
+  const [state, setState] = useState({ sending: false, error: '', notice: '' });
+
+  useEffect(() => {
+    let active = true;
+    if (!code) { setContacts({ emails: [], telephones: [] }); return undefined; }
+    getMemoireContacts(accessToken, code)
+      .then((body) => {
+        if (!active) return;
+        setContacts(body);
+        const chosen = body.canal === 'email' ? 'email' : 'whatsapp';
+        setCanal(chosen);
+        setTo(((chosen === 'email' ? body.emails : body.telephones) || [])[0] || '');
+      })
+      .catch(() => { if (active) setContacts({ emails: [], telephones: [] }); });
+    return () => { active = false; };
+  }, [accessToken, code]);
+
+  const options = contacts ? (canal === 'email' ? contacts.emails : contacts.telephones) || [] : [];
+  const setField = (key) => (event) => {
+    const next = { ...fields, [key]: event.target.value };
+    setFields(next);
+    if (!edited) setMessage(quittanceMessage(next));
+  };
+  const chooseCanal = (value) => { setCanal(value); setTo(((value === 'email' ? contacts?.emails : contacts?.telephones) || [])[0] || ''); };
+
+  async function send() {
+    setState({ sending: true, error: '', notice: '' });
+    try {
+      const blob = await makePdf();
+      const fichier = `Quittance ${number}.pdf`;
+      const result = await sendQuittance(accessToken, code, { canal, destinataire: to.trim(), sujet: subject.trim(), message, fichier, pdf: await blobToBase64(blob) });
+      if (result.envoye) { setState({ sending: false, error: '', notice: `Quittance envoyée à ${result.destinataire}.` }); return; }
+      // no direct WhatsApp sending: WhatsApp opens with the message, the PDF is downloaded to attach there
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url; link.download = fichier; document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      if (result.lien) window.open(result.lien, '_blank', 'noopener');
+      setState({ sending: false, error: '', notice: `${result.avertissement ? `${result.avertissement}. ` : ''}WhatsApp s’ouvre avec le message ; joignez-y le PDF téléchargé (${fichier}).` });
+    } catch (error) {
+      setState({ sending: false, error: error.message, notice: '' });
+    }
+  }
+
+  return <div className="qprint-send-backdrop">
+    <section className="qprint-send" role="dialog" aria-modal="true" aria-label="Envoyer la quittance">
+      <header><strong>Envoyer la quittance {number}</strong><button type="button" className="qprint-secondary" onClick={onClose} aria-label="Fermer l’envoi">×</button></header>
+      <div className="qprint-send-grid">
+        <label><span>Envoyer par</span><select value={canal} onChange={(event) => chooseCanal(event.target.value)}><option value="whatsapp">WhatsApp</option><option value="email">Email</option></select></label>
+        <label className="qprint-wide"><span>{canal === 'email' ? 'Adresse email' : 'N° WhatsApp'}</span>
+          <input value={to} list="qprint-contacts" onChange={(event) => setTo(event.target.value)} placeholder={contacts === null ? 'Chargement…' : options.length ? '' : 'Aucun contact sur la fiche : saisissez-le'} aria-label="Destinataire" />
+          <datalist id="qprint-contacts">{options.map((value) => <option key={value} value={value} />)}</datalist></label>
+        {canal === 'email' && <label className="qprint-wide"><span>Objet</span><input value={subject} maxLength={200} onChange={(event) => setSubject(event.target.value)} aria-label="Objet" /></label>}
+        <label><span>Montant (DT)</span><input value={fields.montant} onChange={setField('montant')} aria-label="Montant du message" /></label>
+        <label><span>Référence</span><input value={fields.reference} onChange={setField('reference')} aria-label="Référence du message" /></label>
+        <label><span>En date du</span><input value={fields.date} onChange={setField('date')} aria-label="Date du message" /></label>
+        <label className="qprint-full"><span>Message</span><textarea rows={8} value={message} maxLength={4000} onChange={(event) => { setMessage(event.target.value); setEdited(true); }} aria-label="Message" /></label>
+      </div>
+      {state.error && <p className="qprint-message is-error" role="alert">{state.error}</p>}
+      {state.notice && <p className="qprint-send-notice" role="status">{state.notice}</p>}
+      <footer>
+        <button type="button" className="qprint-secondary" onClick={onClose}>Fermer</button>
+        <button type="button" className="qprint-primary" onClick={send} disabled={state.sending || to.trim().length < 3 || !message.trim()}>{state.sending ? 'Envoi…' : 'Envoyer'}</button>
+      </footer>
+    </section>
+  </div>;
+}
+
+// The signed quittance shown directly as its PDF (the browser's PDF viewer), with « Envoyer », « Imprimer » and
+// « Télécharger ». What is printed may be corrected here: the mode of payment (its last règlement by default) and its
+// N° / référence, the prime nette, the accessoires, the taxe and the prime totale.
 export default function QuittancePrintPreview({ record, signature, onClose }) {
   const { accessToken } = useAuth();
   const [state, setState] = useState({ loading: true, error: '', url: '' });
   const [loaded, setLoaded] = useState(null); // { data, signature }
   const [payment, setPayment] = useState(null); // { mode, piece }
-  const [shown, setShown] = useState(null); // the payment of the PDF shown (the N° du chèque applied once typing pauses)
+  const [texts, setTexts] = useState({}); // the amounts as typed
+  const [shown, setShown] = useState(null); // { payment, edited } of the PDF shown (applied once typing pauses)
+  const [sending, setSending] = useState(false);
   const frameRef = useRef(null);
   const number = String(record.num_quittance || '').trim();
 
   useEffect(() => {
     let active = true;
     loadQuittancePrint(accessToken, record, signature)
-      .then((result) => { if (!active) return; const initial = paymentOf(result.data); setLoaded(result); setPayment(initial); setShown(initial); })
+      .then((result) => {
+        if (!active) return;
+        const initial = paymentOf(result.data);
+        const amounts = amountsOf(result.data);
+        setLoaded(result); setPayment(initial);
+        setTexts({ prime_nette: formatAmount(amounts.prime_nette), accessoires: formatAmount(amounts.accessoires), taxe: formatAmount(amounts.taxes[0]), prime_totale: formatAmount(amounts.prime_totale) });
+        setShown({ payment: initial, edited: {} });
+      })
       .catch((error) => { if (active) setState({ loading: false, error: error.message, url: '' }); });
     return () => { active = false; };
   }, [accessToken, record, signature]);
 
+  const { edited, invalid } = useMemo(() => readAmounts(texts), [texts]);
+
   useEffect(() => {
-    if (!payment) return undefined;
-    const timer = setTimeout(() => setShown(payment), 400);
+    if (!payment || invalid.length) return undefined;
+    const timer = setTimeout(() => setShown({ payment, edited }), 400);
     return () => clearTimeout(timer);
-  }, [payment]);
+  }, [payment, edited, invalid.length]);
 
   useEffect(() => {
     if (!loaded || !shown) return undefined;
     let active = true;
     let url = '';
-    quittancePdfBlob(loaded.data, loaded.signature, shown)
+    quittancePdfBlob(loaded.data, loaded.signature, shown.payment, shown.edited)
       .then((blob) => {
         url = URL.createObjectURL(blob);
         if (active) setState({ loading: false, error: '', url });
@@ -42,6 +168,20 @@ export default function QuittancePrintPreview({ record, signature, onClose }) {
       .catch((error) => { if (active) setState({ loading: false, error: error.message, url: '' }); });
     return () => { active = false; if (url) URL.revokeObjectURL(url); };
   }, [loaded, shown]);
+
+  // prime nette, accessoires or taxe changed: the prime totale follows (the other taxes of the quittance kept); still modifiable
+  function setAmount(key, value) {
+    setTexts((current) => {
+      const next = { ...current, [key]: value };
+      if (key !== 'prime_totale' && loaded) {
+        const { edited: values } = readAmounts(next);
+        const base = amountsOf(loaded.data, values);
+        next.prime_totale = formatAmount(round3(base.prime_nette + base.accessoires + base.taxes.reduce((total, item) => total + Number(item || 0), 0)));
+      }
+      return next;
+    });
+  }
+  const tidy = (key) => setTexts((current) => { const value = parseAmount(current[key]); return String(current[key] ?? '').trim() && !Number.isNaN(value) ? { ...current, [key]: formatAmount(value) } : current; });
 
   // Printing the PDF from its viewer; where the viewer cannot be printed from the page (iPad), the PDF opens in a tab.
   function print() {
@@ -53,28 +193,39 @@ export default function QuittancePrintPreview({ record, signature, onClose }) {
     }
   }
 
+  const data = loaded?.data;
+  const lastPay = data?.reglements?.[data.reglements.length - 1];
   return createPortal(<div className="qprint-overlay" role="dialog" aria-modal="true" aria-label={`Quittance ${number}`}>
     <header className="qprint-toolbar">
       <button type="button" className="qprint-secondary" onClick={onClose}>← Retour</button>
       <strong>Quittance {number}</strong>
-      {payment && <span className="qprint-payment">
-        <label><span>Payée par</span>
-          <select value={payment.mode} onChange={(event) => setPayment((current) => ({ ...current, mode: event.target.value }))}>
-            <option value="">—</option>
-            {PAYMENT_MODES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-          </select></label>
-        {payment.mode === 'C' && <label><span>N° chèque</span>
-          <input value={payment.piece} maxLength={20} onChange={(event) => setPayment((current) => ({ ...current, piece: event.target.value }))} /></label>}
-      </span>}
       <span className="qprint-actions">
+        <button type="button" className="qprint-secondary" onClick={() => setSending(true)} disabled={!state.url || invalid.length > 0}>Envoyer (WhatsApp / mail)</button>
         {state.url && <a className="qprint-secondary" href={state.url} download={`Quittance ${number}.pdf`}>Télécharger</a>}
         <button type="button" className="qprint-primary" onClick={print} disabled={!state.url}>Imprimer</button>
       </span>
     </header>
+    {payment && <div className="qprint-edits">
+      <label><span>Payée par</span>
+        <select value={payment.mode} onChange={(event) => setPayment((current) => ({ ...current, mode: event.target.value }))}>
+          <option value="">—</option>
+          {PAYMENT_MODES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+        </select></label>
+      {payment.mode && payment.mode !== 'E' && <label><span>{payment.mode === 'C' ? 'N° chèque' : 'N° / Réf.'}</span>
+        <input value={payment.piece} maxLength={30} onChange={(event) => setPayment((current) => ({ ...current, piece: event.target.value }))} aria-label="N° de la pièce" /></label>}
+      {AMOUNTS.map(([key, label]) => <label key={key}><span>{label}</span>
+        <input className="qprint-amount" value={texts[key] ?? ''} inputMode="decimal" aria-label={label} onChange={(event) => setAmount(key, event.target.value)} onBlur={() => tidy(key)} /></label>)}
+      {invalid.length > 0 && <small className="qprint-invalid" role="alert">Montant invalide : {invalid.join(', ')}</small>}
+    </div>}
     <div className="qprint-sheet">
       {state.loading && <p className="qprint-message">Préparation de la quittance…</p>}
       {state.error && <p className="qprint-message is-error" role="alert">{state.error}</p>}
       {state.url && <iframe ref={frameRef} className="qprint-pdf" src={state.url} title={`Quittance ${number} (PDF)`} />}
     </div>
+    {sending && data && <SendDialog code={data.client?.code_client} number={number}
+      montant={formatAmount(edited.prime_totale ?? data.montants.prime_totale)}
+      reference={String(payment?.piece || '').trim() || number}
+      date={dateText(data.date_reglement || lastPay?.date) || todayText()}
+      makePdf={() => quittancePdfBlob(data, loaded.signature, payment, edited)} onClose={() => setSending(false)} />}
   </div>, document.body);
 }

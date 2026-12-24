@@ -1,4 +1,4 @@
-import { drawQuittance, paymentOf } from './quittancePdf';
+import { amountsOf, drawQuittance, paymentOf } from './quittancePdf';
 
 const DATA = {
   num_quittance: '20261001134371',
@@ -17,7 +17,7 @@ test('the quittance is a one-page PDF with the form of the company', () => {
   expect(pdf.startsWith('%PDF-1.4')).toBe(true);
   expect(pdf.trim().endsWith('%%EOF')).toBe(true);
   ['QUITTANCE DE PRIME', 'GROUPE DES ASSURANCES DE', 'TUNISIE', '92-94 avenue H\xe9di Chaker,', '1002 Tunis \\(Belv\xe9d\xe8re\\)', 'JEMMALI WALID', '(144)', '(202501239811)',
-    '(HYDRITEC SYSTEMS)', '(1.428,425)', '(40,000)', '(178,791)', '(3,000)', '(0,800)', '(1.651,016)', '(006063)', 'Pour la Compagnie',
+    '(HYDRITEC SYSTEMS)', '(1.428,425)', '(40,000)', '(178,791)', '(3,000)', '(0,800)', '(1.651,016)', '(N\xb0 : 006063)', 'Pour la Compagnie',
     'Quittance pay\xe9e le : 05/10/2026', '(01)', '(10)', '(2026)', '(31)', '(03)', '(2027)'].forEach((piece) => expect(pdf).toContain(piece));
   // the xref points at each object
   const xref = Number(pdf.match(/startxref\n(\d+)/)[1]);
@@ -67,12 +67,31 @@ test('each company prints its own logo, a file of public/logos/compagnies', () =
   expect(companyLogo('STAR')).toBeNull();
 });
 
-test('the payment printed: chèque with its N° (no bank), carte bancaire, or the one chosen', () => {
+test('the payment printed: the mode of the règlement read from its N° pièce, its N° (no bank), or the one chosen', () => {
   expect(paymentOf(DATA)).toEqual({ mode: 'C', piece: '006063' });
   expect(text(drawQuittance(DATA))).not.toContain('(BIAT)');
   const card = text(drawQuittance(DATA, {}, { mode: 'B', piece: '' }));
-  expect(card).toContain('par Carte bancaire');
-  expect(card).not.toContain('(006063)');
-  expect(text(drawQuittance(DATA, {}, { mode: 'C', piece: '778899' }))).toContain('(778899)');
-  expect(paymentOf({ ...DATA, reglements: [{ mode: 'V', piece: '1' }] })).toEqual({ mode: '', piece: '' });
+  ['Esp\xe8ces', 'par Ch\xe8que', 'par Virement', 'par Traite', 'par Pr\xe9l\xe8vement', 'par Carte bancaire', 'Compensation ristourne']
+    .forEach((label) => expect(card).toContain(`(${label})`));
+  expect(card).not.toContain('006063');
+  expect(text(drawQuittance(DATA, {}, { mode: 'C', piece: '778899' }))).toContain('(N\xb0 : 778899)');
+  // entered as « chèque » with the real mode in the N° pièce (as the agency does)
+  const of = (mode, piece) => paymentOf({ ...DATA, reglements: [{ mode, piece }] });
+  expect(of('C', 'VIR09.06-2026')).toEqual({ mode: 'V', piece: 'VIR09.06-2026' });
+  expect(of('C', 'ESP16.12.2026')).toEqual({ mode: 'E', piece: '' });
+  expect(of('C', 'T20.12.2026')).toEqual({ mode: 'T', piece: 'T20.12.2026' });
+  expect(of('C', 'PREL 12/2026')).toEqual({ mode: 'P', piece: 'PREL 12/2026' });
+  expect(of('C', 'RIST 2026')).toEqual({ mode: 'R', piece: 'RIST 2026' });
+  expect(of('R', '')).toEqual({ mode: 'R', piece: '' });
+  expect(of('V', '1')).toEqual({ mode: 'V', piece: '1' });
+  expect(of('C', 'R22026120254')).toEqual({ mode: 'C', piece: 'R22026120254' });
+});
+
+test('the amounts printed may be corrected: prime nette, taxe, prime totale', () => {
+  expect(amountsOf(DATA)).toEqual({ prime_nette: 1428.425, accessoires: 40, taxes: [178.791, 3, 0.8], prime_totale: 1651.016 });
+  const pdf = text(drawQuittance(DATA, {}, { mode: 'V', piece: 'VIR1' }, { prime_nette: 1000, taxe: 100, prime_totale: 1143.8 }));
+  expect(pdf).toContain('(1.000,000)');
+  expect(pdf).toContain('(100,000)');
+  expect(pdf).toContain('(1.143,800)');
+  expect(pdf).not.toContain('(1.651,016)');
 });

@@ -37,6 +37,15 @@ const HEADER = ['declarant', 'matricule_fiscal', 'code_tva', 'code_categorie', '
 const round3 = (value) => Math.round(value * 1000) / 1000;
 const sum = (values) => round3(values.reduce((total, value) => total + Number(value || 0), 0));
 const text = (value) => (Number(value) ? formatAmount(value) : '');
+export const RS_RATE = 0.1; // the retenue à la source on the commissions
+// the retenue follows the montant brut (10 %) while it is the 10 % of it (or empty); once typed otherwise it is kept
+const followsBrut = (brut, retenue) => !Number(retenue) || Math.abs(round3(Number(brut || 0) * RS_RATE) - Number(retenue)) < 0.0015;
+export function rowWithBrut(row, brut) {
+  const old = parseAmount(row.brut);
+  const value = parseAmount(brut);
+  const auto = row.autoRs ?? followsBrut(Number.isNaN(old) ? 0 : old, parseAmount(row.retenue) || 0);
+  return { ...row, brut, autoRs: auto, ...(auto ? { retenue: Number.isNaN(value) || !String(brut).trim() ? '' : formatAmount(round3(value * RS_RATE)) } : {}) };
+}
 // The acompte of a month: until June the 1st, until September the 2nd, then the 3rd.
 export const numeroOf = (month) => (month <= 6 ? 1 : month <= 9 ? 2 : 3);
 // « COM FC GAT DU 30/09/2026 » -> « 30/09/2026 »; else the date of the line.
@@ -265,19 +274,19 @@ export default function AcompteProvisionnelModal({ moduleId, onClose }) {
               <td><input type="checkbox" checked={row.chosen && !row.usedIn} disabled={Boolean(row.usedIn)} aria-label={`Déclarer ${row.organisme} ${row.date}`} onChange={(event) => setRow(index, { chosen: event.target.checked })} /></td>
               <td><input value={row.date} maxLength={40} aria-label={`Date ${index + 1}`} disabled={Boolean(row.usedIn)} onChange={(event) => setRow(index, { date: event.target.value })} /></td>
               <td><input value={row.organisme} maxLength={60} aria-label={`Organisme ${index + 1}`} disabled={Boolean(row.usedIn)} onChange={(event) => setRow(index, { organisme: event.target.value })} /></td>
-              <td><input className="num" value={row.brut} inputMode="decimal" aria-label={`Montant brut ${index + 1}`} disabled={Boolean(row.usedIn)} onChange={(event) => setRow(index, { brut: event.target.value })} onBlur={() => setRow(index, { brut: tidy(row.brut) })} /></td>
-              <td><input className="num" value={row.retenue} inputMode="decimal" aria-label={`Retenue ${index + 1}`} disabled={Boolean(row.usedIn)} onChange={(event) => setRow(index, { retenue: event.target.value })} onBlur={() => setRow(index, { retenue: tidy(row.retenue) })} /></td>
+              <td><input className="num" value={row.brut} inputMode="decimal" aria-label={`Montant brut ${index + 1}`} disabled={Boolean(row.usedIn)} onChange={(event) => { const { value } = event.target; setForm((current) => ({ ...current, rows: current.rows.map((item, at) => (at === index ? rowWithBrut(item, value) : item)) })); }} onBlur={() => setRow(index, { brut: tidy(row.brut) })} /></td>
+              <td><input className="num" value={row.retenue} inputMode="decimal" aria-label={`Retenue ${index + 1}`} placeholder="10 %" disabled={Boolean(row.usedIn)} onChange={(event) => setRow(index, { retenue: event.target.value, autoRs: false })} onBlur={() => setRow(index, { retenue: tidy(row.retenue) })} /></td>
               <td className="num">{row.usedIn ? <small>déclaré en {row.usedIn}</small> : formatAmount(round3((parseAmount(row.brut) || 0) - (parseAmount(row.retenue) || 0)))}</td>
               <td>{!row.cle && <button type="button" className="dmi-remove" aria-label={`Retirer la ligne ${index + 1}`} onClick={() => setForm({ ...form, rows: form.rows.filter((_, at) => at !== index) })}>×</button>}</td>
             </tr>)}
               {!form.rows.length && <tr><td colSpan={7} className="dmi-empty">Aucune commission reçue cette année.</td></tr>}</tbody>
           </table>
           <div className="dmi-line-tools">
-            <button type="button" className="expert-cancel" onClick={() => setForm({ ...form, rows: [...form.rows, { cle: '', libelle: '', date: '', organisme: '', brut: '', retenue: '', chosen: true, usedIn: null }] })}>Ajouter un certificat</button>
+            <button type="button" className="expert-cancel" onClick={() => setForm({ ...form, rows: [...form.rows, { cle: '', libelle: '', date: '', organisme: '', brut: '', retenue: '', chosen: true, usedIn: null, autoRs: true }] })}>Ajouter un certificat</button>
             <button type="button" className="expert-cancel" onClick={() => setForm({ ...form, rows: form.rows.map((row) => ({ ...row, chosen: true })) })}>Tout cocher</button>
             <button type="button" className="expert-cancel" onClick={() => setForm({ ...form, rows: form.rows.map((row) => ({ ...row, chosen: false })) })}>Tout décocher</button>
           </div>
-          <p className="jrn-hint">Les commissions reçues des compagnies dans l’année (frais « RCOMM » des feuilles de caisse : net ÷ 0,9, retenue de 10 %). Corrigez la retenue d’un certificat différent (20 % sur la vie…). Un certificat déjà déclaré dans un autre acompte est grisé.</p>
+          <p className="jrn-hint">Les commissions reçues des compagnies dans l’année (frais « RCOMM » des feuilles de caisse : net ÷ 0,9, retenue de 10 %). Saisissez le montant brut : la retenue (10 %) et le net se remplissent ; corrigez la retenue d’un certificat différent (20 % sur la vie…). Un certificat déjà déclaré dans un autre acompte est grisé.</p>
 
           {read.invalid.some((item) => item !== BASE_MISSING) && <div className="expert-error unpaid-error" role="alert">Valeur invalide ou manquante : {read.invalid.filter((item) => item !== BASE_MISSING).slice(0, 5).join(', ')}.</div>}
           {valid && <CalculTable payload={payload} />}
