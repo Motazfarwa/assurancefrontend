@@ -70,10 +70,16 @@ test('each company prints its own logo, a file of public/logos/compagnies', () =
 test('the payment printed: the mode of the règlement read from its N° pièce, its N° (no bank), or the one chosen', () => {
   expect(paymentOf(DATA)).toEqual({ mode: 'C', piece: '006063' });
   expect(text(drawQuittance(DATA))).not.toContain('(BIAT)');
+  const LABELS = ['Esp\xe8ces', 'par Ch\xe8que', 'par Virement', 'par Traite', 'par Pr\xe9l\xe8vement', 'par Carte bancaire', 'Compensation ristourne'];
+  // a mode chosen: only that one is printed, ticked
   const card = text(drawQuittance(DATA, {}, { mode: 'B', piece: '' }));
-  ['Esp\xe8ces', 'par Ch\xe8que', 'par Virement', 'par Traite', 'par Pr\xe9l\xe8vement', 'par Carte bancaire', 'Compensation ristourne']
-    .forEach((label) => expect(card).toContain(`(${label})`));
+  expect(card).toContain('(par Carte bancaire)');
+  LABELS.filter((label) => label !== 'par Carte bancaire').forEach((label) => expect(card).not.toContain(`(${label})`));
   expect(card).not.toContain('006063');
+  // no mode chosen (« — »): every mode, none ticked, to tick by hand
+  const none = text(drawQuittance(DATA, {}, { mode: '', piece: '' }));
+  LABELS.forEach((label) => expect(none).toContain(`(${label})`));
+  expect(none).not.toContain('(X)');
   expect(text(drawQuittance(DATA, {}, { mode: 'C', piece: '778899' }))).toContain('(N\xb0 : 778899)');
   // entered as « chèque » with the real mode in the N° pièce (as the agency does)
   const of = (mode, piece) => paymentOf({ ...DATA, reglements: [{ mode, piece }] });

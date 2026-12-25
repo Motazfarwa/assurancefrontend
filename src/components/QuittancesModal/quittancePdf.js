@@ -156,13 +156,17 @@ export function drawQuittance(data, images = {}, payment = paymentOf(data), edit
   // how it was paid
   const pay = data.reglements[data.reglements.length - 1];
   const paidOn = montants.solde <= 0.0005 ? (data.date_reglement || pay?.date) : null;
-  // the modes in two columns, the one of the règlement ticked « X »; its N° / référence under the second column (the
-  // bank of the cheque is not printed)
+  // the mode chosen (« Payée par ») is the only one printed, ticked « X », with its N° / référence beside it (the bank of
+  // the cheque is not printed); no mode chosen: every mode, in two columns, none ticked (to tick by hand)
   const check = (code, x, top) => { box(x, top, x + 20, top + 16); bold(payment.mode === code ? 'X' : '0', x + 10, top + 12, 11, 'center'); bold(PRINTED[code], x + 26, top + 12); };
   bold(`Quittance payée le : ${date(paidOn)}`, 62, 412);
-  ['E', 'C', 'V', 'T'].forEach((code, index) => check(code, 245, 362 + index * 22));
-  ['P', 'B', 'R'].forEach((code, index) => check(code, 405, 362 + index * 22));
-  if (payment.mode && payment.mode !== 'E' && String(payment.piece || '').trim()) bold(`N° : ${String(payment.piece).trim()}`, 405, 362 + 3 * 22 + 12);
+  if (PRINTED[payment.mode]) {
+    check(payment.mode, 245, 400);
+    if (payment.mode !== 'E' && String(payment.piece || '').trim()) bold(`N° : ${String(payment.piece).trim()}`, 405, 412);
+  } else {
+    ['E', 'C', 'V', 'T'].forEach((code, index) => check(code, 245, 362 + index * 22));
+    ['P', 'B', 'R'].forEach((code, index) => check(code, 405, 362 + index * 22));
+  }
 
   return pdf.output({ title: `Quittance ${data.num_quittance}` });
 }
