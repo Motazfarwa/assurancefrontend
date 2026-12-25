@@ -168,6 +168,7 @@ export default function DeclarationEmployeurModal({ moduleId, onClose }) {
   const [tab, setTab] = useState('salaires');
   const [pick, setPick] = useState({ salarie: 0, bailleur: 0 });
   const [showArchived, setShowArchived] = useState(false); // the archived salariés shown among the others
+  const [netFocus, setNetFocus] = useState(null); // the month whose Net servi is being typed
   const [state, setState] = useState({ loading: false, saving: false, error: '', notice: '' });
   const [report, setReport] = useState(null);
 
@@ -288,10 +289,17 @@ export default function DeclarationEmployeurModal({ moduleId, onClose }) {
                     placeholder={placeholderOf(m, key)}
                     onChange={(event) => setGroup('salaries', pick.salarie, (item) => ({ ...item, mois: item.mois.map((v, at) => (at === month ? { ...v, [key]: event.target.value } : v)) }))}
                     onBlur={() => setGroup('salaries', pick.salarie, (item) => ({ ...item, mois: item.mois.map((v, at) => (at === month ? { ...v, [key]: tidy(v[key]) } : v)) }))} /></td>)}
-                  <td><input className="num" value={m.net ?? ''} inputMode="decimal" aria-label={`Net servi ${MONTHS[month]}`}
-                    placeholder={valid && payload.salaries[pick.salarie] ? shown(netCalcule(payload.salaries[pick.salarie].mois[month])) : undefined}
-                    onChange={(event) => setGroup('salaries', pick.salarie, (item) => ({ ...item, mois: item.mois.map((v, at) => (at === month ? { ...v, net: event.target.value } : v)) }))}
-                    onBlur={() => setGroup('salaries', pick.salarie, (item) => ({ ...item, mois: item.mois.map((v, at) => (at === month ? { ...v, net: tidy(v.net ?? '') } : v)) }))} /></td></tr>)}</tbody>
+                  {(() => {
+                    // Net servi: shown like the other amounts — the one typed, else the calculated one (imposable − IRPP − CSS),
+                    // which follows the other columns. Typing opens it with the calculated amount; left equal to it, it stays calculated.
+                    const calcule = valid && payload.salaries[pick.salarie] ? shown(netCalcule(payload.salaries[pick.salarie].mois[month])) : '';
+                    const typed = String(m.net ?? '').trim();
+                    const setNet = (change) => setGroup('salaries', pick.salarie, (item) => ({ ...item, mois: item.mois.map((v, at) => (at === month ? { ...v, net: change(v.net ?? '') } : v)) }));
+                    return <td><input className="num" value={netFocus === month ? (m.net ?? '') : (typed ? m.net : calcule)} inputMode="decimal" aria-label={`Net servi ${MONTHS[month]}`}
+                      onFocus={() => { setNetFocus(month); if (!typed && calcule) setNet(() => calcule); }}
+                      onChange={(event) => setNet(() => event.target.value)}
+                      onBlur={() => { setNetFocus(null); setNet((value) => { const tidied = tidy(value); return tidied === calcule ? '' : tidied; }); }} /></td>;
+                  })()}</tr>)}</tbody>
                 {valid && payload.salaries[pick.salarie] && (() => { const total = salaireOf(payload.salaries[pick.salarie]); return <tfoot><tr><td>Total</td>{TOTAL_KEYS.map((key) => <td key={key} className="num">{formatAmount(total[key])}</td>)}</tr></tfoot>; })()}
               </table>
               <div className="dmi-line-tools">
@@ -305,7 +313,7 @@ export default function DeclarationEmployeurModal({ moduleId, onClose }) {
                   }}>{salarie.archive ? 'Désarchiver ce salarié' : 'Archiver ce salarié'}</button>}
               </div>
             </>}
-            <p className="jrn-hint">CNSS vide : salaire brut × 9,66 % ; salaire imposable vide : brut − CNSS (les deux modifiables). Net servi vide : salaire imposable − IRPP − CSS (modifiable : le montant saisi est retenu). Les mois sans salaire restent vides (période d&apos;emploi).</p>
+            <p className="jrn-hint">CNSS vide : salaire brut × 9,66 % ; salaire imposable vide : brut − CNSS (les deux modifiables). Net servi : salaire imposable − IRPP − CSS, modifiable comme les autres colonnes (le montant saisi est retenu). Les mois sans salaire restent vides (période d&apos;emploi).</p>
             {app && <details className="dem-check"><summary>Contrôle avec la déclaration mensuelle (module 405) : {app.declarations.length ? `${control.filter((c) => !c.ok).length} mois en écart sur ${app.declarations.length} enregistrés` : 'aucun mois enregistré'}</summary>
               {app.declarations.length > 0 && <table className="dmi-edit"><thead><tr><th>Mois</th>{DECLARED_KEYS.map(([key, label]) => <th key={key}>{label} saisi / déclaré</th>)}</tr></thead>
                 <tbody>{control.map((c) => <tr key={c.month} className={c.ok ? '' : 'dem-gap'}><td>{MONTHS[c.month]}</td>{DECLARED_KEYS.map(([key]) => <td key={key} className="num">{formatAmount(c.typed[key])} / {formatAmount(c.declared[key])}</td>)}</tr>)}</tbody></table>}

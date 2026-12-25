@@ -44,7 +44,9 @@ function blobToBase64(blob) {
 // « Envoyer (WhatsApp / mail) » of a PDF made in the browser (a quittance, the list of the polices of a client) to its
 // client: the contacts of its file, the message built from the fields shown (modifiable), the PDF attached.
 // fields: [[key, label, value]] put in the message by messageOf(values); none: the message only.
-export function SendDialog({ code, title, fichier, subject: initialSubject, fields = [], messageOf, makePdf, onClose }) {
+// intro: a line above the form (a question: « Envoyer … ? »); closeLabel: the button that closes without sending; sent: what
+// the notice says was sent (« Quittance envoyée »).
+export function SendDialog({ code, title, intro, fichier, subject: initialSubject, fields = [], messageOf, makePdf, onClose, closeLabel = 'Fermer', sent = 'Quittance envoyée' }) {
   const { accessToken } = useAuth();
   const [contacts, setContacts] = useState(null); // { emails, telephones, canal }
   const [canal, setCanal] = useState('whatsapp');
@@ -54,6 +56,7 @@ export function SendDialog({ code, title, fichier, subject: initialSubject, fiel
   const [edited, setEdited] = useState(false); // the message typed: no longer rebuilt from the fields
   const [subject, setSubject] = useState(initialSubject);
   const [state, setState] = useState({ sending: false, error: '', notice: '' });
+  const [done, setDone] = useState(false); // sent: the close button says « Fermer »
 
   useEffect(() => {
     let active = true;
@@ -83,13 +86,14 @@ export function SendDialog({ code, title, fichier, subject: initialSubject, fiel
     try {
       const blob = await makePdf();
       const result = await sendQuittance(accessToken, code, { canal, destinataire: to.trim(), sujet: subject.trim(), message, fichier, pdf: await blobToBase64(blob) });
-      if (result.envoye) { setState({ sending: false, error: '', notice: `Quittance envoyée à ${result.destinataire}.` }); return; }
+      if (result.envoye) { setState({ sending: false, error: '', notice: `${sent} à ${result.destinataire}.` }); setDone(true); return; }
       // no direct WhatsApp sending: WhatsApp opens with the message, the PDF is downloaded to attach there
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url; link.download = fichier; document.body.appendChild(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
       if (result.lien) window.open(result.lien, '_blank', 'noopener');
+      setDone(true);
       setState({ sending: false, error: '', notice: `${result.avertissement ? `${result.avertissement}. ` : ''}WhatsApp s’ouvre avec le message ; joignez-y le PDF téléchargé (${fichier}).` });
     } catch (error) {
       setState({ sending: false, error: error.message, notice: '' });
@@ -99,6 +103,7 @@ export function SendDialog({ code, title, fichier, subject: initialSubject, fiel
   return <div className="qprint-send-backdrop">
     <section className="qprint-send" role="dialog" aria-modal="true" aria-label={title}>
       <header><strong>{title}</strong><button type="button" className="qprint-secondary" onClick={onClose} aria-label="Fermer l’envoi">×</button></header>
+      {intro && <p className="qprint-send-intro">{intro}</p>}
       <div className="qprint-send-grid">
         <label><span>Envoyer par</span><select value={canal} onChange={(event) => chooseCanal(event.target.value)}><option value="whatsapp">WhatsApp</option><option value="email">Email</option></select></label>
         <label className="qprint-wide"><span>{canal === 'email' ? 'Adresse email' : 'N° WhatsApp'}</span>
@@ -111,7 +116,7 @@ export function SendDialog({ code, title, fichier, subject: initialSubject, fiel
       {state.error && <p className="qprint-message is-error" role="alert">{state.error}</p>}
       {state.notice && <p className="qprint-send-notice" role="status">{state.notice}</p>}
       <footer>
-        <button type="button" className="qprint-secondary" onClick={onClose}>Fermer</button>
+        <button type="button" className="qprint-secondary" onClick={onClose}>{done ? 'Fermer' : closeLabel}</button>
         <button type="button" className="qprint-primary" onClick={send} disabled={state.sending || to.trim().length < 3 || !message.trim()}>{state.sending ? 'Envoi…' : 'Envoyer'}</button>
       </footer>
     </section>

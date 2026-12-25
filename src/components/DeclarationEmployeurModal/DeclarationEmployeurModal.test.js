@@ -132,8 +132,12 @@ test('the Net servi of a month is a box: typed, it is kept and saved', async () 
   saveDeclarationEmployeur.mockResolvedValue({ enregistre: true });
   render(<DeclarationEmployeurModal moduleId="415" onClose={() => {}} />);
   const box = await screen.findByLabelText('Net servi Janvier');
-  expect(box).toHaveValue('');
-  expect(box.getAttribute('placeholder')).toMatch(/^1\D?696,800$/); // calculated: 1806,8 − 100 − 10
+  expect(box.value).toMatch(/^1\D?696,800$/); // shown like the other amounts: calculated 1806,8 − 100 − 10
+  await userEvent.click(box);
+  expect(box.value).toMatch(/^1\D?696,800$/); // typing starts from the calculated amount
+  await userEvent.click(screen.getByLabelText('Net servi Février'));
+  expect(box.value).toMatch(/^1\D?696,800$/); // left unchanged: still calculated
+  await userEvent.clear(box);
   await userEvent.type(box, '1884,992');
   await userEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
   const sent = saveDeclarationEmployeur.mock.calls.at(-1)[1];

@@ -41,3 +41,4 @@
 @media (max-width: 640px) { .qprint-send-grid { grid-template-columns: 1fr; } .qprint-send-grid .qprint-wide { grid-column: auto; } }
 /* over a window of z-index 10000 (« Polices du client ») */
 .qprint-overlay.qprint-over-modal { z-index: 10010; }
+.qprint-send-intro { margin: 10px 0 2px; padding: 8px 10px; border-radius: 8px; background: #eef7f4; color: #1f5e55; font-size: 13px; font-weight: 600; }

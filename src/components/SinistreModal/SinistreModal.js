@@ -10,6 +10,9 @@ import SinistreSuivi from './SinistreSuivi';
 import DocumentImportDialog from '../DocumentImportDialog/DocumentImportDialog';
 import ModuleLinks from '../ModuleLinks/ModuleLinks';
 import ExpertManagementModal from '../ExpertManagementModal/ExpertManagementModal';
+import { SendDialog } from '../QuittancesModal/QuittancePrintPreview';
+import '../QuittancesModal/QuittancePrintPreview.css';
+import { drawSinistre, sinistreMessage } from './sinistrePdf';
 import './SinistreModal.css';
 
 // The journal day of a date: the 15th until the 15th, then the last day of the month (the feuille de caisse it goes in).
@@ -313,6 +316,8 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
   const [importFile, setImportFile] = useState(null); // the constat / déclaration being read in the import window
   const scanning = Boolean(importFile);
   const [message, setMessage] = useState(null); // { kind: 'error' | 'info', text }
+  // A claim just created: the popup that offers to send it to the client (email / WhatsApp), with its PDF.
+  const [sendOffer, setSendOffer] = useState(null);
   // Module 620 opens on a new claim ("Lister" shows the list); from a client file it opens on that client's claims.
   const [list, setList] = useState(() => (mode === 'manage' && clientCode ? newList(clientCode) : null));
   const [claimSort, setClaimSort] = useState({ key: 'Date_Sinistre', dir: 'asc' }); // the oldest claims first
@@ -663,6 +668,7 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
         : (await createSinistre(accessToken, payload)).numero;
       setReglement(null); // stored with the claim
       showToast(current ? `Sinistre N° ${numero} modifié avec succès.` : `Sinistre N° ${numero} créé avec succès.`);
+      if (!current) offerSending(numero, form);
       onSaved?.(numero);
       if (reset === true) {
         autoNumber.current = '';
@@ -680,6 +686,26 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken, current, form, reglement]);
+
+  // After a claim is created: what is sent to its client (names, not codes), and the popup asking to send it. The client
+  // is the one of the form, else the one the server stored (from the police); no client: nothing is offered.
+  async function offerSending(numero, saved) {
+    const labelOf = (list, id) => (String(id ?? '').trim() && String(id) !== '0' ? (list.find((option) => String(option.id) === String(id))?.label || '') : '');
+    let code = String(saved.Code_Client || '').trim();
+    let nom = String(saved.nom_client || '').trim();
+    if (!code) {
+      try { const stored = await getSinistre(accessToken, numero); code = String(stored.Code_Client || '').trim(); nom = nom || String(stored.nom_client || '').trim(); } catch { /* no client: not offered */ }
+    }
+    if (!code) return;
+    setSendOffer({
+      numero: String(numero), numeroCompagnie: saved.Num_Sinistre_Compagnie_Assure, dateSinistre: saved.Date_Sinistre, dateSaisie: saved.Date_Saisie,
+      lieu: saved.Lieu_Sinistre, client: { code, nom }, police: saved.Num_Int, immatriculation: saved.Num_Imat,
+      compagnie: labelOf(lookups.compagnies, saved.Code_Compagnie_Assure), branche: labelOf(lookups.branches, saved.Code_Type_Branche),
+      type: labelOf(lookups.types_sinistre, saved.Type_Sinistre) || saved.Type_Sinistre, garantie: saved.Garantie, typeDegats: saved.Type_Degats,
+      degats: saved.Degats, tiers: saved.Tiers1, compagnieAdverse: labelOf(lookups.compagnies_adverses, saved.Code_Compagnie_Advers1),
+      numeroAdverse: saved.Num_Sinistre_Compagnie_Advers1,
+    });
+  }
 
   // A new claim is created first: its follow-up needs the stored claim number.
   async function openFollowUp() {
@@ -1105,6 +1131,11 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
         // the expert just saved appears in the list
         getSinistreLookups(accessToken).then((data) => setLookups((current) => ({ ...current, experts: data.experts || current.experts }))).catch(() => {});
       }} />}
+      {sendOffer && <SendDialog code={sendOffer.client.code} title={`Envoyer le sinistre N° ${sendOffer.numero} au client`}
+        intro={`Sinistre N° ${sendOffer.numero} créé. Voulez-vous l’envoyer au client ${sendOffer.client.code}${sendOffer.client.nom ? ` ${sendOffer.client.nom}` : ''} par WhatsApp ou par email ?`}
+        fichier={`Sinistre ${sendOffer.numero.replace(/[^\w .-]/g, '')}.pdf`} subject={`Votre déclaration de sinistre N° ${sendOffer.numero}`}
+        messageOf={() => sinistreMessage(sendOffer)} makePdf={() => Promise.resolve(new Blob([drawSinistre(sendOffer, frenchDate(today()))], { type: 'application/pdf' }))}
+        closeLabel="Ne pas envoyer" sent="Sinistre envoyé" onClose={() => setSendOffer(null)} />}
       {importFile && <DocumentImportDialog file={importFile} kicker={`SINISTRES · MODULE ${moduleId} · IMPORT`} title="Importer un constat / une déclaration" read={(onProgress) => extractSinistre(accessToken, importFile, onProgress)} summarize={summarizeImport} applyLabel="Appliquer au dossier" onApply={applyImport} onClose={() => setImportFile(null)} />}
     </div>
   );
