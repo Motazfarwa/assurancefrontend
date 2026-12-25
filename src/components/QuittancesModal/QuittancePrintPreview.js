@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { getMemoireContacts, sendQuittance } from '../../services/unpaidApi';
+import { getMessageType } from '../../services/fraisApi';
+import { DEFAULT_QUITTANCE_MESSAGE, fillTemplate, messageKind } from '../../data/messageTemplates';
 import { formatAmount, parseAmount } from '../DeclarationImpotModal/DeclarationImpotModal';
 import { PAYMENT_MODES, amountsOf, loadQuittancePrint, paymentOf, quittancePdfBlob } from './quittancePdf';
 import './QuittancePrintPreview.css';
@@ -11,12 +13,10 @@ const round3 = (value) => Math.round(value * 1000) / 1000;
 const dateText = (value) => (value ? String(value).slice(0, 10).split('-').reverse().join('/') : '');
 const todayText = () => dateText(new Date().toISOString());
 
-// The message sent with the quittance (modifiable): the montant, the référence and the date are those of the window.
-export function quittanceMessage({ montant, reference, date }) {
-  return ['Cher client,', '',
-    `Nous avons le plaisir de vous communiquer ci-joint votre/vos quittance(s) de règlement d’un montant de ${montant} DT.`,
-    `Référence : ${reference}`, `En date du : ${date}`, '',
-    'Cordialement,', 'Cabinet d’Assurance Jemmali'].join('\n');
+// The default message sent with the quittance (modifiable in « Messages types »): the montant, the référence and the
+// date are those of the window.
+export function quittanceMessage(values) {
+  return fillTemplate(DEFAULT_QUITTANCE_MESSAGE, values);
 }
 
 // The amounts typed read back: numbers (a field left empty: the quittance's); the prime totale follows the others
@@ -44,17 +44,24 @@ function blobToBase64(blob) {
 // « Envoyer (WhatsApp / mail) » of a PDF made in the browser (a quittance, the list of the polices of a client) to its
 // client: the contacts of its file, the message built from the fields shown (modifiable), the PDF attached.
 // fields: [[key, label, value]] put in the message by messageOf(values); none: the message only.
+// template: the key of the message written in « Messages types » (sinistre, quittance, polices): the message and the
+// subject are that one (its default until saved), filled with vars(values) — the fields and the values of this sending.
 // intro: a line above the form (a question: « Envoyer … ? »); closeLabel: the button that closes without sending; sent: what
 // the notice says was sent (« Quittance envoyée »).
-export function SendDialog({ code, title, intro, fichier, subject: initialSubject, fields = [], messageOf, makePdf, onClose, closeLabel = 'Fermer', sent = 'Quittance envoyée' }) {
+export function SendDialog({ code, title, intro, fichier, subject: initialSubject = '', fields = [], messageOf, template, vars = (values) => values, makePdf, onClose, closeLabel = 'Fermer', sent = 'Quittance envoyée' }) {
   const { accessToken } = useAuth();
+  const kind = template ? messageKind(template) : null;
   const [contacts, setContacts] = useState(null); // { emails, telephones, canal }
   const [canal, setCanal] = useState('whatsapp');
   const [to, setTo] = useState('');
   const [values, setValues] = useState(() => Object.fromEntries(fields.map(([key, , value]) => [key, value])));
-  const [message, setMessage] = useState(() => messageOf(values));
+  const [model, setModel] = useState(() => (kind ? { sujet: kind.sujet, message: kind.message } : null)); // the message type
+  const messageFrom = (current, chosen = model) => (chosen ? fillTemplate(chosen.message, vars(current)) : messageOf(current));
+  const subjectFrom = (current, chosen = model) => (chosen ? fillTemplate(chosen.sujet, vars(current)) : initialSubject);
+  const [message, setMessage] = useState(() => messageFrom(values));
   const [edited, setEdited] = useState(false); // the message typed: no longer rebuilt from the fields
-  const [subject, setSubject] = useState(initialSubject);
+  const [subject, setSubject] = useState(() => subjectFrom(values));
+  const typed = useRef({ message: false, subject: false }); // typed by hand: the message type loaded does not replace it
   const [state, setState] = useState({ sending: false, error: '', notice: '' });
   const [done, setDone] = useState(false); // sent: the close button says « Fermer »
 
@@ -73,11 +80,29 @@ export function SendDialog({ code, title, intro, fichier, subject: initialSubjec
     return () => { active = false; };
   }, [accessToken, code]);
 
+  // the message type saved on the server replaces the default, unless the message was already typed here
+  useEffect(() => {
+    if (!kind) return undefined;
+    let active = true;
+    getMessageType(accessToken, kind.cle)
+      .then((body) => {
+        if (!active || !body?.message) return;
+        const saved = { sujet: body.sujet || kind.sujet, message: body.message };
+        setModel(saved);
+        if (!typed.current.message) setMessage(fillTemplate(saved.message, vars(values)));
+        if (!typed.current.subject) setSubject(fillTemplate(saved.sujet, vars(values)));
+      })
+      .catch(() => {}); // the default stays
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken, kind?.cle]);
+
   const options = contacts ? (canal === 'email' ? contacts.emails : contacts.telephones) || [] : [];
   const setField = (key) => (event) => {
     const next = { ...values, [key]: event.target.value };
     setValues(next);
-    if (!edited) setMessage(messageOf(next));
+    if (!edited) setMessage(messageFrom(next));
+    if (!typed.current.subject) setSubject(subjectFrom(next));
   };
   const chooseCanal = (value) => { setCanal(value); setTo(((value === 'email' ? contacts?.emails : contacts?.telephones) || [])[0] || ''); };
 
@@ -109,9 +134,9 @@ export function SendDialog({ code, title, intro, fichier, subject: initialSubjec
         <label className="qprint-wide"><span>{canal === 'email' ? 'Adresse email' : 'N° WhatsApp'}</span>
           <input value={to} list="qprint-contacts" onChange={(event) => setTo(event.target.value)} placeholder={contacts === null ? 'Chargement…' : options.length ? '' : 'Aucun contact sur la fiche : saisissez-le'} aria-label="Destinataire" />
           <datalist id="qprint-contacts">{options.map((value) => <option key={value} value={value} />)}</datalist></label>
-        {canal === 'email' && <label className="qprint-wide"><span>Objet</span><input value={subject} maxLength={200} onChange={(event) => setSubject(event.target.value)} aria-label="Objet" /></label>}
+        {canal === 'email' && <label className="qprint-wide"><span>Objet</span><input value={subject} maxLength={200} onChange={(event) => { typed.current.subject = true; setSubject(event.target.value); }} aria-label="Objet" /></label>}
         {fields.map(([key, label]) => <label key={key}><span>{label}</span><input value={values[key]} onChange={setField(key)} aria-label={`${label} du message`} /></label>)}
-        <label className="qprint-full"><span>Message</span><textarea rows={8} value={message} maxLength={4000} onChange={(event) => { setMessage(event.target.value); setEdited(true); }} aria-label="Message" /></label>
+        <label className="qprint-full"><span>Message</span><textarea rows={8} value={message} maxLength={4000} onChange={(event) => { typed.current.message = true; setMessage(event.target.value); setEdited(true); }} aria-label="Message" /></label>
       </div>
       {state.error && <p className="qprint-message is-error" role="alert">{state.error}</p>}
       {state.notice && <p className="qprint-send-notice" role="status">{state.notice}</p>}
@@ -228,7 +253,7 @@ export default function QuittancePrintPreview({ record, signature, onClose }) {
       {state.url && <iframe ref={frameRef} className="qprint-pdf" src={state.url} title={`Quittance ${number} (PDF)`} />}
     </div>
     {sending && data && <SendDialog code={data.client?.code_client} title={`Envoyer la quittance ${number}`} fichier={`Quittance ${number}.pdf`}
-      subject={`Quittance de règlement n° ${number}`} messageOf={quittanceMessage}
+      template="quittance" vars={(values) => ({ ...values, numero: number, client: String(data.client?.nom_client || '').replace(/\s+\.$/, '').trim() })}
       fields={[['montant', 'Montant (DT)', formatAmount(edited.prime_totale ?? data.montants.prime_totale)],
         ['reference', 'Référence', String(payment?.piece || '').trim() || number],
         ['date', 'En date du', dateText(data.date_reglement || lastPay?.date) || todayText()]]}

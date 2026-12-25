@@ -31,7 +31,7 @@ const canalOf = (body) => (CANALS.includes(body?.canal) ? body.canal
 
 // « Envoyer » of the Etat des impayés détaillé: the mémoire de règlement of every client shown, sent by the
 // « Type d'envoi » of its client file (email or WhatsApp) to the address / number stored there. Clients without one
-// are listed and skipped (nothing is made up). The message is the one of « Message mémoire de règlement ».
+// are listed and skipped (nothing is made up). The message is the one of « Messages types » (onglet Mémoire de règlement).
 export default function BulkSendDialog({ clients, criteria, onClose }) {
   const { accessToken } = useAuth();
   // per client: { canal, to, options, selected, status, detail, lien }

@@ -525,7 +525,7 @@ const RELATIONS = { client: 'Client recherché', lien: 'Son lien', lie: 'Client 
 
 // "Envoyer par email" / "Envoyer par WhatsApp": the mémoire de règlement of the client shown, as a PDF (made by the server
 // from the same criteria), with a message. The addresses offered are those of the client file; they can be changed.
-// The message and the email subject: the ones written in the module « Message mémoire de règlement » (the default until
+// The message and the email subject: the ones written in the module « Messages types » (onglet Mémoire de règlement) (the default until
 // one is saved), filled with this client's values.
 const memoireValues = (client, rows) => ({ client: (client.nom_client || client.code_client || '').trim(), date: formatDate(today()), nombre: rows.length, total: money.format(total(rows)) });
 const defaultMessage = (client, rows) => fillMemoire(DEFAULT_MEMOIRE_MESSAGE, memoireValues(client, rows));
@@ -545,7 +545,7 @@ function SendMemoireDialog({ client, rows, criteria, onClose }) {
   const [to, setTo] = useState('');
   const [subject, setSubject] = useState(() => fillMemoire(DEFAULT_MEMOIRE_SUBJECT, memoireValues(client, rows)));
   const [message, setMessage] = useState(() => defaultMessage(client, rows));
-  // the message saved in « Message mémoire de règlement » replaces the default (unless already changed here)
+  // the message saved in « Messages types » (onglet Mémoire de règlement) replaces the default (unless already changed here)
   useEffect(() => {
     let active = true;
     const fallback = defaultMessage(client, rows);

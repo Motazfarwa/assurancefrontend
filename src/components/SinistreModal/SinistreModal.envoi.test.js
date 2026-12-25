@@ -6,12 +6,14 @@ import { getMemoireContacts, sendQuittance } from '../../services/unpaidApi';
 import { getClientByCode, searchClients } from '../../services/clientApi';
 import { listAccounts } from '../../services/chequeApi';
 import { findClaimPolicy, listClientPolicies } from '../../services/sinistreApi';
+import { getMessageType } from '../../services/fraisApi';
 
 jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 't', user: { name: 'Mami G.', isAdmin: false } }) }));
 jest.mock('../../services/clientApi', () => ({ getClientByCode: jest.fn(() => Promise.resolve({ nom_client: 'JEMMALI WALID' })), searchClients: jest.fn(() => Promise.resolve([])) }));
 jest.mock('../../services/chequeApi', () => ({ listAccounts: jest.fn(() => Promise.resolve([])) }));
 jest.mock('../../services/toast', () => ({ showToast: jest.fn() }));
 jest.mock('../../services/unpaidApi', () => ({ getMemoireContacts: jest.fn(), sendQuittance: jest.fn() }));
+jest.mock('../../services/fraisApi', () => ({ getMessageType: jest.fn() }));
 jest.mock('./SinistreSuivi', () => () => null);
 jest.mock('../DocumentImportDialog/DocumentImportDialog', () => () => null);
 jest.mock('../../services/sinistreApi', () => ({
@@ -38,6 +40,7 @@ beforeEach(() => {
   nextSinistreNumber.mockResolvedValue({ numero: '202612010' });
   createSinistre.mockResolvedValue({ numero: '202612010' });
   updateSinistre.mockResolvedValue({ numero: '202612010' });
+  getMessageType.mockResolvedValue({ cle: 'sinistre', sujet: null, message: null }); // none saved: the default
   getMemoireContacts.mockResolvedValue({ emails: ['client@example.com'], telephones: ['21698000000'], canal: 'whatsapp' });
   sendQuittance.mockResolvedValue({ envoye: true, destinataire: '21698000000' });
 });
@@ -82,4 +85,12 @@ test('« Envoyer » sends the message and the PDF of the claim to the client', a
   expect(sendQuittance.mock.calls[0][2].message).toContain('N° 202612010');
   expect(await screen.findByRole('status')).toHaveTextContent('Sinistre envoyé à 21698000000.');
   expect(screen.queryByRole('button', { name: 'Ne pas envoyer' })).toBeNull(); // sent: the button is « Fermer »
+});
+
+test('the message « Sinistre » saved in « Messages types » is the one proposed, filled with the claim', async () => {
+  getMessageType.mockResolvedValue({ cle: 'sinistre', sujet: 'Dossier {numero}', message: 'Bonjour {client}, sinistre {numero} du {date_sinistre} : {police_vehicule}.' });
+  await createClaim();
+  await waitFor(() => expect(getMessageType).toHaveBeenCalledWith('t', 'sinistre'));
+  // no police nor vehicle typed in this claim: {police_vehicule} is empty
+  expect(await screen.findByDisplayValue(/^Bonjour .*, sinistre 202612010 du 24\/12\/2026 à 14:30 : \.$/)).toBeInTheDocument();
 });

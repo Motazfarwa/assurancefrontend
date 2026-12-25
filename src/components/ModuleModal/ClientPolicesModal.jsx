@@ -5,6 +5,7 @@ import { searchClients } from "../../services/clientApi";
 import { SendDialog } from "../QuittancesModal/QuittancePrintPreview";
 import "../QuittancesModal/QuittancePrintPreview.css";
 import { drawClientPolices } from "./clientPolicesPdf";
+import { DEFAULT_POLICES_MESSAGE, fillTemplate } from "../../data/messageTemplates";
 import "./ClientPolicesModal.css";
 
 import { API_BASE_URL as API_URL } from "../../services/apiBase";
@@ -40,11 +41,13 @@ function formatMoney(value) {
 const PAGE_SIZE = 50;
 const todayText = () => new Date().toLocaleDateString("fr-FR");
 
-// The message sent with the list of the polices (modifiable).
-export function policesMessage({ titre, nombre, jour }) {
-  return ["Cher client,", "",
-    `Nous avons le plaisir de vous communiquer ci-joint la liste de vos polices d’assurance (${String(titre).replace(/^Les polices/i, "polices").replace(/^Toutes les polices/i, "toutes vos polices")} : ${nombre} police(s)) au ${jour}.`,
-    "", "Nous restons à votre disposition pour tout renseignement complémentaire.", "", "Cordialement,", "Cabinet d’Assurance Jemmali"].join("\n");
+// The values of the codes of the message « Liste des polices » (module « Messages types »).
+export function policesVars({ titre, nombre, jour, client = "" }) {
+  return { client, nombre, date: jour, liste: String(titre).replace(/^Les polices/i, "polices").replace(/^Toutes les polices/i, "toutes vos polices") };
+}
+// The default message sent with the list of the polices, filled.
+export function policesMessage(values) {
+  return fillTemplate(DEFAULT_POLICES_MESSAGE, policesVars(values));
 }
 
 // The list of the polices shown (the filter chosen, every page) as a PDF: « Imprimer », « Télécharger », « Envoyer ».
@@ -75,7 +78,7 @@ function PolicesPrint({ client, titre, polices, sendFirst, onClose }) {
     </header>
     <div className="qprint-sheet">{url && <iframe ref={frameRef} className="qprint-pdf" src={url} title={`${titre} (PDF)`} />}</div>
     {sending && <SendDialog code={client.code} title={`Envoyer la liste des polices · ${client.nom}`} fichier={fichier}
-      subject={`Vos polices d’assurance – ${client.nom}`} messageOf={() => policesMessage({ titre, nombre: polices.length, jour })}
+      template="polices" vars={() => policesVars({ titre, nombre: polices.length, jour, client: client.nom })}
       makePdf={makePdf} onClose={() => setSending(false)} />}
   </div>, document.body);
 }

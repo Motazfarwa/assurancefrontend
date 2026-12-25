@@ -1,5 +1,6 @@
 import { AGENCY_INFO } from '../../data/agencyInfo';
 import { PdfDocument } from '../../services/pdfWriter';
+import { DEFAULT_SINISTRE_MESSAGE, fillTemplate } from '../../data/messageTemplates';
 
 // The accusé of a claim declared, as sent to the client (A4 portrait): the agency, the dossier, the insured and its
 // police, the nature of the claim and the adverse party. Never printed: the montants, the expert, the responsabilité
@@ -104,11 +105,14 @@ export function drawSinistre(sinistre, jour) {
   return pdf.output({ title: `Déclaration de sinistre ${sinistre.numero}` });
 }
 
-export function sinistreMessage({ numero, dateSinistre, police, immatriculation, compagnie }) {
-  const objet = [police && `votre police N° ${police}`, immatriculation && `véhicule ${immatriculation}`].filter(Boolean).join(', ');
-  return ['Cher client,', '',
-    `Nous vous confirmons l’enregistrement de votre déclaration de sinistre N° ${numero}${dateSinistre ? ` survenu le ${dateHeure(dateSinistre)}` : ''}${objet ? ` (${objet})` : ''}.`,
-    '', `Nous assurons le suivi de votre dossier${compagnie ? ` auprès de ${compagnie}` : ''} et vous tiendrons informé de son évolution. Vous trouverez ci-joint le récapitulatif de votre déclaration.`,
-    '', 'Merci de nous transmettre toute pièce utile (constat, photos, factures, devis) en rappelant le N° de dossier.',
-    '', 'Cordialement,', 'Cabinet d’Assurance Jemmali'].join('\n');
+// The values of the codes of the message « Sinistre » (module « Messages types »).
+export function sinistreVars({ numero, dateSinistre, police, immatriculation, compagnie, client }) {
+  return {
+    client: client?.nom || '', numero, date_sinistre: dateHeure(dateSinistre), police: police || '', immatriculation: immatriculation || '', compagnie: compagnie || '',
+    police_vehicule: [police && `votre police N° ${police}`, immatriculation && `véhicule ${immatriculation}`].filter(Boolean).join(', '),
+  };
+}
+// The default message of a claim, filled.
+export function sinistreMessage(sinistre) {
+  return fillTemplate(DEFAULT_SINISTRE_MESSAGE, sinistreVars(sinistre));
 }

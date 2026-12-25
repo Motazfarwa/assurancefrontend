@@ -15,3 +15,10 @@
 .msg-footer { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
 .msg-footer small { margin-right: auto; color: #6b7c88; }
 @media (max-width: 560px) { .msg-body { padding: 14px 16px; } }
+/* one tab per message */
+.msg-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 22px 0; border-bottom: 1px solid #d9e2e5; }
+.msg-tabs button { padding: 8px 14px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; background: none; color: #566d78; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.msg-tabs button:hover { color: #1b7369; }
+.msg-tabs button.is-active { border-color: #d9e2e5; background: #fff; color: #1b7369; margin-bottom: -1px; }
+.msg-tab-dot { color: #c0392b; }
+.msg-tabs + .msg-hint { margin-top: 12px; }

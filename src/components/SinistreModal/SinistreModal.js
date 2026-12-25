@@ -12,7 +12,7 @@ import ModuleLinks from '../ModuleLinks/ModuleLinks';
 import ExpertManagementModal from '../ExpertManagementModal/ExpertManagementModal';
 import { SendDialog } from '../QuittancesModal/QuittancePrintPreview';
 import '../QuittancesModal/QuittancePrintPreview.css';
-import { drawSinistre, sinistreMessage } from './sinistrePdf';
+import { drawSinistre, sinistreVars } from './sinistrePdf';
 import './SinistreModal.css';
 
 // The journal day of a date: the 15th until the 15th, then the last day of the month (the feuille de caisse it goes in).
@@ -1133,8 +1133,8 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
       }} />}
       {sendOffer && <SendDialog code={sendOffer.client.code} title={`Envoyer le sinistre N° ${sendOffer.numero} au client`}
         intro={`Sinistre N° ${sendOffer.numero} créé. Voulez-vous l’envoyer au client ${sendOffer.client.code}${sendOffer.client.nom ? ` ${sendOffer.client.nom}` : ''} par WhatsApp ou par email ?`}
-        fichier={`Sinistre ${sendOffer.numero.replace(/[^\w .-]/g, '')}.pdf`} subject={`Votre déclaration de sinistre N° ${sendOffer.numero}`}
-        messageOf={() => sinistreMessage(sendOffer)} makePdf={() => Promise.resolve(new Blob([drawSinistre(sendOffer, frenchDate(today()))], { type: 'application/pdf' }))}
+        fichier={`Sinistre ${sendOffer.numero.replace(/[^\w .-]/g, '')}.pdf`}
+        template="sinistre" vars={() => sinistreVars(sendOffer)} makePdf={() => Promise.resolve(new Blob([drawSinistre(sendOffer, frenchDate(today()))], { type: 'application/pdf' }))}
         closeLabel="Ne pas envoyer" sent="Sinistre envoyé" onClose={() => setSendOffer(null)} />}
       {importFile && <DocumentImportDialog file={importFile} kicker={`SINISTRES · MODULE ${moduleId} · IMPORT`} title="Importer un constat / une déclaration" read={(onProgress) => extractSinistre(accessToken, importFile, onProgress)} summarize={summarizeImport} applyLabel="Appliquer au dossier" onApply={applyImport} onClose={() => setImportFile(null)} />}
     </div>
