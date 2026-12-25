@@ -21,6 +21,8 @@ const AGENCY = '0'; // the agency's own account, the same for every compagnie
 // MAGHREBIA and BH: the RS on the commission is kept from the solde and transferred apart to the agency (every feuille of
 // 2026 in the sorties diverses: « FC BH », « COM FC BH », « RS COM FC BH »); sometimes for LLOYD, never for the others.
 const RS_APART = ['3', '14'];
+// The letterhead of the agency's ordres de virement (as its Word letters): the logo on top, the address in the footer.
+export const LOGO = `${process.env.PUBLIC_URL || ''}/logos/cabinet-jemmali.png`;
 
 // One letter to the bank, on an A4 page.
 function Letter({ date, debit, amount, payee, motif }) {
@@ -28,6 +30,7 @@ function Letter({ date, debit, amount, payee, motif }) {
   const rib = ribBy4(debit.compte_debit);
   const lines = [['Bénéficiaire', payee.beneficiaire], ['Banque du bénéficiaire', payee.banque], ['Adresse', payee.adresse], ['RIB', ribBy4(ribOfIban(payee.iban))], ['Motif', motif]];
   return <article className="ov-letter">
+    <header className="ov-letterhead"><img src={LOGO} alt="Cabinet d’Assurances Jemmali" /></header>
     <p className="ov-right">Tunis, le {formatDate(date)}</p>
     <p className="ov-bank">{debit.banque_debit}<br />M. le directeur d’agence</p>
     <p>Objet : Ordre de virement<br />Compte : {rib}</p>
@@ -35,6 +38,10 @@ function Letter({ date, debit, amount, payee, motif }) {
     <table><tbody>{lines.map(([label, value]) => <tr key={label}><th scope="row">{label}</th><td>:</td><td>{value}</td></tr>)}</tbody></table>
     <p>Je vous prie d’agréer, Monsieur, mes salutations les plus respectueuses.</p>
     <p className="ov-right ov-sign">M. Walid JEMMALI</p>
+    <footer className="ov-letterfoot">
+      <p>4, Rue Ohod Mutuelleville – Tél. : (71) 893-000</p>
+      <p>e-mail : <a href="mailto:wj@assurances.tn">wj@assurances.tn</a>  site internet : www.assurance.tn</p>
+    </footer>
   </article>;
 }
 

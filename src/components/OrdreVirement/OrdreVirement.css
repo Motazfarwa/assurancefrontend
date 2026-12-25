@@ -19,7 +19,7 @@
 .ov-tools { display: flex; justify-content: center; gap: 8px; margin-bottom: 14px; }
 .ov-tools button { min-height: 38px; padding: 0 18px; border: 1px solid #1f7a6d; border-radius: 8px; background: #1f7a6d; color: #fff; font: 600 14px system-ui, sans-serif; cursor: pointer; }
 .ov-tools button + button { background: #fff; color: #1f7a6d; }
-.ov-letter { box-sizing: border-box; width: 210mm; max-width: 100%; min-height: 297mm; margin: 0 auto 16px; padding: 32mm 25mm 25mm; background: #fff; color: #111; font-family: "Times New Roman", Georgia, serif; font-size: 13pt; line-height: 1.45; }
+.ov-letter { display: flex; flex-direction: column; box-sizing: border-box; width: 210mm; max-width: 100%; min-height: 297mm; margin: 0 auto 16px; padding: 12mm 25mm 10mm; background: #fff; color: #111; font-family: "Times New Roman", Georgia, serif; font-size: 13pt; line-height: 1.45; }
 .ov-letter p { margin: 0 0 9mm; }
 .ov-letter .ov-right { text-align: right; }
 .ov-letter .ov-bank { margin: 12mm 0; }
@@ -27,11 +27,17 @@
 .ov-letter th { padding: 1px 0; font-weight: 400; text-align: left; vertical-align: top; white-space: nowrap; }
 .ov-letter td { padding: 1px 0 1px 12px; vertical-align: top; }
 .ov-letter .ov-sign { margin-top: 18mm; }
+/* the letterhead: the logo centred on top (30 mm, as in the Word letters), the address centred at the foot of the page */
+.ov-letter .ov-letterhead { display: flex; justify-content: center; margin: 0 0 8mm; }
+.ov-letter .ov-letterhead img { width: 30mm; height: auto; }
+.ov-letter .ov-letterfoot { margin-top: auto; padding-top: 8mm; color: #6b6b6b; font-weight: 700; font-size: 12pt; line-height: 1.35; text-align: center; }
+.ov-letter .ov-letterfoot p { margin: 0; white-space: pre-wrap; }
+.ov-letter .ov-letterfoot a { color: #4b4bd6; font-weight: 400; font-size: 10pt; }
 @media print {
   @page ovA4 { size: A4; margin: 0; }
   .ov-page, .ov-page * { visibility: visible; }
   .ov-page { min-height: 0; padding: 0; background: none; }
   .ov-tools { display: none; }
-  .ov-letter { page: ovA4; width: 210mm; min-height: 0; margin: 0; break-after: page; }
+  .ov-letter { page: ovA4; width: 210mm; height: 297mm; min-height: 0; margin: 0; overflow: hidden; break-after: page; }
   .ov-letter:last-child { break-after: auto; }
 }
