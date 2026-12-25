@@ -81,7 +81,7 @@ export function computeBilan(donnees, inputs) {
   const reportAnterieur = inputs.report_anterieur || 0;
   return {
     computed, lines, charges, exploitation, placements, avantImpot, revenuImposable, bareme, minimum, impot, apresImpot, net,
-    ca, rs, salaireImposable, foprolos, rsFoprolos, immobilisations, reportAnterieur,
+    ca, rs, salaireImposable, foprolos, rsFoprolos, immobilisations, reportAnterieur, bilanInputs: inputs,
     report: round3(reportAnterieur + rs - impot),
   };
 }
@@ -167,13 +167,13 @@ function Head({ header, annee, title }) {
   </header>;
 }
 
-function ExploitationTable({ bilan, previous, annee }) {
+function ExploitationTable({ bilan, previous, annee, previousSaved = true }) {
   const row = (label, key, value, previousValue, className) => <tr key={key} className={className}>
     <td>{label}</td><td className="num">{formatAmount(value)}</td>{previous && <td className="num">{formatAmount(previousValue)}</td>}
   </tr>;
   const p = previous || {};
   return <table className="dmi-table bil-exploitation">
-    <thead><tr><th className="dmi-label">Désignation</th><th>{annee}</th>{previous && <th>{annee - 1}</th>}</tr></thead>
+    <thead><tr><th className="dmi-label">Désignation</th><th>Exercice {annee} (N)</th>{previous && <th>Exercice {annee - 1} (N-1){previousSaved ? '' : ' *'}</th>}</tr></thead>
     <tbody>
       <tr className="bil-group"><td colSpan={previous ? 3 : 2}>Produits d&apos;exploitation</td></tr>
       {row('Revenus', 'revenus', bilan.lines.revenus, p.lines?.revenus)}
@@ -189,6 +189,7 @@ function ExploitationTable({ bilan, previous, annee }) {
       {row('Résultat des activités ordinaires après impôt', 'apres', bilan.apresImpot, p.apresImpot, 'bil-total')}
       {row("Résultat net de l'exercice", 'net', bilan.net, p.net, 'bil-result')}
     </tbody>
+    {previous && !previousSaved && <caption className="bil-note">* Exercice {annee - 1} calculé à partir des données de l&apos;application (bilan {annee - 1} non enregistré : sans amortissements ni montants saisis).</caption>}
   </table>;
 }
 
@@ -243,11 +244,11 @@ function AmortissementsTable({ items }) {
 }
 
 // The four printed pages, as the accountant's workbook.
-export function BilanSheets({ annee, header, bilan, previous, certificats, reference, onClose }) {
+export function BilanSheets({ annee, header, bilan, previous, previousSaved = true, certificats, reference, onClose }) {
   return <div className="jrn-page">
     <div className="jrn-sheet-frame">
       <div className="jrn-sheet-tools"><button type="button" className="expert-submit" onClick={(event) => event.currentTarget.ownerDocument.defaultView.print()}>Imprimer</button><button type="button" className="expert-cancel" onClick={onClose}>Fermer</button></div>
-      <article className="jrn-sheet dmi-sheet bil-sheet"><Head header={header} annee={annee} title={`Bilan — États financiers ${annee}`} /><ExploitationTable bilan={bilan} previous={previous} annee={annee} /></article>
+      <article className="jrn-sheet dmi-sheet bil-sheet"><Head header={header} annee={annee} title={`Bilan — États financiers ${annee}`} /><ExploitationTable bilan={bilan} previous={previous} previousSaved={previousSaved} annee={annee} /></article>
       <article className="jrn-sheet dmi-sheet bil-sheet"><Head header={header} annee={annee} title="Impôt sur le revenu" /><ImpotTable bilan={bilan} annee={annee} reference={reference} /></article>
       <article className="jrn-sheet dmi-sheet bil-sheet"><Head header={header} annee={annee} title={`Certificats RS ${annee}`} /><CertificatsTable certificats={certificats} /></article>
       <article className="jrn-sheet dmi-sheet bil-sheet"><Head header={header} annee={annee} title={`Tableau d'amortissements au 31/12/${annee}`} /><AmortissementsTable items={bilan.immobilisations} /></article>
@@ -274,10 +275,11 @@ export default function BilanModal({ moduleId, onClose }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  // the year before, as saved (null: not saved, then no column N-1)
+  // the year before (N-1): as saved, else calculated from the app's figures of that year (nothing typed)
+  const previousSaved = Boolean(body?.bilan_precedent?.donnees);
   const previousBilan = useMemo(() => {
-    const kept = body?.bilan_precedent?.donnees;
-    return kept ? computeBilan(body.donnees_precedent, kept) : null;
+    if (!body?.donnees_precedent) return null;
+    return computeBilan(body.donnees_precedent, body.bilan_precedent?.donnees || {});
   }, [body]);
 
   const load = useCallback(() => {
@@ -323,7 +325,7 @@ export default function BilanModal({ moduleId, onClose }) {
 
   function preview() {
     try {
-      setReport({ popup: openReportWindow(`Bilan ${annee}`), annee, header, bilan, previous: previousBilan, certificats: body.donnees.certificats, reference: form.report_reference.trim() });
+      setReport({ popup: openReportWindow(`Bilan ${annee}`), annee, header, bilan, previous: previousBilan, previousSaved, certificats: body.donnees.certificats, reference: form.report_reference.trim() });
     } catch (error) { setState((previous) => ({ ...previous, error: error.message })); }
   }
 
@@ -332,7 +334,8 @@ export default function BilanModal({ moduleId, onClose }) {
       <header className="expert-modal-header"><div className="expert-brand"><span className="expert-brand-mark">A</span><span><strong>Gestion Assurances</strong><small>Assurance Jemmali</small></span></div><div className="expert-title"><span>COMPTABILITÉ · MODULE {moduleId}</span><h2 id="bil-title">Bilan annuel</h2></div><button className="expert-close" onClick={onClose} type="button" aria-label="Fermer">×</button></header>
       <div className="unpaid-content dmi-content">
         <div className="unpaid-filter-form acompte-filters">
-          <label className="acompte-field jrn-date"><span>Exercice</span><input type="number" min="2000" max="2100" value={annee} onChange={(event) => setAnnee(Number(event.target.value))} autoFocus /></label>
+          <label className="acompte-field jrn-date"><span>Exercice (N)</span><input type="number" min="2000" max="2100" value={annee} onChange={(event) => setAnnee(Number(event.target.value))} autoFocus /></label>
+          {annee >= 2000 && annee <= 2100 && <p className="jrn-hint bil-years">Exercice N : <b>{annee}</b> · comparé à N-1 : <b>{annee - 1}</b>{body && body.annee === annee ? (previousSaved ? ` (bilan ${annee - 1} enregistré)` : ` (bilan ${annee - 1} non enregistré : calculé à partir de l'application)`) : ''}</p>}
           {body?.bilan?.update_date && <p className="jrn-hint">Enregistré le {body.bilan.update_date.replace('T', ' à ')} par {body.bilan.update_user}.</p>}
           {form && !body?.bilan && <p className="jrn-hint">Pas encore enregistré pour {annee}{body?.bilan_precedent ? ` : immobilisations et report repris du bilan ${annee - 1}` : ''}.</p>}
         </div>
@@ -352,18 +355,18 @@ export default function BilanModal({ moduleId, onClose }) {
               {amountInput('foprolos', 'FOPROLOS', declarations ? formatAmount(declarations.foprolos) : '0,000')}
             </fieldset>
             <table className="dmi-edit bil-lines">
-              <thead><tr><th>Désignation</th><th>Calculé</th><th>Montant retenu</th></tr></thead>
+              <thead><tr><th>Désignation</th><th>Calculé {annee}</th><th>Montant retenu {annee} (N)</th><th>{annee - 1} (N-1)</th></tr></thead>
               <tbody>
-                <tr><td><b>Revenus</b><small>Chiffre d&apos;affaires des certificats RS (commissions reçues ÷ 0,9)</small></td><td className="num">{bilan ? formatAmount(bilan.computed.revenus) : '—'}</td><td><input className="num" value={form.revenus} inputMode="decimal" aria-label="Revenus retenus" placeholder="calculé" onChange={set('revenus')} onBlur={tidy('revenus')} /></td></tr>
-                <tr><td><b>Revenus de placement</b><small>Produits des placements : intérêts des dépôts et placements (montant brut)</small></td><td /><td><input className="num" value={form.revenus_placement} inputMode="decimal" aria-label="Revenus de placement" placeholder="0,000" onChange={set('revenus_placement')} onBlur={tidy('revenus_placement')} /></td></tr>
-                {EXPLOITATION.map(([key, label, source]) => <tr key={key}><td><b>{label}</b><small>{source}</small></td><td className="num">{bilan ? formatAmount(bilan.computed[key]) : '—'}</td><td><input className="num" value={form[key]} inputMode="decimal" aria-label={`${label} retenu`} placeholder="calculé" onChange={set(key)} onBlur={tidy(key)} /></td></tr>)}
-                <tr><td><b>Autres gains ordinaires</b></td><td /><td><input className="num" value={form.autres_gains} inputMode="decimal" aria-label="Autres gains ordinaires" placeholder="0,000" onChange={set('autres_gains')} onBlur={tidy('autres_gains')} /></td></tr>
-                <tr><td><b>Autres pertes ordinaires</b></td><td /><td><input className="num" value={form.autres_pertes} inputMode="decimal" aria-label="Autres pertes ordinaires" placeholder="0,000" onChange={set('autres_pertes')} onBlur={tidy('autres_pertes')} /></td></tr>
-                <tr><td><b>Éléments extraordinaires (gains / pertes)</b></td><td /><td><input className="num" value={form.elements_extraordinaires} inputMode="decimal" aria-label="Éléments extraordinaires" placeholder="0,000" onChange={set('elements_extraordinaires')} onBlur={tidy('elements_extraordinaires')} /></td></tr>
+                <tr><td><b>Revenus</b><small>Chiffre d&apos;affaires des certificats RS (commissions reçues ÷ 0,9)</small></td><td className="num">{bilan ? formatAmount(bilan.computed.revenus) : '—'}</td><td><input className="num" value={form.revenus} inputMode="decimal" aria-label="Revenus retenus" placeholder="calculé" onChange={set('revenus')} onBlur={tidy('revenus')} /></td><td className="num">{previousBilan ? formatAmount(previousBilan.lines.revenus) : '—'}</td></tr>
+                <tr><td><b>Revenus de placement</b><small>Produits des placements : intérêts des dépôts et placements (montant brut)</small></td><td /><td><input className="num" value={form.revenus_placement} inputMode="decimal" aria-label="Revenus de placement" placeholder="0,000" onChange={set('revenus_placement')} onBlur={tidy('revenus_placement')} /></td><td className="num">{previousBilan ? formatAmount(previousBilan.placements) : '—'}</td></tr>
+                {EXPLOITATION.map(([key, label, source]) => <tr key={key}><td><b>{label}</b><small>{source}</small></td><td className="num">{bilan ? formatAmount(bilan.computed[key]) : '—'}</td><td><input className="num" value={form[key]} inputMode="decimal" aria-label={`${label} retenu`} placeholder="calculé" onChange={set(key)} onBlur={tidy(key)} /></td><td className="num">{previousBilan ? formatAmount(previousBilan.lines[key]) : '—'}</td></tr>)}
+                <tr><td><b>Autres gains ordinaires</b></td><td /><td><input className="num" value={form.autres_gains} inputMode="decimal" aria-label="Autres gains ordinaires" placeholder="0,000" onChange={set('autres_gains')} onBlur={tidy('autres_gains')} /></td><td className="num">{previousBilan ? formatAmount(previousBilan.bilanInputs?.autres_gains || 0) : '—'}</td></tr>
+                <tr><td><b>Autres pertes ordinaires</b></td><td /><td><input className="num" value={form.autres_pertes} inputMode="decimal" aria-label="Autres pertes ordinaires" placeholder="0,000" onChange={set('autres_pertes')} onBlur={tidy('autres_pertes')} /></td><td className="num">{previousBilan ? formatAmount(previousBilan.bilanInputs?.autres_pertes || 0) : '—'}</td></tr>
+                <tr><td><b>Éléments extraordinaires (gains / pertes)</b></td><td /><td><input className="num" value={form.elements_extraordinaires} inputMode="decimal" aria-label="Éléments extraordinaires" placeholder="0,000" onChange={set('elements_extraordinaires')} onBlur={tidy('elements_extraordinaires')} /></td><td className="num">{previousBilan ? formatAmount(previousBilan.bilanInputs?.elements_extraordinaires || 0) : '—'}</td></tr>
               </tbody>
             </table>
-            <p className="jrn-hint">Un montant retenu laissé vide garde le calculé.{previousBilan ? '' : ` Colonne ${annee - 1} : enregistrez d'abord le bilan ${annee - 1}.`}</p>
-            {bilan && <ExploitationTable bilan={bilan} previous={previousBilan} annee={annee} />}
+            <p className="jrn-hint">Un montant retenu laissé vide garde le calculé.{previousSaved ? '' : ` Colonne ${annee - 1} (N-1) : calculée à partir de l'application, sans amortissements ni montants saisis ; enregistrez le bilan ${annee - 1} pour la compléter.`}</p>
+            {bilan && <ExploitationTable bilan={bilan} previous={previousBilan} previousSaved={previousSaved} annee={annee} />}
           </>}
 
           {tab === 'impot' && <>
@@ -398,6 +401,9 @@ export default function BilanModal({ moduleId, onClose }) {
           {bilan && <div className="bil-summary" aria-label="Résumé du bilan">
             {[['Revenus', bilan.lines.revenus], ['Charges', bilan.charges], ['Résultat avant impôt', bilan.avantImpot], ['Impôt', bilan.impot], ['Résultat net', bilan.net], [bilan.report >= 0 ? `Report ${annee}` : 'Impôt à payer', Math.abs(bilan.report)]].map(([label, value]) => <Fragment key={label}><span>{label}</span><b>{formatAmount(value)}</b></Fragment>)}
           </div>}
+          {bilan && previousBilan && <div className="bil-summary bil-summary-previous" aria-label={`Résumé ${annee - 1} (N-1)`}>
+            {[['Revenus', previousBilan.lines.revenus], ['Charges', previousBilan.charges], ['Résultat avant impôt', previousBilan.avantImpot], ['Impôt', previousBilan.impot], ['Résultat net', previousBilan.net]].map(([label, value]) => <Fragment key={label}><span>{label} {annee - 1}</span><b>{formatAmount(value)}</b></Fragment>)}
+          </div>}
           <div className="dmi-actions">
             <button type="button" className="expert-cancel" onClick={preview} disabled={!bilan}>Aperçu</button>
             <button type="button" className="expert-submit" onClick={save} disabled={!bilan || !modified || state.saving} title={bilan && !modified ? 'Aucune modification à enregistrer' : undefined}>{state.saving ? 'Enregistrement…' : 'Enregistrer'}</button>
@@ -408,7 +414,7 @@ export default function BilanModal({ moduleId, onClose }) {
       </div>
     </section>
     {report && <NewWindow popup={report.popup} title={`Bilan ${report.annee}`} onClose={() => setReport(null)}>
-      <BilanSheets annee={report.annee} header={report.header} bilan={report.bilan} previous={report.previous} certificats={report.certificats} reference={report.reference} onClose={() => setReport(null)} />
+      <BilanSheets annee={report.annee} header={report.header} bilan={report.bilan} previous={report.previous} previousSaved={report.previousSaved} certificats={report.certificats} reference={report.reference} onClose={() => setReport(null)} />
     </NewWindow>}
   </div>;
 }

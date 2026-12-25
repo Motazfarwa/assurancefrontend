@@ -16,6 +16,8 @@ const formatDate = (value) => (value ? String(value).slice(0, 10).split('-').rev
 const today = () => new Date().toISOString().slice(0, 10);
 const firstOfMonth = () => `${today().slice(0, 8)}01`;
 const SCOPES = { tous: 'Tous', compagnie: 'Compagnie', client: 'Client', police: 'Police' };
+// The agency of the clients: the one the client is « rattaché » to in its file, else Hammamet for a ville Hammamet / Mrezga, else Tunis.
+const AGENCES = { tous: 'Toutes', tunis: 'Agence Tunis', hammamet: 'Agence Hammamet' };
 const ETATS = { tous: 'Tous', comptabilise: 'Comptabilisées', instance: 'En instance', ristourne: 'Ristournes' };
 const COLUMNS = [['prime', 'Prime'], ['ristourne', 'Ristourne'], ['sinistre', 'Sinistre'], ['reglement', 'Règlement'], ['reste', 'Reste à payer'], ['commission', 'Commission']];
 
@@ -154,6 +156,7 @@ export default function EtatComptesClientsModal({ moduleId, onClose }) {
   const [value, setValue] = useState('');
   const [clientName, setClientName] = useState(''); // the client picked in the list
   const [etat, setEtat] = useState('tous');
+  const [agence, setAgence] = useState('tous');
   const [presentation, setPresentation] = useState('synthese');
   const [companies, setCompanies] = useState([]);
   const [report, setReport] = useState(null); // { popup, params, subtitle } of the open aperçu
@@ -181,11 +184,12 @@ export default function EtatComptesClientsModal({ moduleId, onClose }) {
   function preview() {
     setError('');
     const params = {
-      debut: between ? debut : '', fin: between ? fin : '', etat, presentation: isAdmin ? presentation : 'detail',
+      debut: between ? debut : '', fin: between ? fin : '', etat, agence, presentation: isAdmin ? presentation : 'detail',
       code_compagnie: scope === 'compagnie' ? value : '', code_client: scope === 'client' ? value.trim() : '', police: scope === 'police' ? value.trim() : '',
     };
     const company = companies.find((item) => String(item.code_compagnie) === String(value));
     const subtitle = [
+      agence !== 'tous' && AGENCES[agence],
       scope === 'compagnie' && `Compagnie : ${company?.nom_compagnie || value}`, scope === 'client' && `Client : ${value.trim()}${clientName ? ` ${clientName}` : ''}`,
       scope === 'police' && `Police : ${value.trim()}`, etat !== 'tous' && `Quittances : ${ETATS[etat].toLowerCase()}`,
     ].filter(Boolean).join(' · ');
@@ -206,6 +210,9 @@ export default function EtatComptesClientsModal({ moduleId, onClose }) {
         <div className="unpaid-filter-form acompte-filters jrn-dates">
           <fieldset className="unpaid-filter-set unpaid-choice"><legend>Sélection</legend>
             {Object.entries(SCOPES).map(([key, label]) => <label key={key}><input type="radio" name="comptes-scope" checked={scope === key} onChange={() => { setScope(key); setValue(''); setClientName(''); }} /> {label}</label>)}
+          </fieldset>
+          <fieldset className="unpaid-filter-set unpaid-choice"><legend>Agence</legend>
+            {Object.entries(AGENCES).map(([key, label]) => <label key={key}><input type="radio" name="comptes-agence" checked={agence === key} onChange={() => setAgence(key)} /> {label}</label>)}
           </fieldset>
           {scope === 'compagnie' && <label className="acompte-field jrn-company"><span>Compagnie</span>
             <select value={value} onChange={(event) => setValue(event.target.value)}>
@@ -229,6 +236,7 @@ export default function EtatComptesClientsModal({ moduleId, onClose }) {
         {error && <div className="expert-error unpaid-error" role="alert">{error}</div>}
         {reversed && <div className="expert-error unpaid-error" role="alert">La date de fin précède la date de début.</div>}
         {unpicked && <p className="jrn-hint">Choisissez le client dans la liste proposée.</p>}
+        {agence !== 'tous' && <p className="jrn-hint">Agence du client : celle à laquelle il est rattaché dans sa fiche, sinon Hammamet pour une ville Hammamet / Mrezga, sinon Tunis (comme l&apos;état des impayés).</p>}
         <p className="jrn-hint">{isAdmin && presentation === 'synthese'
           ? 'Global : une ligne par client — prime, ristourne, montant réglé, reste à payer, commission (quittances d’échéance dans la période, sauf celles retournées à la compagnie) et sinistres payés dans la période.'
           : 'Détail : pour chaque client, ses quittances d’échéance dans la période, compagnie par compagnie, avec la prime, le montant réglé et le reste à payer de chacune, et les totaux.'}</p>

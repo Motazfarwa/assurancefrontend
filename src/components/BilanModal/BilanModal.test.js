@@ -128,3 +128,33 @@ test('a saved year opens with « Enregistrer » disabled until a change', async 
   await userEvent.clear(screen.getByLabelText('Revenus de placement'));
   expect(button).toBeDisabled();
 });
+
+test('N and N-1: the year before is shown even when its bilan is not saved, calculated from the app and marked', async () => {
+  const n = new Date().getFullYear();
+  getBilan.mockResolvedValue({
+    annee: n, donnees: { annee: n, frais: FRAIS_2024, certificats: CERTIFICATS, declarations: null },
+    donnees_precedent: { annee: n - 1, frais: { D04: 1000 }, certificats: [{ ...CERTIFICATS[0], brut: 200000, rs: 20000, net: 180000 }], declarations: null },
+    bilan: null, bilan_precedent: null, declarant: null,
+  });
+  render(<BilanModal moduleId="410" onClose={() => {}} />);
+  expect(await screen.findByText(/calculé à partir de l'application\)/)).toBeInTheDocument();
+  expect(screen.getByText(`Exercice ${n} (N)`)).toBeInTheDocument();
+  expect(screen.getByText(`Exercice ${n - 1} (N-1) *`)).toBeInTheDocument();
+  expect(screen.getByRole('columnheader', { name: `${n - 1} (N-1)` })).toBeInTheDocument();
+  const previous = screen.getByLabelText(`Résumé ${n - 1} (N-1)`);
+  expect(within(previous).getByText('200.000,000')).toBeInTheDocument(); // revenus N-1
+  expect(within(previous).getByText('199.000,000')).toBeInTheDocument(); // résultat avant impôt: 200 000 − achats 1 000
+});
+
+test('N-1 saved: its column is the saved bilan, without the mark', async () => {
+  const n = new Date().getFullYear();
+  getBilan.mockResolvedValue({
+    annee: n, donnees: { annee: n, frais: {}, certificats: [], declarations: null },
+    donnees_precedent: { annee: n - 1, frais: FRAIS_2024, certificats: CERTIFICATS, declarations: null },
+    bilan: null, bilan_precedent: { donnees: INPUTS_2024 }, declarant: null,
+  });
+  render(<BilanModal moduleId="410" onClose={() => {}} />);
+  expect(await screen.findByText(`Exercice ${n - 1} (N-1)`)).toBeInTheDocument();
+  expect(screen.queryByText(`Exercice ${n - 1} (N-1) *`)).not.toBeInTheDocument();
+  expect(screen.getByText(/bilan \d{4} enregistré\)/)).toBeInTheDocument();
+});

@@ -60,7 +60,7 @@ test('a new year takes the employees and bailleurs of the year before, amounts e
   await userEvent.click(save);
   expect(saveDeclarationEmployeur).toHaveBeenCalledWith('token', expect.objectContaining({ annee: new Date().getFullYear(), declarant: 'JEMMALI WALID' }));
   const sent = saveDeclarationEmployeur.mock.calls[0][1];
-  expect(sent.salaries[0].mois[0]).toEqual({ brut: 1000, cnss: 96.6, imposable: 908.2, irpp: 0, css: 0 }); // CNSS not typed: 9,66 %
+  expect(sent.salaries[0].mois[0]).toEqual({ brut: 1000, cnss: 96.6, imposable: 908.2, irpp: 0, css: 0, net: null }); // CNSS not typed: 9,66 %; net servi calculated
   expect(sent.bailleurs[0]).toMatchObject({ taux: 10, mois: [4873.05, ...zeros(0).slice(1)] });
   expect(await screen.findByRole('status')).toHaveTextContent('enregistrée');
   expect(save).toBeDisabled();
@@ -110,4 +110,34 @@ test('CNSS = brut × 9,66 % and salaire imposable = brut − CNSS when not typed
   expect(lines[1]).toMatchObject({ cnss: 238.488, imposable: 2225.228 });
   expect(lines[2]).toMatchObject({ cnss: 238.488, imposable: 2225.228 });
   expect(salaireOf({ mois: lines }).mois[2].net).toBe(1884.992); // as the module shows for BOUAZZI MOURAD
+});
+
+test('net servi: the one typed replaces imposable − IRPP − CSS; empty, it is calculated', () => {
+  const month = (net) => ({ brut: '2 000', cnss: '', imposable: '', irpp: '100', css: '10', net });
+  const form = { declarant: 'X', matricule_fiscal: '', adresse: '', bailleurs: [],
+    salaries: [{ identifiant: '', nom: 'A', adresse: '', situation: '', emploi: '', archive: false, mois: [month('1 884,992'), month(''), ...Array.from({ length: 10 }, () => month(''))] }] };
+  const { payload, invalid } = readForm(form);
+  expect(invalid).toEqual([]);
+  expect(payload.salaries[0].mois[0].net).toBe(1884.992);
+  expect(payload.salaries[0].mois[1].net).toBeNull();
+  const total = salaireOf(payload.salaries[0]);
+  expect(total.mois[0].net).toBe(1884.992); // typed
+  expect(total.mois[1].net).toBe(1696.8); // 2000 − 193,2 − 100 − 10
+  expect(readForm({ ...form, salaries: [{ ...form.salaries[0], mois: [month('abc'), ...form.salaries[0].mois.slice(1)] }] }).invalid).toEqual(['Net servi Janvier (A)']);
+});
+
+test('the Net servi of a month is a box: typed, it is kept and saved', async () => {
+  getDeclarationEmployeur.mockResolvedValue({ annee: 2026, declaration: { donnees: { declarant: 'X', matricule_fiscal: '', adresse: '', bailleurs: [],
+    salaries: [{ identifiant: '', nom: 'A', adresse: '', situation: '', emploi: '', mois: zeros({ brut: 2000, cnss: 193.2, imposable: 1806.8, irpp: 100, css: 10 }) }] } }, app: APP });
+  saveDeclarationEmployeur.mockResolvedValue({ enregistre: true });
+  render(<DeclarationEmployeurModal moduleId="415" onClose={() => {}} />);
+  const box = await screen.findByLabelText('Net servi Janvier');
+  expect(box).toHaveValue('');
+  expect(box.getAttribute('placeholder')).toMatch(/^1\D?696,800$/); // calculated: 1806,8 − 100 − 10
+  await userEvent.type(box, '1884,992');
+  await userEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+  const sent = saveDeclarationEmployeur.mock.calls.at(-1)[1];
+  expect(sent.salaries[0].mois[0].net).toBe(1884.992);
+  expect(sent.salaries[0].mois[1].net).toBeNull();
+  expect(await screen.findByRole('status')).toHaveTextContent('enregistrée');
 });

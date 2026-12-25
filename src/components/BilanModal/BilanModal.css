@@ -26,3 +26,7 @@
 .bil-modal .dmi-table { background: #fff; font-size: 11.5px; }
 .bil-sheet + .bil-sheet { break-before: page; }
 @media print { .bil-sheet { break-inside: auto; } }
+/* N-1: the summary of the year before, under the one of N */
+.bil-summary-previous { grid-template-columns: repeat(5, auto); background: #fafbfb; border-style: dashed; color: #566d78; }
+.bil-note { caption-side: bottom; text-align: left; padding-top: 6px; font-size: 10px; color: #566d78; }
+.bil-years b { color: #1f6f63; }

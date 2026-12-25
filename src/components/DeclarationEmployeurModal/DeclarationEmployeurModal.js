@@ -23,11 +23,13 @@ const DEFAULT_RATE = 10; // retenue à la source on the loyers, in % (editable p
 const round3 = (value) => Math.round(value * 1000) / 1000;
 const sum = (values) => round3(values.reduce((total, value) => total + Number(value || 0), 0));
 const shown = (value) => (Number(value) ? formatAmount(value) : '');
-const emptySalary = () => ({ brut: '', cnss: '', imposable: '', irpp: '', css: '' });
+const emptySalary = () => ({ brut: '', cnss: '', imposable: '', irpp: '', css: '', net: '' });
+// The net servi of a month as calculated: salaire imposable − IRPP − CSS.
+export const netCalcule = (m) => round3(Number(m.imposable || 0) - Number(m.irpp || 0) - Number(m.css || 0));
 const newSalarie = () => ({ identifiant: '', nom: '', adresse: '', situation: '', emploi: '', archive: false, mois: Array.from({ length: 12 }, emptySalary) });
 // A salarié just added with nothing typed yet (it may be taken back; any other one is archived, never deleted).
 const isBlank = (item) => !['identifiant', 'nom', 'adresse', 'situation', 'emploi'].some((key) => String(item[key] || '').trim())
-  && item.mois.every((m) => SALARY_KEYS.every(([key]) => !String(m[key] || '').trim()));
+  && item.mois.every((m) => [...SALARY_KEYS.map(([key]) => key), 'net'].every((key) => !String(m[key] || '').trim()));
 const newBailleur = () => ({ identifiant: '', nom: '', adresse: '', local: '', taux: String(DEFAULT_RATE), mois: Array(12).fill('') });
 
 // Loyer: the retenue of a month is brut × taux, rounded to the millime; the net servi is what is left.
@@ -36,9 +38,9 @@ export function loyerOf(bailleur) {
   const mois = bailleur.mois.map((brut) => { const rs = round3(Number(brut || 0) * rate); return { brut: Number(brut || 0), rs, net: round3(Number(brut || 0) - rs) }; });
   return { mois, brut: sum(mois.map((m) => m.brut)), rs: sum(mois.map((m) => m.rs)), net: sum(mois.map((m) => m.net)) };
 }
-// Salarié: the totals of the year; the net servi is the salaire imposable less the IRPP and the CSS.
+// Salarié: the totals of the year; the net servi is the one typed, else the salaire imposable less the IRPP and the CSS.
 export function salaireOf(salarie) {
-  const mois = salarie.mois.map((m) => ({ ...m, net: round3(Number(m.imposable || 0) - Number(m.irpp || 0) - Number(m.css || 0)) }));
+  const mois = salarie.mois.map((m) => ({ ...m, net: m.net != null && m.net !== '' ? round3(Number(m.net)) : netCalcule(m) }));
   const totals = Object.fromEntries([...SALARY_KEYS.map(([key]) => key), 'net'].map((key) => [key, sum(mois.map((m) => m[key]))]));
   const worked = mois.map((m, index) => (Number(m.brut) || Number(m.imposable) ? index : -1)).filter((index) => index >= 0);
   return { mois, ...totals, periode: worked.length ? [worked[0] + 1, worked[worked.length - 1] + 1] : null };
@@ -50,7 +52,7 @@ function formOf(body) {
   const previous = body.precedent?.donnees;
   const header = saved || previous || body.declarant || {};
   const text = (value) => (Number(value) ? formatAmount(value) : '');
-  const salaries = saved ? saved.salaries.map((item) => ({ ...newSalarie(), ...item, archive: Boolean(item.archive), mois: item.mois.map((m) => Object.fromEntries(SALARY_KEYS.map(([key]) => [key, text(m[key])]))) }))
+  const salaries = saved ? saved.salaries.map((item) => ({ ...newSalarie(), ...item, archive: Boolean(item.archive), mois: item.mois.map((m) => ({ ...Object.fromEntries(SALARY_KEYS.map(([key]) => [key, text(m[key])])), net: m.net == null ? '' : formatAmount(m.net) })) }))
     : (previous?.salaries || []).filter((item) => !item.archive).map((item) => ({ ...newSalarie(), identifiant: item.identifiant, nom: item.nom, adresse: item.adresse, situation: item.situation, emploi: item.emploi }));
   const bailleurs = saved ? saved.bailleurs.map((item) => ({ ...newBailleur(), ...item, taux: String(item.taux).replace('.', ','), mois: item.mois.map(text) }))
     : (previous?.bailleurs || []).map((item) => ({ ...newBailleur(), identifiant: item.identifiant, nom: item.nom, adresse: item.adresse, local: item.local, taux: String(item.taux).replace('.', ',') }));
@@ -70,6 +72,8 @@ export function readForm(form) {
         // not typed: CNSS = brut × 9,66 %, salaire imposable = brut − CNSS
         if (!String(m.cnss ?? '').trim()) line.cnss = cnssOf(line.brut);
         if (!String(m.imposable ?? '').trim()) line.imposable = round3(line.brut - line.cnss);
+        // net servi: the one typed, else null (calculated: imposable − IRPP − CSS)
+        line.net = String(m.net ?? '').trim() ? amount(m.net, `Net servi ${MONTHS[month]} (${who})`) : null;
         return line;
       }) };
   });
@@ -284,7 +288,10 @@ export default function DeclarationEmployeurModal({ moduleId, onClose }) {
                     placeholder={placeholderOf(m, key)}
                     onChange={(event) => setGroup('salaries', pick.salarie, (item) => ({ ...item, mois: item.mois.map((v, at) => (at === month ? { ...v, [key]: event.target.value } : v)) }))}
                     onBlur={() => setGroup('salaries', pick.salarie, (item) => ({ ...item, mois: item.mois.map((v, at) => (at === month ? { ...v, [key]: tidy(v[key]) } : v)) }))} /></td>)}
-                  <td className="num">{valid ? shown(payload.salaries[pick.salarie] && salaireOf(payload.salaries[pick.salarie]).mois[month].net) : '—'}</td></tr>)}</tbody>
+                  <td><input className="num" value={m.net ?? ''} inputMode="decimal" aria-label={`Net servi ${MONTHS[month]}`}
+                    placeholder={valid && payload.salaries[pick.salarie] ? shown(netCalcule(payload.salaries[pick.salarie].mois[month])) : undefined}
+                    onChange={(event) => setGroup('salaries', pick.salarie, (item) => ({ ...item, mois: item.mois.map((v, at) => (at === month ? { ...v, net: event.target.value } : v)) }))}
+                    onBlur={() => setGroup('salaries', pick.salarie, (item) => ({ ...item, mois: item.mois.map((v, at) => (at === month ? { ...v, net: tidy(v.net ?? '') } : v)) }))} /></td></tr>)}</tbody>
                 {valid && payload.salaries[pick.salarie] && (() => { const total = salaireOf(payload.salaries[pick.salarie]); return <tfoot><tr><td>Total</td>{TOTAL_KEYS.map((key) => <td key={key} className="num">{formatAmount(total[key])}</td>)}</tr></tfoot>; })()}
               </table>
               <div className="dmi-line-tools">
@@ -298,7 +305,7 @@ export default function DeclarationEmployeurModal({ moduleId, onClose }) {
                   }}>{salarie.archive ? 'Désarchiver ce salarié' : 'Archiver ce salarié'}</button>}
               </div>
             </>}
-            <p className="jrn-hint">CNSS vide : salaire brut × 9,66 % ; salaire imposable vide : brut − CNSS (les deux modifiables). Net servi = salaire imposable − IRPP − CSS. Les mois sans salaire restent vides (période d&apos;emploi).</p>
+            <p className="jrn-hint">CNSS vide : salaire brut × 9,66 % ; salaire imposable vide : brut − CNSS (les deux modifiables). Net servi vide : salaire imposable − IRPP − CSS (modifiable : le montant saisi est retenu). Les mois sans salaire restent vides (période d&apos;emploi).</p>
             {app && <details className="dem-check"><summary>Contrôle avec la déclaration mensuelle (module 405) : {app.declarations.length ? `${control.filter((c) => !c.ok).length} mois en écart sur ${app.declarations.length} enregistrés` : 'aucun mois enregistré'}</summary>
               {app.declarations.length > 0 && <table className="dmi-edit"><thead><tr><th>Mois</th>{DECLARED_KEYS.map(([key, label]) => <th key={key}>{label} saisi / déclaré</th>)}</tr></thead>
                 <tbody>{control.map((c) => <tr key={c.month} className={c.ok ? '' : 'dem-gap'}><td>{MONTHS[c.month]}</td>{DECLARED_KEYS.map(([key]) => <td key={key} className="num">{formatAmount(c.typed[key])} / {formatAmount(c.declared[key])}</td>)}</tr>)}</tbody></table>}
