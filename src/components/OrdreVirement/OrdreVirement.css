@@ -19,16 +19,25 @@
 .ov-tools { display: flex; justify-content: center; gap: 8px; margin-bottom: 14px; }
 .ov-tools button { min-height: 38px; padding: 0 18px; border: 1px solid #1f7a6d; border-radius: 8px; background: #1f7a6d; color: #fff; font: 600 14px system-ui, sans-serif; cursor: pointer; }
 .ov-tools button + button { background: #fff; color: #1f7a6d; }
-.ov-letter { display: flex; flex-direction: column; box-sizing: border-box; width: 210mm; max-width: 100%; min-height: 297mm; margin: 0 auto 16px; padding: 12mm 25mm 10mm; background: #fff; color: #111; font-family: "Times New Roman", Georgia, serif; font-size: 13pt; line-height: 1.45; }
-.ov-letter p { margin: 0 0 9mm; }
+.ov-letter { display: flex; flex-direction: column; box-sizing: border-box; width: 210mm; max-width: 100%; min-height: 297mm; margin: 0 auto 16px; padding: 30mm 25mm 13mm; background: #fff; color: #111; font-family: "Times New Roman", Georgia, serif; font-size: 11pt; line-height: 1.15; }
+/* as the agency's Word letters: margins 25 mm, single spacing, no space after the paragraphs; the gaps are its empty lines
+   (measured on its print: date → bank 1 line, directeur → objet 2 lines, then 1, 1, 2 and 2 lines) */
+.ov-letter p { margin: 0; }
+.ov-letter .ov-small { font-size: 10pt; }
 .ov-letter .ov-right { text-align: right; }
-.ov-letter .ov-bank { margin: 12mm 0; }
-.ov-letter table { margin: 0 0 9mm; border-collapse: collapse; }
-.ov-letter th { padding: 1px 0; font-weight: 400; text-align: left; vertical-align: top; white-space: nowrap; }
-.ov-letter td { padding: 1px 0 1px 12px; vertical-align: top; }
-.ov-letter .ov-sign { margin-top: 18mm; }
+.ov-letter .ov-date { padding-left: 110mm; }
+.ov-letter .ov-bank { margin-top: 3.8mm; padding-left: 105mm; }
+.ov-letter .ov-director { padding-left: 112.5mm; }
+.ov-letter .ov-objet { margin-top: 8.1mm; }
+.ov-letter .ov-text { margin-top: 4.3mm; }
+.ov-letter table { margin-top: 4.3mm; border-collapse: collapse; }
+.ov-letter th { width: 37.5mm; padding: 0; font-weight: 400; text-align: left; vertical-align: top; white-space: nowrap; }
+.ov-letter td { padding: 0; vertical-align: top; }
+.ov-letter td:first-of-type { width: 5mm; }
+.ov-letter .ov-regards { margin-top: 9.1mm; }
+.ov-letter .ov-sign { margin-top: 8.7mm; }
 /* the letterhead: the logo centred on top (30 mm, as in the Word letters), the address centred at the foot of the page */
-.ov-letter .ov-letterhead { display: flex; justify-content: center; margin: 0 0 8mm; }
+.ov-letter .ov-letterhead { display: flex; justify-content: center; margin: 0 0 13.8mm; }
 .ov-letter .ov-letterhead img { width: 30mm; height: auto; }
 .ov-letter .ov-letterfoot { margin-top: auto; padding-top: 8mm; color: #6b6b6b; font-weight: 700; font-size: 12pt; line-height: 1.35; text-align: center; }
 .ov-letter .ov-letterfoot p { margin: 0; white-space: pre-wrap; }

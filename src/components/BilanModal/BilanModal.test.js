@@ -140,6 +140,9 @@ test('N and N-1: the year before is shown even when its bilan is not saved, calc
   expect(await screen.findByText(/calculé à partir de l'application\)/)).toBeInTheDocument();
   expect(screen.getByText(`Exercice ${n} (N)`)).toBeInTheDocument();
   expect(screen.getByText(`Exercice ${n - 1} (N-1) *`)).toBeInTheDocument();
+  // the états financiers: N-1 first, then N
+  const heads = screen.getAllByRole('columnheader').map((cell) => cell.textContent).filter((text) => text.startsWith('Exercice '));
+  expect(heads).toEqual([`Exercice ${n - 1} (N-1) *`, `Exercice ${n} (N)`]);
   expect(screen.getByRole('columnheader', { name: `${n - 1} (N-1)` })).toBeInTheDocument();
   const previous = screen.getByLabelText(`Résumé ${n - 1} (N-1)`);
   expect(within(previous).getByText('200.000,000')).toBeInTheDocument(); // revenus N-1

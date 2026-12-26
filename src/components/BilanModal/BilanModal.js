@@ -167,13 +167,14 @@ function Head({ header, annee, title }) {
   </header>;
 }
 
+// The year before first (N-1, then N), as the accountant's états financiers.
 function ExploitationTable({ bilan, previous, annee, previousSaved = true }) {
   const row = (label, key, value, previousValue, className) => <tr key={key} className={className}>
-    <td>{label}</td><td className="num">{formatAmount(value)}</td>{previous && <td className="num">{formatAmount(previousValue)}</td>}
+    <td>{label}</td>{previous && <td className="num">{formatAmount(previousValue)}</td>}<td className="num">{formatAmount(value)}</td>
   </tr>;
   const p = previous || {};
   return <table className="dmi-table bil-exploitation">
-    <thead><tr><th className="dmi-label">Désignation</th><th>Exercice {annee} (N)</th>{previous && <th>Exercice {annee - 1} (N-1){previousSaved ? '' : ' *'}</th>}</tr></thead>
+    <thead><tr><th className="dmi-label">Désignation</th>{previous && <th>Exercice {annee - 1} (N-1){previousSaved ? '' : ' *'}</th>}<th>Exercice {annee} (N)</th></tr></thead>
     <tbody>
       <tr className="bil-group"><td colSpan={previous ? 3 : 2}>Produits d&apos;exploitation</td></tr>
       {row('Revenus', 'revenus', bilan.lines.revenus, p.lines?.revenus)}

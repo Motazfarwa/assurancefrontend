@@ -25,6 +25,8 @@ export const journalDayOf = (value) => {
 };
 const frenchDate = (value) => (value ? String(value).slice(0, 10).split('-').reverse().join('/') : '');
 // Mode de dépense of a claim settlement (TDepense.mod_dep).
+// The accounts a claim can be paid from: the comptes techniques (TBanque.Type_Dep T), not the frais généraux (D / F).
+export const technicalAccounts = (rows) => (Array.isArray(rows) ? rows : []).filter((row) => !['D', 'F'].includes(String(row.type_dep || 'T').trim().toUpperCase()));
 const DEPENSE_MODES = [['C', 'Chèque'], ['T', 'Traite'], ['V', 'Virement'], ['B', 'Carte bancaire']];
 const today = () => new Date().toISOString().slice(0, 10);
 const shortDate = (value) => (value ? String(value).slice(0, 10).split('-').reverse().join('/') : '');
@@ -730,9 +732,10 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
   }, [busy, scanning, save, list, payDraft, current, locked]);
 
   // Agency accounts (TBanque), loaded with the screen: the settlement popup proposes the claim company's account.
+  // Only the comptes techniques: a claim is never paid from the frais généraux account (Type_Dep D / F).
   useEffect(() => {
     let active = true;
-    listAccounts(accessToken).then((rows) => { if (active) setAccounts(Array.isArray(rows) ? rows : []); }).catch(() => {});
+    listAccounts(accessToken).then((rows) => { if (active) setAccounts(technicalAccounts(rows)); }).catch(() => {});
     return () => { active = false; };
   }, [accessToken]);
 

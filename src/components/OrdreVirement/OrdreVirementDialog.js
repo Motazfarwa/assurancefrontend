@@ -32,13 +32,16 @@ function Letter({ date, debit, amount, payee, motif }) {
   const lines = [['Bénéficiaire', payee.beneficiaire], ['Banque du bénéficiaire', payee.banque], ['Adresse', payee.adresse], ['RIB', ribBy4(ribOfIban(payee.iban))], ['Motif', motif]];
   return <article className="ov-letter">
     <header className="ov-letterhead"><img src={LOGO} alt="Cabinet d’Assurances Jemmali" /></header>
-    <p className="ov-right">Tunis, le {formatDate(date)}</p>
-    <p className="ov-bank">{debit.banque_debit}<br />M. le directeur d’agence</p>
-    <p>Objet : Ordre de virement<br />Compte : {rib}</p>
-    <p>Je vous prie de bien vouloir virer par le débit de mon compte N° {rib} la somme de {amountSentence(amount)} au compte suivant :</p>
+    {/* the layout of the Word letters: 10 pt for the date, the bank, the objet and the signature, 11 pt for the rest */}
+    <p className="ov-small ov-date">Tunis, le {formatDate(date)}</p>
+    <p className="ov-small ov-bank">{debit.banque_debit}</p>
+    <p className="ov-small ov-director">M. le directeur d’agence</p>
+    <p className="ov-small ov-objet">Objet : Ordre de virement</p>
+    <p>Compte : {rib}</p>
+    <p className="ov-text">Je vous prie de bien vouloir virer par le débit de mon compte N° {rib} la somme de {amountSentence(amount)} au compte suivant :</p>
     <table><tbody>{lines.map(([label, value]) => <tr key={label}><th scope="row">{label}</th><td>:</td><td>{value}</td></tr>)}</tbody></table>
-    <p>Je vous prie d’agréer, Monsieur, mes salutations les plus respectueuses.</p>
-    <p className="ov-right ov-sign">M. Walid JEMMALI</p>
+    <p className="ov-regards">Je vous prie d’agréer, Monsieur, mes salutations les plus respectueuses.</p>
+    <p className="ov-small ov-right ov-sign">M. Walid JEMMALI</p>
     <footer className="ov-letterfoot">
       <p>4, Rue Ohod Mutuelleville – Tél. : (71) 893-000</p>
       <p>e-mail : <a href="mailto:wj@assurances.tn">wj@assurances.tn</a>  site internet : www.assurance.tn</p>
