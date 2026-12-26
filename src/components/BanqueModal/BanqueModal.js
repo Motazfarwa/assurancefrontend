@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
-import { createBanque, deleteBanque, extractBanque, listBanques, updateBanque } from '../../services/banqueApi';
+import { createBanque, extractBanque, listBanques, updateBanque } from '../../services/banqueApi';
 import { listCompanies } from '../../services/companyApi';
 import { showToast } from '../../services/toast';
 import { writeNamedWindow } from '../NewWindow/NewWindow';
@@ -109,14 +109,25 @@ export default function BanqueModal({ moduleId = '740', onClose }) {
     finally { setSaving(false); }
   }
 
-  async function remove() {
-    if (!selected || !window.confirm(`Supprimer le compte ${selected} ?`)) return;
+  // « Archiver » instead of deleting: the account and its history are kept (règlements, dépenses, journaux), it is only
+  // no longer offered; « Désarchiver » brings it back.
+  async function toggleArchive() {
+    const item = banques.find((row) => row.code_banque === selected);
+    if (!item) return;
+    const archive = !item.archive;
+    if (!window.confirm(archive ? `Archiver le compte ${selected} ? Il ne sera plus proposé ; son historique est conservé.` : `Désarchiver le compte ${selected} ?`)) return;
     setSaving(true); setError(''); setNotice('');
     try {
-      await deleteBanque(accessToken, selected);
-      await load();
-      showToast(`Banque ${selected} supprimée.`);
-    } catch (deleteError) { setError(deleteError.message); }
+      await updateBanque(accessToken, selected, {
+        code_banque: item.code_banque, nom_banque: item.nom_banque, num_compte_b: item.num_compte_b || null,
+        credit_ini: Number(item.credit_ini || 0), date_ini: day(item.date_ini) || null, type_dep: item.type_dep,
+        code_compagnie: item.type_dep === 'T' ? Number(item.code_compagnie) : null, archive,
+        nom_proprietaire: item.nom_proprietaire || null, prenom_proprietaire: item.prenom_proprietaire || null,
+      });
+      if (archive) setShowArchived(false);
+      await load(archive ? '' : selected);
+      showToast(archive ? `Banque ${selected} archivée.` : `Banque ${selected} désarchivée.`);
+    } catch (archiveError) { setError(archiveError.message); }
     finally { setSaving(false); }
   }
 
@@ -173,7 +184,7 @@ export default function BanqueModal({ moduleId = '740', onClose }) {
           </> : <>
             <button type="button" className="expert-submit" onClick={() => startCreate()} disabled={saving}>Ajouter</button>
             <button type="button" className="expert-cancel" onClick={() => { setMode('edit'); setNotice(''); }} disabled={saving || !selected}>Modifier</button>
-            <button type="button" className="catalog-delete" onClick={remove} disabled={saving || !selected}>Supprimer</button>
+            <button type="button" className="catalog-delete" onClick={toggleArchive} disabled={saving || !selected}>{bank.archive ? 'Désarchiver' : 'Archiver'}</button>
           </>}
           <button type="button" className="expert-cancel" onClick={() => setPreview(true)} disabled={saving}>Aperçu</button>
           <button type="button" className="expert-cancel bnk-import" onClick={() => fileRef.current?.click()} disabled={saving || scanning} title="Scanner un RIB, une attestation ou un relevé bancaire (image ou PDF) pour remplir la fiche">{scanning ? 'Lecture…' : '⬆ Importer un document'}</button>

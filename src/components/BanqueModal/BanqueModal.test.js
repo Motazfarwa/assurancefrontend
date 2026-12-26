@@ -45,3 +45,17 @@ test('the N° compte is shown by 4; saved unchanged as kept, or typed whole by 4
   userEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
   await waitFor(() => expect(updateBanque).toHaveBeenLastCalledWith('t', 'ATTIJARI BH', expect.objectContaining({ num_compte_b: '0407 6161 0094 9922 1163' })));
 });
+
+test('« Archiver » replaces « Supprimer »: the account is kept, archived, and can be brought back', async () => {
+  listBanques.mockResolvedValueOnce([bh]).mockResolvedValueOnce([{ ...bh, archive: true }]);
+  updateBanque.mockImplementation((token, code, payload) => Promise.resolve({ ...bh, ...payload }));
+  jest.spyOn(window, 'confirm').mockReturnValue(true);
+  render(<BanqueModal onClose={() => {}} />);
+  const button = await screen.findByRole('button', { name: 'Archiver' });
+  expect(screen.queryByRole('button', { name: 'Supprimer' })).not.toBeInTheDocument();
+  userEvent.click(button);
+  await waitFor(() => expect(updateBanque).toHaveBeenCalledWith('t', 'ATTIJARI BH', expect.objectContaining({
+    archive: true, nom_banque: 'BH ATTIJ 2211', num_compte_b: '076 161 00949922 11', date_ini: '2026-03-18', code_compagnie: 14 })));
+  expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('Archiver le compte ATTIJARI BH'));
+  window.confirm.mockRestore();
+});
