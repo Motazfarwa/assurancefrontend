@@ -61,11 +61,10 @@ test('GAT: only the 4 fields; Aperçu shows the two letters of the feuille, as t
   expect(screen.getByLabelText('Feuille de caisse du')).toHaveValue('2020-12-15'); // the latest half month reached
   userEvent.type(screen.getByLabelText('N° feuille de caisse'), '202611459');
   const [solde, commission] = await apercu();
-  expect(solde).toHaveTextContent('Compte : 0407 6161 0094 2492 3237');
+  expect(solde).toHaveTextContent('Compte : 04 076 161 0094249232 37');
   expect(solde).toHaveTextContent(/la somme de Vingt Sept Mille Deux Cents Dinars ,52\d Millimes/);
   expect(solde).toHaveTextContent('GAT ASSURANCES');
-  expect(solde).toHaveTextContent('RIB:0800 5000 6510 0078 0671');
-  expect(solde).not.toHaveTextContent(/IBAN|TN59/); // the RIB only, by 4 digits
+  expect(solde).toHaveTextContent('IBAN:TN59 080050006510007806 71'); // as the agency's Word letters
   expect(solde).toHaveTextContent('Règlement Feuille De Caisse N°202611459');
   expect(commission).toHaveTextContent(/Six Mille Vingt Quatre Dinars ,6\d\d Millimes/);
   expect(commission).toHaveTextContent('WALID JEMMALI AGENCE');
@@ -83,13 +82,22 @@ test('Aperçu is always enabled and says what is missing', async () => {
 test('another compagnie: nothing invented, the administrator types its details once and saves them', async () => {
   saveTransferAccount.mockImplementation((token, code, values) => Promise.resolve(values));
   await choose('BH');
-  userEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
-  expect(screen.getByRole('alert')).toHaveTextContent('Coordonnées bancaires de BH incomplètes (compte de BH : bénéficiaire, banque du bénéficiaire, adresse, RIB)');
-  expect(screen.getByRole('alert')).not.toHaveTextContent('compte de l’agence'); // the agency's account is known
-  expect(screen.queryByTestId('apercu')).not.toBeInTheDocument();
+  // BH's own account not known yet: the 2 letters to the agency are shown, those to BH are said to be left out
+  const first = await apercu();
+  expect(first).toHaveLength(2);
+  expect(first[0]).toHaveTextContent('WALID JEMMALI AGENCE');
+  expect(first[0]).toHaveTextContent('Compte : 04 076 161 0094992211 63'); // the BH account debited, from Gestion des banques
+  expect(first[0]).toHaveTextContent('IBAN:TN59 040761610095194965 88'); // the agency's, as the Word letter « COMM BH »
+  expect(first[1]).toHaveTextContent('RS Commission Feuille De Caisse du 15/12/2020');
+  expect(screen.getByRole('status')).toHaveTextContent('Lettres non faites (compte de BH à compléter) : Solde à BH ; RS sur commission de l’agence à BH.');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(screen.getByLabelText(/N° de compte/)).toHaveValue('0407 6161 0094 9922 1163'); // from Gestion des banques
   expect(screen.getAllByLabelText('RIB (20 chiffres)')[0]).toHaveValue('');
   userEvent.type(screen.getAllByLabelText('Bénéficiaire')[0], 'X');
+  // typed in part: nothing shown, it says what is missing
+  userEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Coordonnées bancaires de BH incomplètes (compte de BH : banque du bénéficiaire, adresse, RIB)');
+  expect(screen.getByRole('alert')).not.toHaveTextContent('compte de l’agence'); // the agency's account is known
   userEvent.type(screen.getAllByLabelText('Banque du bénéficiaire')[0], 'Y');
   userEvent.type(screen.getAllByLabelText('Adresse')[0], 'Z');
   userEvent.type(screen.getAllByLabelText('RIB (20 chiffres)')[0], '08005000651000780671');
@@ -114,7 +122,7 @@ test('BH: 4 ordres, the RS kept from the solde, transferred to the agency, then 
   expect(letters[2]).toHaveTextContent('WALID JEMMALI AGENCE');
   // « RS COMM »: from the agency's own account to BH, the same amount
   expect(letters[3]).toHaveTextContent('ATTIJARI BANK Mutuelle Ville');
-  expect(letters[3]).toHaveTextContent('Compte : 0407 6161 0095 1949 6588');
+  expect(letters[3]).toHaveTextContent('Compte : 04 076 161 0095194965 88');
   expect(letters[3]).toHaveTextContent(/\(669,40\d\) DT/);
   expect(letters[3]).toHaveTextContent(/Bénéficiaire:BH/);
   expect(letters[3]).toHaveTextContent('RS COM Feuille De Caisse du 15/12/2020');

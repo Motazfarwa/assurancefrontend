@@ -4,7 +4,7 @@ import { getCashAdjustment, getCashPeriods, getCashSheet, getCompanyAccounts, li
 import { listTransferAccounts, saveTransferAccount } from '../../services/virementApi';
 import { cashSheetLines, journalDay } from '../JournalModal/FeuilleCaisse';
 import NewWindow, { openReportWindow } from '../NewWindow/NewWindow';
-import { amountSentence, completeRib, ibanOfRib, ibanOk, ribBy4, ribOfIban, ribOk } from './virement';
+import { amountSentence, completeRib, ibanOfRib, ibanOk, letterIban, ribBy4, ribOfIban, ribOk, showRib } from './virement';
 import './OrdreVirement.css';
 
 const formatDate = (value) => (value ? String(value).slice(0, 10).split('-').reverse().join('/') : '');
@@ -31,9 +31,10 @@ export const LOGO = `${process.env.PUBLIC_URL || ''}/logos/cabinet-jemmali.png`;
 
 // One letter to the bank, on an A4 page.
 function Letter({ date, debit, amount, payee, motif }) {
-  // the RIBs written by 4 digits, as on the mémoire de règlement (the IBAN kept is not printed: its RIB only)
-  const rib = ribBy4(debit.compte_debit);
-  const lines = [['Bénéficiaire', payee.beneficiaire], ['Banque du bénéficiaire', payee.banque], ['Adresse', payee.adresse], ['RIB', ribBy4(ribOfIban(payee.iban))], ['Motif', motif]];
+  // the accounts as the agency's Word letters: the account debited « 04 076 161 0094992211 63 », the payee's IBAN
+  // « TN59 040761610095194965 88 »
+  const rib = showRib(debit.compte_debit);
+  const lines = [['Bénéficiaire', payee.beneficiaire], ['Banque du bénéficiaire', payee.banque], ['Adresse', payee.adresse], ['IBAN', letterIban(payee.iban)], ['Motif', motif]];
   return <article className="ov-letter">
     <header className="ov-letterhead"><img src={LOGO} alt="Cabinet d’Assurances Jemmali" /></header>
     {/* the layout of the Word letters: 10 pt for the date, the bank, the objet and the signature, 11 pt for the rest */}
@@ -69,6 +70,7 @@ export default function OrdreVirementDialog({ onClose, initialCompagnie = '', in
   const [date, setDate] = useState(localToday);
   const [accounts, setAccounts] = useState(null); // { comptes, modifiable }
   const [draft, setDraft] = useState(null); // the compagnie's details being typed
+  const [base, setBase] = useState(null); // those it opened with (saved, or proposed from « Gestion des banques »)
   const [agency, setAgency] = useState(null); // the agency's details being typed
   const [showBank, setShowBank] = useState(false); // the administrator's « Coordonnées bancaires »
   const [report, setReport] = useState(null);
@@ -116,15 +118,18 @@ export default function OrdreVirementDialog({ onClose, initialCompagnie = '', in
   // Its bank details: those kept, else only the agency account debited, completed from « Gestion des banques ».
   useEffect(() => {
     setDraft(null);
+    setBase(null);
     if (!compagnie || !accounts) return undefined;
     const known = accounts.comptes[compagnie];
-    if (known) { setDraft({ ...EMPTY, ...known }); return undefined; }
+    if (known) { setDraft({ ...EMPTY, ...known }); setBase({ ...EMPTY, ...known }); return undefined; }
     let active = true;
     const propose = (items) => {
       if (!active) return;
       const account = items[0] || {};
       const attijari = /ATTIJ/i.test(`${account.code_banque || ''} ${account.nom_banque || ''}`);
-      setDraft({ ...EMPTY, banque_debit: attijari ? 'ATTIJARI BANK Mutuelle Ville' : '', compte_debit: completeRib(account.num_compte, attijari) });
+      const proposed = { ...EMPTY, banque_debit: attijari ? 'ATTIJARI BANK Mutuelle Ville' : '', compte_debit: completeRib(account.num_compte, attijari) };
+      setDraft(proposed);
+      setBase(proposed); // taken from « Gestion des banques »: nothing typed to save
     };
     getCompanyAccounts(accessToken, compagnie).then((body) => propose(body.items || [])).catch(() => propose([]));
     return () => { active = false; };
@@ -157,7 +162,9 @@ export default function OrdreVirementDialog({ onClose, initialCompagnie = '', in
 
   const company = companies.find((item) => String(item.code_compagnie) === compagnie);
   const same = (values, code) => Object.keys(EMPTY).every((key) => values[key] === (accounts?.comptes[code]?.[key] || ''));
-  const unsaved = Boolean(draft && agency && accounts) && (!same(draft, compagnie) || !same(agency, AGENCY));
+  // details typed and not saved yet (the compagnie's, against those it opened with: saved, or proposed from the banques)
+  const draftChanged = Boolean(draft && base) && Object.keys(EMPTY).some((key) => draft[key] !== base[key]);
+  const unsaved = Boolean(draft && agency && accounts) && (draftChanged || !same(agency, AGENCY));
   const rsApart = RS_APART.includes(compagnie);
   // the agency's own account, debited for the RS paid back to the compagnie (« RS COMM »)
   const agencyDebit = agency ? { banque_debit: [agency.banque, agency.adresse].map((part) => part.trim()).filter(Boolean).join(' '), compte_debit: ribOfIban(agency.iban) } : null;
@@ -172,7 +179,10 @@ export default function OrdreVirementDialog({ onClose, initialCompagnie = '', in
     ] : []),
   ].map((letter) => ({ ...letter, amount: letter.computed, debit: letter.debit || draft })) : [];
   const chosen = letters.filter((letter) => letter.amount > 0); // nothing to transfer: no letter
-  const complete = Boolean(draft) && chosen.every((letter) => debitOk(letter.debit) && payeeOk(letter.payee));
+  // the letters whose accounts are all known: shown even when the others wait for the compagnie's details (BH: the
+  // commission letters to the agency, while BH's own account is not typed)
+  const ready = chosen.filter((letter) => debitOk(letter.debit) && payeeOk(letter.payee));
+  const complete = Boolean(draft) && ready.length === chosen.length;
   const readOnly = !accounts?.modifiable;
 
   async function save() {
@@ -184,6 +194,7 @@ export default function OrdreVirementDialog({ onClose, initialCompagnie = '', in
       if (!same(agency, AGENCY)) comptes[AGENCY] = await saveTransferAccount(accessToken, AGENCY, agency);
       if (!same(draft, compagnie)) comptes[compagnie] = await saveTransferAccount(accessToken, compagnie, draft);
       setAgency({ ...EMPTY, ...comptes[AGENCY] });
+      if (comptes[compagnie]) setBase({ ...EMPTY, ...comptes[compagnie] });
       setAccounts({ ...accounts, comptes });
       setNotice('Coordonnées bancaires enregistrées.');
     } catch (requestError) {
@@ -201,7 +212,7 @@ export default function OrdreVirementDialog({ onClose, initialCompagnie = '', in
     if (!date) return 'Choisissez la date de la lettre.';
     if (!amounts || !draft || !agency) return 'Calcul des montants en cours : réessayez dans un instant.';
     if (!chosen.length) return `Rien à virer pour la feuille de caisse du ${formatDate(jour)}.`;
-    if (!complete) {
+    if (!complete && (!ready.length || unsaved)) {
       // which block of the form, and which fields: the compagnie's own account is not the agency's (filled already)
       const gaps = [];
       if (chosen.some((letter) => letter.debit === draft) && debitGaps(draft).length) gaps.push(`compte à débiter : ${debitGaps(draft).join(', ')}`);
@@ -220,9 +231,15 @@ export default function OrdreVirementDialog({ onClose, initialCompagnie = '', in
     const reason = missing();
     setError(reason);
     if (reason) { if (!readOnly && (unsaved || (amounts && !complete))) setShowBank(true); return; }
+    // some letters wait for the compagnie's account: the others are shown, and it says which are left out
+    if (!complete) {
+      const left = chosen.filter((letter) => !ready.includes(letter)).map((letter) => letter.label);
+      if (!readOnly) setShowBank(true);
+      setNotice(`Lettre${left.length > 1 ? 's' : ''} non faite${left.length > 1 ? 's' : ''} (compte de ${company?.nom_compagnie} à compléter) : ${left.join(' ; ')}.`);
+    }
     try {
       const title = `Ordre de virement ${company.nom_compagnie} ${formatDate(jour)}`;
-      setReport({ popup: openReportWindow(title), title, date, letters: chosen });
+      setReport({ popup: openReportWindow(title), title, date, letters: ready });
     } catch (openError) { setError(openError.message); }
   }
 
