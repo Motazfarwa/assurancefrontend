@@ -1179,6 +1179,9 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             <section className="pf-section pf-identification">
                 <h3>Identification de la police</h3>
                 <div className="pf-grid pf-grid-identification">
+                    {/* « Gestion des polices »: the compagnie, the branche and the date de création only come with the police
+                        chosen (they are its own); a new police asks for them at once */}
+                    {(isCreate || loadedExisting) && <>
                     <label className="pf-field pf-field-wide">
                         <span>Compagnie *</span>
 
@@ -1229,6 +1232,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                         />
                         {err("date_creation")}
                     </label>
+                    </>}
 
                     {!isCreate && (
                     <label className="pf-field pf-field-narrow">

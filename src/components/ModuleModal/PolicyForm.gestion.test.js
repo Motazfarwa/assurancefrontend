@@ -82,14 +82,23 @@ test('another code client takes away the police shown before', async () => {
   await openClient();
   fireEvent.change(screen.getByLabelText('Code client'), { target: { value: '3086' } });
   expect(screen.queryByDisplayValue('MRP RUE ALI')).toBeNull();
+  expect(screen.queryByText('Compagnie *')).toBeNull(); // no police chosen for this client yet
   expect(await policesTable()).toBeInTheDocument();
   expect(screen.queryByRole('textbox', { name: 'N° Police' })).toBeNull();
 });
 
 test('a N° police typed without client shows that police at once', async () => {
   render(<div className="policy-modal-expanded"><PolicyForm /></div>);
+  // no police yet: no Compagnie / Nom branche / Date création
+  expect(screen.queryByText('Compagnie *')).toBeNull();
+  expect(screen.queryByText('Nom branche')).toBeNull();
+  expect(screen.queryByText('Date création')).toBeNull();
   fireEvent.change(screen.getByRole('textbox', { name: 'N° Police' }), { target: { value: '053202535665' } });
   expect(await screen.findByDisplayValue('MRP RUE ALI', {}, { timeout: 3000 })).toBeInTheDocument();
+  // the police shown: its compagnie, its branche and its date de création
+  expect(screen.getByText('Compagnie *')).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByDisplayValue('MRP')).toBeInTheDocument());
+  expect(screen.getByText('Date création')).toBeInTheDocument();
   expect(screen.getByLabelText('Code client')).toHaveValue('2973');
   await waitFor(() => expect(screen.getByRole('row', { name: /^053202535665/ })).toHaveAttribute('aria-selected', 'true'));
   expect(screen.queryByRole('dialog')).toBeNull();
