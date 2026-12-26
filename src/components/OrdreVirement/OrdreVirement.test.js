@@ -84,7 +84,8 @@ test('another compagnie: nothing invented, the administrator types its details o
   saveTransferAccount.mockImplementation((token, code, values) => Promise.resolve(values));
   await choose('BH');
   userEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
-  expect(screen.getByRole('alert')).toHaveTextContent('Coordonnées bancaires de BH incomplètes');
+  expect(screen.getByRole('alert')).toHaveTextContent('Coordonnées bancaires de BH incomplètes (compte de BH : bénéficiaire, banque du bénéficiaire, adresse, RIB)');
+  expect(screen.getByRole('alert')).not.toHaveTextContent('compte de l’agence'); // the agency's account is known
   expect(screen.queryByTestId('apercu')).not.toBeInTheDocument();
   expect(screen.getByLabelText(/N° de compte/)).toHaveValue('0407 6161 0094 9922 1163'); // from Gestion des banques
   expect(screen.getAllByLabelText('RIB (20 chiffres)')[0]).toHaveValue('');

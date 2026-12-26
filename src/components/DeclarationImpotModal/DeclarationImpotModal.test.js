@@ -11,7 +11,39 @@ const CA = [639.062, 741.315, 179.010, 5035.435, 3541.105, 528.712, 361.227, 194
 
 test('computes TFP, FOPROLOS, TCL and the total as the paper return', () => {
   const result = computeDeclaration({ salaireBrut: 4954.464, irpp: 445.614, css: 19.247, lignes: CA.map((montant) => ({ montant })) });
-  expect(result).toEqual({ ca: 15487.676, tfp: 99.089, foprolos: 49.544, tcl: 30.975, total: 644.469 });
+  expect(result).toEqual({ ca: 15487.676, tfp: 99.089, foprolos: 49.544, tcl: 30.975, autresRs: 0, irppTotal: 445.614, total: 644.469 });
+  // the other retenues à la source are added to the IRPP, and so to the total
+  const withRs = computeDeclaration({ salaireBrut: 4954.464, irpp: 445.614, css: 19.247, lignes: CA.map((montant) => ({ montant })), autresRs: 230.5 });
+  expect(withRs.irppTotal).toBe(676.114);
+  expect(withRs.total).toBe(874.969);
+});
+
+test('the loyers Tunis / Hammamet, a service (its montant shown once its objet is typed) and the placements are added to the IRPP', async () => {
+  getTaxDeclaration.mockResolvedValue({ declaration: null, declarant: null, feuilles: [] });
+  saveTaxDeclaration.mockResolvedValue({ enregistre: true });
+  render(<DeclarationImpotModal moduleId="405" onClose={() => {}} />);
+  await userEvent.type(await screen.findByLabelText('IRPP'), '445,614');
+  await userEvent.type(screen.getByLabelText('Loyer Tunis'), '100');
+  await userEvent.type(screen.getByLabelText('Loyer Hammamet'), '50');
+  await userEvent.type(screen.getByLabelText('Revenus de placement'), '30,5');
+  expect(screen.queryByLabelText('Montant du service')).not.toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText('Service (objet)'), 'Honoraires');
+  await userEvent.type(screen.getByLabelText('Montant du service'), '20');
+  expect(screen.getByRole('row', { name: 'IRPP (salaires 445,614 + autres retenues 200,500) 646,114' })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+  expect(saveTaxDeclaration).toHaveBeenCalledWith('token', expect.objectContaining({
+    irpp: 445.614, rs_loyer_tunis: 100, rs_loyer_hammamet: 50, rs_placement: 30.5, rs_service_objet: 'Honoraires', rs_service: 20 }));
+});
+
+test('the printed return lists the other retenues and adds them to the IRPP', () => {
+  const salary = { salaire_brut: 1000, salaire_imposable: 900, irpp: 100, css: 10 };
+  const rs = { rs_loyer_tunis: 40, rs_loyer_hammamet: 0, rs_service_objet: 'Honoraires', rs_service: 15, rs_placement: 5 };
+  const totals = computeDeclaration({ salaireBrut: 1000, irpp: 100, css: 10, lignes: [], autresRs: 60 });
+  render(<DeclarationSheet mois="2026-12" header={{}} salary={salary} lignes={[]} totals={totals} rs={rs} onClose={() => {}} />);
+  expect(screen.getByRole('row', { name: 'Loyer Tunis 40,000' })).toBeInTheDocument();
+  expect(screen.getByRole('row', { name: 'Service : Honoraires 15,000' })).toBeInTheDocument();
+  expect(screen.queryByText('Loyer Hammamet')).not.toBeInTheDocument();
+  expect(screen.getByRole('row', { name: 'IRPP Retenues à la source (salaires et autres retenues) 160,000' })).toBeInTheDocument();
 });
 
 test('formats and reads the amounts as the paper return', () => {

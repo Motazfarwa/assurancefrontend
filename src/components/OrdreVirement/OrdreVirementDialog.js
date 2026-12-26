@@ -17,6 +17,10 @@ const round3 = (value) => Math.round(Number(value) * 1000) / 1000;
 const EMPTY = { beneficiaire: '', banque: '', adresse: '', iban: '', banque_debit: '', compte_debit: '' };
 const payeeOk = (account) => Boolean(account.beneficiaire.trim() && account.banque.trim() && account.adresse.trim() && ibanOk(account.iban));
 const debitOk = (account) => Boolean(account.banque_debit.trim() && ribOk(account.compte_debit));
+// What is missing in an account, as named on the form.
+const payeeGaps = (account) => [[!account.beneficiaire.trim(), 'bénéficiaire'], [!account.banque.trim(), 'banque du bénéficiaire'],
+  [!account.adresse.trim(), 'adresse'], [!ibanOk(account.iban), 'RIB']].filter(([gap]) => gap).map(([, label]) => label);
+const debitGaps = (account) => [[!account.banque_debit.trim(), 'banque'], [!ribOk(account.compte_debit), 'N° de compte']].filter(([gap]) => gap).map(([, label]) => label);
 const AGENCY = '0'; // the agency's own account, the same for every compagnie
 // MAGHREBIA and BH: the RS on the commission is kept from the solde and transferred apart to the agency (every feuille of
 // 2026 in the sorties diverses: « FC BH », « COM FC BH », « RS COM FC BH »), then paid by the agency to the compagnie:
@@ -197,8 +201,16 @@ export default function OrdreVirementDialog({ onClose, initialCompagnie = '', in
     if (!date) return 'Choisissez la date de la lettre.';
     if (!amounts || !draft || !agency) return 'Calcul des montants en cours : réessayez dans un instant.';
     if (!chosen.length) return `Rien à virer pour la feuille de caisse du ${formatDate(jour)}.`;
-    if (!complete) return readOnly ? `Coordonnées bancaires de ${company?.nom_compagnie} incomplètes : l’administrateur doit les saisir.`
-      : `Coordonnées bancaires de ${company?.nom_compagnie} incomplètes : complétez-les puis enregistrez-les.`;
+    if (!complete) {
+      // which block of the form, and which fields: the compagnie's own account is not the agency's (filled already)
+      const gaps = [];
+      if (chosen.some((letter) => letter.debit === draft) && debitGaps(draft).length) gaps.push(`compte à débiter : ${debitGaps(draft).join(', ')}`);
+      if (chosen.some((letter) => letter.payee === draft) && payeeGaps(draft).length) gaps.push(`compte de ${company?.nom_compagnie} : ${payeeGaps(draft).join(', ')}`);
+      if (chosen.some((letter) => letter.payee === agency) && payeeGaps(agency).length) gaps.push(`compte de l’agence : ${payeeGaps(agency).join(', ')}`);
+      const what = gaps.length ? ` (${gaps.join(' ; ')})` : '';
+      return readOnly ? `Coordonnées bancaires de ${company?.nom_compagnie} incomplètes${what} : l’administrateur doit les saisir.`
+        : `Coordonnées bancaires de ${company?.nom_compagnie} incomplètes${what} : complétez-les puis enregistrez-les.`;
+    }
     if (unsaved) return 'Enregistrez les coordonnées bancaires avant l’aperçu.';
     return '';
   }

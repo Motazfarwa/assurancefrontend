@@ -38,15 +38,23 @@ export const defaultMonth = (now = new Date()) => {
 const monthTitle = (mois) => { const [year, month] = mois.split('-'); return `${MONTHS[Number(month) - 1]} ${year}`; };
 export const feuilleLabel = (line) => `Feuille de caisse ${line.jour.split('-').reverse().join('-')} "${line.compagnie}"`;
 
-export function computeDeclaration({ salaireBrut, irpp, css, lignes }) {
+// irppTotal: the IRPP to pay, the RS on the salaires and the other retenues à la source (loyers, service, placements).
+export function computeDeclaration({ salaireBrut, irpp, css, lignes, autresRs = 0 }) {
   const ca = round3(lignes.reduce((total, line) => total + Number(line.montant || 0), 0));
   const tfp = cut(salaireBrut * TFP_RATE);
   const foprolos = cut(salaireBrut * FOPROLOS_RATE);
   const tcl = cut(ca * TCL_RATE);
-  return { ca, tfp, foprolos, tcl, total: round3(irpp + tfp + foprolos + tcl + css) };
+  const irppTotal = round3(irpp + autresRs);
+  return { ca, tfp, foprolos, tcl, autresRs: round3(autresRs), irppTotal, total: round3(irppTotal + tfp + foprolos + tcl + css) };
 }
 
 const SALARY_FIELDS = [['salaire_brut', 'Salaire brut'], ['salaire_imposable', 'Salaire imposable'], ['irpp', 'IRPP'], ['css', 'Contribution Sociale de Solidarité']];
+// The other retenues à la source of the month, added to the IRPP (the service: with its objet, below).
+const RS_FIELDS = [['rs_loyer_tunis', 'Loyer Tunis'], ['rs_loyer_hammamet', 'Loyer Hammamet'], ['rs_placement', 'Revenus de placement']];
+// [label, amount] of the other retenues typed (those at 0 left out), for the screen and the printed return.
+export const otherRetenues = (rs) => [['Loyer Tunis', rs.rs_loyer_tunis], ['Loyer Hammamet', rs.rs_loyer_hammamet],
+  [rs.rs_service_objet ? `Service : ${rs.rs_service_objet}` : 'Service', rs.rs_service], ['Revenus de placement', rs.rs_placement]]
+  .filter(([, amount]) => Number(amount) > 0);
 const fromFeuilles = (feuilles) => [...feuilles].sort((a, b) => a.compagnie.localeCompare(b.compagnie, 'fr') || a.jour.localeCompare(b.jour))
   .map((line) => ({ libelle: feuilleLabel(line), montant: formatAmount(line.montant) }));
 
@@ -70,9 +78,10 @@ const todayText = () => new Date().toLocaleDateString('fr-FR');
 
 // The printed return on one A4 page: the déclarant and the month, then numbered sections (salaires, taxes on the
 // salaires, chiffre d'affaires by company with the TCL) and the récapitulatif of what is to pay, with the signature.
-export function DeclarationSheet({ mois, header, salary, lignes, totals, onClose }) {
+export function DeclarationSheet({ mois, header, salary, lignes, totals, rs = {}, onClose }) {
   const groups = groupByCompany(lignes);
-  const recap = [['IRPP', 'Retenue à la source sur salaires', salary.irpp], ['TFP', 'Taxe de formation professionnelle', totals.tfp],
+  const others = otherRetenues(rs);
+  const recap = [['IRPP', others.length ? 'Retenues à la source (salaires et autres retenues)' : 'Retenue à la source sur salaires', totals.irppTotal ?? salary.irpp], ['TFP', 'Taxe de formation professionnelle', totals.tfp],
     ['FOPROLOS', 'Fonds de promotion des logements sociaux', totals.foprolos], ['TCL', 'Taxe sur les collectivités locales', totals.tcl],
     ['CSS', 'Contribution Sociale de Solidarité', salary.css]];
   return <div className="jrn-page">
@@ -98,6 +107,15 @@ export function DeclarationSheet({ mois, header, salary, lignes, totals, onClose
             <tbody><tr><td className="num">{formatAmount(salary.salaire_brut)}</td><td className="num">{formatAmount(salary.salaire_imposable)}</td><td className="num dmi-strong">{formatAmount(salary.irpp)}</td></tr></tbody>
           </table>
         </section>
+
+        {others.length > 0 && <section className="dmi-section">
+          <h2>Autres retenues à la source</h2>
+          <table className="dmi-table">
+            <thead><tr><th className="dmi-label">Désignation</th><th>Montant</th></tr></thead>
+            <tbody>{others.map(([label, amount]) => <tr key={label}><td>{label}</td><td className="num">{formatAmount(amount)}</td></tr>)}</tbody>
+            <tfoot><tr><td>Total autres retenues (ajouté à l&apos;IRPP)</td><td className="num">{formatAmount(totals.autresRs)}</td></tr></tfoot>
+          </table>
+        </section>}
 
         <section className="dmi-section">
           <h2>Taxes sur salaires</h2>
@@ -182,6 +200,9 @@ export default function DeclarationImpotModal({ moduleId, onClose }) {
         setForm({
           declarant: who.declarant || '', matricule_fiscal: who.matricule_fiscal || '', adresse: who.adresse || '',
           ...Object.fromEntries(SALARY_FIELDS.map(([key]) => [key, who[key] != null ? formatAmount(who[key]) : ''])),
+          // the loyers are kept from the latest month as the salaires; the service and the placements are the month's own
+          ...Object.fromEntries(RS_FIELDS.map(([key]) => { const value = key === 'rs_placement' ? kept?.[key] : who[key]; return [key, Number(value) > 0 ? formatAmount(value) : '']; })),
+          rs_service_objet: kept?.rs_service_objet || '', rs_service: Number(kept?.rs_service) > 0 ? formatAmount(kept.rs_service) : '',
           lignes: kept?.lignes ? kept.lignes.map((line) => ({ libelle: line.libelle, montant: formatAmount(line.montant) })) : fromFeuilles(body.feuilles || []),
         });
         setState({ loading: false, saving: false, error: '', notice: '' });
@@ -195,13 +216,20 @@ export default function DeclarationImpotModal({ moduleId, onClose }) {
     if (!form) return null;
     const salary = Object.fromEntries(SALARY_FIELDS.map(([key]) => [key, parseAmount(form[key])]));
     const lignes = form.lignes.map((line) => ({ libelle: line.libelle.trim(), montant: parseAmount(line.montant) }));
+    const objet = form.rs_service_objet.trim();
+    // the service counts once its objet is typed (its montant is shown then)
+    const rs = { ...Object.fromEntries(RS_FIELDS.map(([key]) => [key, parseAmount(form[key])])), rs_service_objet: objet, rs_service: objet ? parseAmount(form.rs_service) : 0 };
+    const rsFields = [...RS_FIELDS, ['rs_service', `Montant du service ${objet}`]];
     const invalid = [...SALARY_FIELDS.filter(([key]) => Number.isNaN(salary[key]) || salary[key] < 0).map(([, label]) => label),
+      ...rsFields.filter(([key]) => Number.isNaN(rs[key]) || rs[key] < 0).map(([, label]) => label),
       ...(lignes.some((line) => Number.isNaN(line.montant) || !line.libelle) ? ['une ligne du chiffre d’affaires'] : [])];
-    const totals = invalid.length ? null : computeDeclaration({ salaireBrut: salary.salaire_brut, irpp: salary.irpp, css: salary.css, lignes });
-    return { salary, lignes, invalid, totals };
+    const autresRs = invalid.length ? 0 : rs.rs_loyer_tunis + rs.rs_loyer_hammamet + rs.rs_service + rs.rs_placement;
+    const totals = invalid.length ? null : computeDeclaration({ salaireBrut: salary.salaire_brut, irpp: salary.irpp, css: salary.css, lignes, autresRs });
+    return { salary, rs, lignes, invalid, totals };
   }, [form]);
 
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value });
+  const tidy = (key) => () => { const value = parseAmount(form[key]); if (!Number.isNaN(value) && String(form[key]).trim()) setForm((current) => ({ ...current, [key]: formatAmount(value) })); };
   const setLine = (index, key, value) => setForm({ ...form, lignes: form.lignes.map((line, at) => (at === index ? { ...line, [key]: value } : line)) });
   const fromSheets = JSON.stringify(fromFeuilles(feuilles)) === JSON.stringify(form?.lignes);
 
@@ -209,7 +237,7 @@ export default function DeclarationImpotModal({ moduleId, onClose }) {
     setState((previous) => ({ ...previous, saving: true, error: '', notice: '' }));
     try {
       await saveTaxDeclaration(accessToken, {
-        mois, declarant: form.declarant, matricule_fiscal: form.matricule_fiscal, adresse: form.adresse, ...numbers.salary,
+        mois, declarant: form.declarant, matricule_fiscal: form.matricule_fiscal, adresse: form.adresse, ...numbers.salary, ...numbers.rs,
         lignes: fromSheets ? null : numbers.lignes,
       });
       setSaved({ mois });
@@ -245,6 +273,11 @@ export default function DeclarationImpotModal({ moduleId, onClose }) {
           <fieldset className="dmi-group"><legend>R/S salaire (saisi chaque mois)</legend>
             {SALARY_FIELDS.map(([key, label]) => <label key={key} className="acompte-field"><span>{label}</span><input value={form[key]} inputMode="decimal" placeholder="0,000" onChange={set(key)} onBlur={() => { const value = parseAmount(form[key]); if (!Number.isNaN(value)) setForm((current) => ({ ...current, [key]: formatAmount(value) })); }} /></label>)}
           </fieldset>
+          <fieldset className="dmi-group"><legend>Autres retenues à la source (ajoutées à l&apos;IRPP)</legend>
+            {RS_FIELDS.map(([key, label]) => <label key={key} className="acompte-field"><span>{label}</span><input value={form[key]} inputMode="decimal" placeholder="0,000" onChange={set(key)} onBlur={tidy(key)} /></label>)}
+            <label className="acompte-field"><span>Service (objet)</span><input value={form.rs_service_objet} maxLength={100} placeholder="Ex : honoraires" onChange={set('rs_service_objet')} /></label>
+            {form.rs_service_objet.trim() && <label className="acompte-field"><span>Montant du service</span><input value={form.rs_service} inputMode="decimal" placeholder="0,000" onChange={set('rs_service')} onBlur={tidy('rs_service')} /></label>}
+          </fieldset>
           <fieldset className="dmi-group dmi-lines"><legend>Chiffres d&apos;affaires (feuilles de caisse du mois)</legend>
             <table className="dmi-edit">
               <thead><tr><th>Libellé</th><th>Montant</th><th aria-label="Retirer" /></tr></thead>
@@ -266,7 +299,7 @@ export default function DeclarationImpotModal({ moduleId, onClose }) {
             </div>
           </fieldset>
           {totals && <table className="dmi-edit dmi-summary">
-            <tbody>{[['IRPP', numbers.salary.irpp], ['TFP (2 % du brut)', totals.tfp], ['FOPROLOS (1 % du brut)', totals.foprolos], ['TCL (0,2 % du CA)', totals.tcl], ['Contribution Sociale de Solidarité', numbers.salary.css]].map(([label, value]) => <tr key={label}><td>{label}</td><td className="num">{formatAmount(value)}</td></tr>)}</tbody>
+            <tbody>{[[totals.autresRs ? `IRPP (salaires ${formatAmount(numbers.salary.irpp)} + autres retenues ${formatAmount(totals.autresRs)})` : 'IRPP', totals.irppTotal], ['TFP (2 % du brut)', totals.tfp], ['FOPROLOS (1 % du brut)', totals.foprolos], ['TCL (0,2 % du CA)', totals.tcl], ['Contribution Sociale de Solidarité', numbers.salary.css]].map(([label, value]) => <tr key={label}><td>{label}</td><td className="num">{formatAmount(value)}</td></tr>)}</tbody>
             <tfoot><tr><td>Total à payer</td><td className="num">{formatAmount(totals.total)}</td></tr></tfoot>
           </table>}
           {numbers.invalid.length > 0 && <div className="expert-error unpaid-error" role="alert">Montant invalide : {numbers.invalid.join(', ')}.</div>}
@@ -280,7 +313,7 @@ export default function DeclarationImpotModal({ moduleId, onClose }) {
       </div>
     </section>
     {report && <NewWindow popup={report.popup} title={`Déclaration mensuelle d'impôt ${monthTitle(report.mois)}`} onClose={() => setReport(null)}>
-      <DeclarationSheet mois={report.mois} header={report.header} salary={report.salary} lignes={report.lignes} totals={report.totals} onClose={() => setReport(null)} />
+      <DeclarationSheet mois={report.mois} header={report.header} salary={report.salary} lignes={report.lignes} totals={report.totals} rs={report.rs} onClose={() => setReport(null)} />
     </NewWindow>}
   </div>;
 }
