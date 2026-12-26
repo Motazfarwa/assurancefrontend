@@ -19,7 +19,8 @@ const payeeOk = (account) => Boolean(account.beneficiaire.trim() && account.banq
 const debitOk = (account) => Boolean(account.banque_debit.trim() && ribOk(account.compte_debit));
 const AGENCY = '0'; // the agency's own account, the same for every compagnie
 // MAGHREBIA and BH: the RS on the commission is kept from the solde and transferred apart to the agency (every feuille of
-// 2026 in the sorties diverses: « FC BH », « COM FC BH », « RS COM FC BH »); sometimes for LLOYD, never for the others.
+// 2026 in the sorties diverses: « FC BH », « COM FC BH », « RS COM FC BH »), then paid by the agency to the compagnie:
+// 4 ordres per feuille, as the agency's Word letters (FC, COMM, Agence RS COMM, RS COMM); sometimes for LLOYD, never others.
 const RS_APART = ['3', '14'];
 // The letterhead of the agency's ordres de virement (as its Word letters): the logo on top, the address in the footer.
 export const LOGO = `${process.env.PUBLIC_URL || ''}/logos/cabinet-jemmali.png`;
@@ -151,14 +152,20 @@ export default function OrdreVirementDialog({ onClose, initialCompagnie = '', in
   const same = (values, code) => Object.keys(EMPTY).every((key) => values[key] === (accounts?.comptes[code]?.[key] || ''));
   const unsaved = Boolean(draft && agency && accounts) && (!same(draft, compagnie) || !same(agency, AGENCY));
   const rsApart = RS_APART.includes(compagnie);
+  // the agency's own account, debited for the RS paid back to the compagnie (« RS COMM »)
+  const agencyDebit = agency ? { banque_debit: [agency.banque, agency.adresse].map((part) => part.trim()).filter(Boolean).join(' '), compte_debit: ribOfIban(agency.iban) } : null;
   const letters = amounts && draft && agency ? [
     { key: 'solde', label: `Solde à ${company?.nom_compagnie || 'la compagnie'}`, computed: round3(amounts.solde - (rsApart ? amounts.rs : 0)), payee: draft,
       motif: numero.trim() ? `Règlement Feuille De Caisse N°${numero.trim()}` : `Règlement Feuille De Caisse du ${formatDate(jour)}` },
     { key: 'commission', label: 'Commission nette à l’agence', computed: amounts.commission, payee: agency, motif: `Commission Feuille De Caisse du ${formatDate(jour)}` },
-    ...(rsApart ? [{ key: 'rs', label: 'RS sur commission à l’agence', computed: amounts.rs, payee: agency, motif: `RS Commission Feuille De Caisse du ${formatDate(jour)}` }] : []),
-  ].map((letter) => ({ ...letter, amount: letter.computed })) : [];
+    ...(rsApart ? [
+      { key: 'rs', label: 'RS sur commission à l’agence', computed: amounts.rs, payee: agency, motif: `RS Commission Feuille De Caisse du ${formatDate(jour)}` },
+      { key: 'rs-compagnie', label: `RS sur commission de l’agence à ${company?.nom_compagnie || 'la compagnie'}`, computed: amounts.rs, payee: draft, debit: agencyDebit,
+        motif: `RS COM Feuille De Caisse du ${formatDate(jour)}` },
+    ] : []),
+  ].map((letter) => ({ ...letter, amount: letter.computed, debit: letter.debit || draft })) : [];
   const chosen = letters.filter((letter) => letter.amount > 0); // nothing to transfer: no letter
-  const complete = Boolean(draft) && debitOk(draft) && chosen.every((letter) => payeeOk(letter.payee));
+  const complete = Boolean(draft) && chosen.every((letter) => debitOk(letter.debit) && payeeOk(letter.payee));
   const readOnly = !accounts?.modifiable;
 
   async function save() {
@@ -200,7 +207,7 @@ export default function OrdreVirementDialog({ onClose, initialCompagnie = '', in
     if (reason) { if (!readOnly && (unsaved || (amounts && !complete))) setShowBank(true); return; }
     try {
       const title = `Ordre de virement ${company.nom_compagnie} ${formatDate(jour)}`;
-      setReport({ popup: openReportWindow(title), title, date, debit: draft, letters: chosen });
+      setReport({ popup: openReportWindow(title), title, date, letters: chosen });
     } catch (openError) { setError(openError.message); }
   }
 
@@ -254,7 +261,7 @@ export default function OrdreVirementDialog({ onClose, initialCompagnie = '', in
     {report && <NewWindow popup={report.popup} title={report.title} onClose={() => setReport(null)}>
       <div className="ov-page">
         <div className="ov-tools"><button type="button" onClick={(event) => event.currentTarget.ownerDocument.defaultView.print()}>Imprimer</button><button type="button" onClick={() => setReport(null)}>Fermer</button></div>
-        {report.letters.map((letter) => <Letter key={letter.key} date={report.date} debit={report.debit} amount={letter.amount} payee={letter.payee} motif={letter.motif} />)}
+        {report.letters.map((letter) => <Letter key={letter.key} date={report.date} debit={letter.debit} amount={letter.amount} payee={letter.payee} motif={letter.motif} />)}
       </div>
     </NewWindow>}
   </div>;

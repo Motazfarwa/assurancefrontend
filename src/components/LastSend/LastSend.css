@@ -1,0 +1,7 @@
+.last-send { display: grid; flex: 0 0 auto; align-content: center; gap: 1px; min-width: 130px; max-width: 240px; padding: 6px 12px; border: 1px dashed #c9a86a; border-radius: 8px; background: #fdf8ee; color: #5b4a24; font-size: 11px; text-align: left; }
+.last-send small { color: #8a7547; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.last-send b { font-weight: 700; }
+.last-send span { overflow: hidden; color: #7a6a48; text-overflow: ellipsis; white-space: nowrap; }
+.last-send.is-sent { border-style: solid; border-color: #9cc9bf; background: #eef7f4; color: #1f5148; }
+.last-send.is-sent small, .last-send.is-sent span { color: #4f7d73; }
+@media print { .last-send { display: none; } }

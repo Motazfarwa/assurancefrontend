@@ -10,6 +10,7 @@ import { AGENCY } from '../../data/agencyInfo';
 import { DEFAULT_MEMOIRE_MESSAGE, DEFAULT_MEMOIRE_SUBJECT, fillMemoire } from '../../data/messageTemplates';
 import { getMessageType } from '../../services/fraisApi';
 import BulkSendDialog from './BulkSendDialog';
+import LastSend from '../LastSend/LastSend';
 import { listBanques } from '../../services/banqueApi';
 import { agenceOfClient, agenceOfVille } from '../../data/agences';
 
@@ -28,6 +29,21 @@ export const nextMonth = (day = today()) => {
   const [year, number] = day.slice(0, 7).split('-').map(Number);
   return number === 12 ? `${year + 1}-01` : `${year}-${String(number + 1).padStart(2, '0')}`;
 };
+// The month of « Période » by default: the current one until the 22nd, the next one after (26/12/2026 -> janvier 2027).
+export const periodMonth = (day = today()) => (Number(day.slice(8, 10)) > 22 ? nextMonth(day) : day.slice(0, 7));
+// An amount typed as on the screen: « 1 000,500 », « 1000.5 »; null when not a number.
+export const parseMontant = (value) => {
+  const text = String(value ?? '').replace(/[\s\u00a0\u202f]/g, '').replace(',', '.');
+  return /^\d+(\.\d+)?$/.test(text) ? Number(text) : null;
+};
+// « Total client »: only the clients whose total to pay (all their quittances listed) is between min and max (both
+// included), or above min when max is null; each client kept with all its quittances.
+export function clientsByTotal(rows, min, max = null) {
+  const totals = new Map();
+  rows.forEach((row) => totals.set(row.code_client, (totals.get(row.code_client) || 0) + amount(row.solde)));
+  const kept = (value) => (max == null ? value > min + 0.0005 : value >= min - 0.0005 && value <= max + 0.0005);
+  return rows.filter((row) => kept(totals.get(row.code_client)));
+}
 const initialFilters = {
   code_client: '', nom_client: '', view: 'global', piece: 'avec',
   // TC of the quittances: '' every one, 'C' comptant, 'T' terme
@@ -37,7 +53,7 @@ const initialFilters = {
   dates: false, date_debut: '2020-01-01', date_fin: today(),
   // Période (a month, "2027-01"): the clients with a quittance to pay whose échéance is in that month, each with every
   // quittance still unpaid (the older ones and the later ones too).
-  periode: false, mois: today().slice(0, 7),
+  periode: false, mois: periodMonth(),
   // Every client type (particuliers and sociétés), as the legacy report; "Type client" narrows it to one.
   typed: false, type_client: 'P',
   // "Automobile": only the automobile policies (O) or only the others (N), as the mise en demeure groups tell them apart.
@@ -46,9 +62,11 @@ const initialFilters = {
   // échéance is between the two dates, each with every quittance still unpaid (of every branch). By default the next month.
   auto_periode: false, auto_debut: `${nextMonth()}-01`, auto_fin: monthEnd(nextMonth()),
   compagnie: false, code_compagnie: '', mise_en_demeure: false, jours: 15, jours_autres: 60,
+  // « Total client »: 'entre' two amounts, or 'sup' (supérieur à) one amount
+  montant: false, montant_mode: 'entre', montant_min: '', montant_max: '',
 };
 // The defaults with today's dates (the screen may stay open from one day / month to the next).
-const freshFilters = () => ({ ...initialFilters, date_fin: today(), auto_debut: `${nextMonth()}-01`, auto_fin: monthEnd(nextMonth()) });
+const freshFilters = () => ({ ...initialFilters, date_fin: today(), mois: periodMonth(), auto_debut: `${nextMonth()}-01`, auto_fin: monthEnd(nextMonth()) });
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 export const monthLabel = (month) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
 // Période: only the clients that have, in that month, a quittance with something left to pay, with all their unpaid
@@ -221,6 +239,13 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
     const jours = Number(filters.jours);
     const joursAutres = Number(filters.jours_autres);
     if (relance && ![jours, joursAutres].every((value) => Number.isInteger(value) && value >= 1 && value <= 365)) { setError('Le nombre de jours doit être entre 1 et 365.'); return; }
+    // « Total client » (not for one client asked for by code: its mémoire and its liens are shown whatever their total)
+    const byTotal = filters.montant && !filters.code_client.trim();
+    const minimum = parseMontant(filters.montant_min);
+    const maximum = filters.montant_mode === 'entre' ? parseMontant(filters.montant_max) : null;
+    if (byTotal && minimum == null) { setError(filters.montant_mode === 'entre' ? 'Saisissez le montant minimum du total client.' : 'Saisissez le montant du total client.'); return; }
+    if (byTotal && filters.montant_mode === 'entre' && maximum == null) { setError('Saisissez le montant maximum du total client.'); return; }
+    if (byTotal && maximum != null && minimum > maximum) { setError('Le montant minimum doit être inférieur au montant maximum.'); return; }
     setLoading(true);
     setError('');
     try {
@@ -238,7 +263,7 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
       const autoParticulier = (row) => row.type_client === 'P' && row.automobile;
       // Every overdue quittance, with the report's solde: "Avec pièce", net of the pièces en instance (listed under
       // Pièce(s)), so each group's Total général is its total net of the pièces en instance.
-      const owed = chosen(body.items || []);
+      const owed = byTotal ? clientsByTotal(chosen(body.items || []), minimum, maximum) : chosen(body.items || []);
       const range = filters.periode ? ` (PÉRIODE ${monthLabel(filters.mois).toUpperCase()})` : filters.dates ? ` (ÉCHÉANCES DU ${formatDate(filters.date_debut)} AU ${formatDate(filters.date_fin)})` : '';
       const groups = relance ? [
         { title: `AUTOMOBILE PARTICULIERS — IMPAYÉS DE PLUS DE ${jours} JOURS${range}`, rows: owed.filter((row) => autoParticulier(row) && daysLate(row) >= jours) },
@@ -259,6 +284,7 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
         ['Compagnie', compagnie || 'Toutes'],
         ...(params.type_client ? [['Type client', params.type_client === 'S' ? 'Société' : 'Particulier']] : []),
         ...(params.automobile ? [['Branche', params.automobile === 'O' ? 'Automobile' : 'Non automobile']] : []),
+        ...(byTotal ? [['Total client', maximum == null ? `supérieur à ${money.format(minimum)} TND` : `entre ${money.format(minimum)} et ${money.format(maximum)} TND`]] : []),
         ...(autoPeriode ? [[`Période ${filters.automobile === 'O' ? 'automobile' : 'non automobile'}`, `du ${formatDate(filters.auto_debut)} au ${formatDate(filters.auto_fin)} (toutes les quittances de ces clients)`]] : []),
       ];
       // Global and Détaillé: the clients with something to pay only (as the preview shows them).
@@ -383,6 +409,15 @@ export default function EtatImpayeModal({ onClose, moduleId = '340' }) {
                   <label>Au <input type="date" name="auto_fin" aria-label="Fin de la période automobile" value={filters.auto_fin} onChange={update} disabled={!filters.auto || !filters.auto_periode} /></label>
                 </span>
               </fieldset>}
+              <fieldset className="unpaid-filter-set unpaid-choice eti-total"><legend><label><input type="checkbox" name="montant" checked={filters.montant && !filters.code_client.trim()} onChange={update} disabled={Boolean(filters.code_client.trim())} /> Total client</label></legend>
+                <label><input type="radio" name="montant_mode" value="entre" checked={filters.montant_mode === 'entre'} onChange={update} disabled={!filters.montant} /> Entre</label>
+                <label><input type="radio" name="montant_mode" value="sup" checked={filters.montant_mode === 'sup'} onChange={update} disabled={!filters.montant} /> Supérieur à</label>
+                <span className="eti-total-amounts">
+                  <input name="montant_min" inputMode="decimal" placeholder={filters.montant_mode === 'entre' ? 'Minimum' : 'Montant'} aria-label={filters.montant_mode === 'entre' ? 'Total client minimum' : 'Total client supérieur à'} value={filters.montant_min} onChange={update} disabled={!filters.montant} />
+                  {filters.montant_mode === 'entre' && <>et<input name="montant_max" inputMode="decimal" placeholder="Maximum" aria-label="Total client maximum" value={filters.montant_max} onChange={update} disabled={!filters.montant} /></>}
+                  TND
+                </span>
+              </fieldset>
               <div className="eti-check">
                 <label className="eti-check"><input type="checkbox" name="mise_en_demeure" checked={filters.mise_en_demeure} onChange={update} /> Mise en demeure</label>
                 {relance && <label className="eti-check eti-days">Nombre jours<input type="number" name="jours" min={1} max={365} value={filters.jours} onChange={update} /> jours (auto particuliers)</label>}
@@ -681,6 +716,7 @@ function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans,
   const pages = dossier ? 1 : detail ? clients.length : 1;
   // The mémoire of one client is shown: it can be sent to that client.
   const [sending, setSending] = useState(false); // canal of each client: its « Type d'envoi »
+  const [sentCount, setSentCount] = useState(0); // a mémoire sent: its « Dernier envoi » read again
   const single = (dossier || detail) && clients.length === 1 ? clients[0] : null;
   // Détaillé with several clients: each one's mémoire sent to the email / WhatsApp of its client file.
   const many = !dossier && !groups && detail && clients.length > 1;
@@ -718,11 +754,14 @@ function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans,
         <button key={item.code_client} type="button" className={index === current ? 'is-current' : ''} onClick={() => setCurrent(index)} aria-current={index === current ? 'page' : undefined}>
           <small>{RELATIONS[item.relation]}</small><b>{item.code_client}</b> {item.nom_client}<em>{money.format(total(item.items))}</em>
         </button>
-      ))}</div>
+      ))}
+      {/* the date its mémoire was last sent to the client shown (by email or WhatsApp) */}
+      <LastSend code={dossier?.code_client} objet="memoire" label="Dernier envoi du mémoire" refresh={sentCount} /></div>
       <button type="button" className="expert-cancel" onClick={() => setCurrent(current + 1)} disabled={current === dossiers.length - 1} aria-label="Dossier suivant">▶</button>
     </nav>}
+    {!dossiers && single && <nav className="eti-dossiers" aria-label="Dernier envoi"><LastSend code={single.code_client} objet="memoire" label="Dernier envoi du mémoire" refresh={sentCount} /></nav>}
     {sending && many && <BulkSendDialog clients={clients} criteria={criteria} onClose={() => setSending(false)} />}
-    {sending && single && <SendMemoireDialog key={single.code_client} client={single} rows={single.rows} criteria={criteria} onClose={() => setSending(false)} />}
+    {sending && single && <SendMemoireDialog key={single.code_client} client={single} rows={single.rows} criteria={criteria} onClose={() => { setSending(false); setSentCount((count) => count + 1); }} />}
     {dossiers && dossiers.length === 1 && <p className="eti-limit eti-preview-limit">Aucun lien de ce client n’a de quittance impayée.</p>}
     {limit > 0 && items.length >= limit && <p className="eti-limit eti-preview-limit">Résultats limités à {limit} quittances : précisez les critères.</p>}
     <div className="eti-report">

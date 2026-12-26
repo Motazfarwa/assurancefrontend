@@ -18,4 +18,4 @@
 .vcc-stale { color: #9a6700; font-weight: 700; }
 .vcc-note { margin-top: 10px; font-size: 10px; color: #000; }
 .vcc-sheet { width: 297mm; }
-@media print { @page { size: A4 landscape; margin: 0; } .vcc-sheet { width: 297mm; } .vcc-ecart.is-missing, .vcc-ecart.is-over { background: none; } }
+@media print { @page vccA4L { size: A4 landscape; margin: 10mm 10mm 12mm; } .vcc-sheet { page: vccA4L; width: auto; } .vcc-ecart.is-missing, .vcc-ecart.is-over { background: none; } }

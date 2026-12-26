@@ -99,17 +99,24 @@ test('another compagnie: nothing invented, the administrator types its details o
   await screen.findByText('Coordonnées bancaires enregistrées.');
   expect(saveTransferAccount).toHaveBeenCalledTimes(1);
   expect(saveTransferAccount).toHaveBeenCalledWith('t', '14', expect.objectContaining({ beneficiaire: 'X', iban: gat.iban }));
-  expect(await apercu()).toHaveLength(3);
+  expect(await apercu()).toHaveLength(4);
 });
 
-test('BH: the RS on the commission is kept from the solde and transferred apart', async () => {
+test('BH: 4 ordres, the RS kept from the solde, transferred to the agency, then paid by the agency to BH', async () => {
   listTransferAccounts.mockResolvedValue({ comptes: { 0: agence, 14: { ...gat, beneficiaire: 'BH' } }, modifiable: true });
   await choose('BH');
   const letters = await apercu();
-  expect(letters).toHaveLength(3);
+  expect(letters).toHaveLength(4);
   expect(letters[0]).toHaveTextContent(/26 531,1\d\d\) DT/); // 27 200,525 - 669,408
   expect(letters[2]).toHaveTextContent(/\(669,40\d\) DT/); // 10 % of 7011 - 316,923
   expect(letters[2]).toHaveTextContent('RS Commission Feuille De Caisse du 15/12/2020');
+  expect(letters[2]).toHaveTextContent('WALID JEMMALI AGENCE');
+  // « RS COMM »: from the agency's own account to BH, the same amount
+  expect(letters[3]).toHaveTextContent('ATTIJARI BANK Mutuelle Ville');
+  expect(letters[3]).toHaveTextContent('Compte : 0407 6161 0095 1949 6588');
+  expect(letters[3]).toHaveTextContent(/\(669,40\d\) DT/);
+  expect(letters[3]).toHaveTextContent(/Bénéficiaire:BH/);
+  expect(letters[3]).toHaveTextContent('RS COM Feuille De Caisse du 15/12/2020');
 });
 
 test('an employee prints the letters and does not see the bank details', async () => {

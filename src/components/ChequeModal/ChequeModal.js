@@ -131,6 +131,8 @@ export default function ChequeModal({ onClose, initialClientCode = '' }) {
   const allocated = useMemo(() => Object.values(alloc).reduce((sum, value) => sum + num(value), 0), [alloc]);
   const solde = Math.max(0, num(form.montant) - allocated);
   const bankName = banks.find((bank) => bank.code_banque === form.code_banque)?.nom_banque || '';
+  // the names of the banks in alphabetical order (the codes stay in their own order)
+  const banksByName = [...banks].sort((a, b) => String(a.nom_banque || '').trim().localeCompare(String(b.nom_banque || '').trim(), 'fr', { sensitivity: 'base', numeric: true }));
   // A quittance is échue once its échéance is today or past.
   const shown = useMemo(() => {
     if (due === 'toutes') return quittances;
@@ -484,7 +486,7 @@ export default function ChequeModal({ onClose, initialClientCode = '' }) {
               <label>Nom banque
                 <select value={form.code_banque} onChange={(event) => change({ code_banque: event.target.value })} aria-label="Nom de la banque">
                   <option value="">—</option>
-                  {banks.map((bank) => <option key={bank.code_banque} value={bank.code_banque}>{bank.nom_banque}</option>)}
+                  {banksByName.map((bank) => <option key={bank.code_banque} value={bank.code_banque}>{bank.nom_banque}</option>)}
                 </select>
               </label>
             </fieldset>

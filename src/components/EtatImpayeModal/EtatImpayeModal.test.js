@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import EtatImpayeModal, { accountOf, canChooseAgence, inPeriod, inRange, nextMonth, monthEnd, monthLabel, ribDisplay } from './EtatImpayeModal';
+import EtatImpayeModal, { accountOf, canChooseAgence, clientsByTotal, inPeriod, inRange, nextMonth, monthEnd, monthLabel, parseMontant, periodMonth, ribDisplay } from './EtatImpayeModal';
 import { getClientReglements } from '../../services/reglementClientApi';
 import { listBanques } from '../../services/banqueApi';
 import { getClientLinks, getMemoireContacts, getRecoveryRate, getUnpaidStatement, sendMemoire } from '../../services/unpaidApi';
@@ -9,6 +9,7 @@ jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 't',
 jest.mock('../../services/unpaidApi', () => ({
   getUnpaidStatement: jest.fn(), getRecoveryRate: jest.fn(), getClientLinks: jest.fn(), listStatementCompanies: () => Promise.resolve({ items: [] }),
   getMemoireContacts: jest.fn(), sendMemoire: jest.fn(), downloadMemoirePdf: jest.fn(), fetchMemoirePdf: jest.fn(), saveFile: jest.fn(),
+  getLastSending: () => Promise.resolve({ dernier: null }),
 }));
 jest.mock('../../services/banqueApi', () => ({ listBanques: jest.fn() }));
 jest.mock('../../services/reglementClientApi', () => ({ getClientReglements: jest.fn(() => Promise.resolve({ client: null })) }));
@@ -375,3 +376,34 @@ test('the compagnie with the highest total has no account: the RIB of the next o
   expect(await screen.findByLabelText('Compte CARTE', {}, { timeout: 5000 })).toHaveTextContent(/RIB0800 6000 1234 5678 9012/);
   expect(screen.queryByLabelText('Compte GAT')).not.toBeInTheDocument();
 }, 15000);
+
+test('Période: the current month until the 22nd, the next one after', () => {
+  expect(periodMonth('2026-12-22')).toBe('2026-12');
+  expect(periodMonth('2026-12-23')).toBe('2027-01');
+  expect(periodMonth('2026-12-26')).toBe('2027-01');
+  expect(periodMonth('2027-01-05')).toBe('2027-01');
+});
+
+test('« Total client »: the clients whose total is between two amounts, or above one, with all their quittances', async () => {
+  expect(parseMontant('1 000,500')).toBe(1000.5);
+  expect(parseMontant('abc')).toBeNull();
+  const rows = [row('1', 'A', '2026-11-01', 400), row('1', 'A', '2026-12-01', 700), row('2', 'B', '2026-11-01', 500), row('3', 'C', '2026-11-01', 2000)];
+  expect(clientsByTotal(rows, 1000).map((item) => item.code_client)).toEqual(['1', '1', '3']); // A: 1 100
+  expect(clientsByTotal(rows, 500, 1100).map((item) => item.code_client)).toEqual(['1', '1', '2']); // both bounds included
+  getUnpaidStatement.mockResolvedValue({ limit: 5000, items: rows.map((item, index) => ({ ...item, nom_client: ['ALPHA', 'ALPHA', 'BETA', 'GAMMA'][index] })) });
+  render(<EtatImpayeModal onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Total client' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Saisissez le montant minimum du total client.');
+  fireEvent.change(screen.getByLabelText('Total client minimum'), { target: { value: '1 500' } });
+  fireEvent.change(screen.getByLabelText('Total client maximum'), { target: { value: '1000' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Le montant minimum doit être inférieur au montant maximum.');
+  fireEvent.click(screen.getByRole('radio', { name: 'Supérieur à' }));
+  fireEvent.change(screen.getByLabelText('Total client supérieur à'), { target: { value: '1000' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  expect(await screen.findByText('GAMMA')).toBeInTheDocument();
+  expect(screen.getByText('ALPHA')).toBeInTheDocument();
+  expect(screen.queryByText('BETA')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Critères')).toHaveTextContent(/Total client : supérieur à 1\s000,000 TND/);
+});

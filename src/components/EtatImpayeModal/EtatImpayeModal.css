@@ -100,8 +100,9 @@
 .eti-dossiers { display: flex; align-items: stretch; gap: 8px; width: min(100% - 32px, 1000px); margin: 14px auto 0; }
 .eti-dossiers > button { min-width: 40px; padding: 0 10px; font: inherit; font-size: 13px; cursor: pointer; }
 .eti-dossiers > button:disabled { opacity: .45; cursor: default; }
-.eti-dossier-tabs { display: flex; flex: 1; gap: 6px; overflow-x: auto; }
-.eti-dossier-tabs button { display: grid; flex: 0 0 auto; gap: 1px; padding: 6px 12px; border: 1px solid #c9d3d7; border-radius: 8px; background: #f6f8f9; color: #263d4f; font: inherit; font-size: 11px; text-align: left; cursor: pointer; }
+.eti-dossier-tabs { display: flex; flex: 1; align-items: stretch; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+/* a column of lines (not a grid: Safari on iPad cut the amount of the card) */
+.eti-dossier-tabs button { display: flex; flex-direction: column; flex: 0 0 auto; height: auto; gap: 1px; padding: 6px 12px; border: 1px solid #c9d3d7; border-radius: 8px; background: #f6f8f9; color: #263d4f; font: inherit; font-size: 11px; text-align: left; cursor: pointer; }
 .eti-dossier-tabs button small { color: #6a7f89; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
 .eti-dossier-tabs button em { color: #a74545; font-style: normal; font-weight: 650; }
 .eti-dossier-tabs button.is-current { border-color: #208477; background: #e3f3ef; box-shadow: inset 0 0 0 1px #208477; }
@@ -232,3 +233,8 @@
 .eti-auto-periode { display: inline-flex; align-items: center; gap: 6px; margin-left: 18px; }
 .eti-auto-periode label { display: inline-flex; align-items: center; gap: 4px; }
 .eti-auto-periode input[type="date"] { padding: 3px 6px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; }
+
+/* Total client: between two amounts, or above one */
+.eti-total-amounts { display: inline-flex; align-items: center; gap: 6px; margin-left: 18px; }
+.eti-total-amounts input { width: 120px; height: 30px; padding: 0 8px; border: 1px solid #d9e2e5; border-radius: 6px; background: #fff; color: #294553; font: inherit; font-size: 12px; text-align: right; }
+.eti-total-amounts input:disabled { background: #f3f6f7; }

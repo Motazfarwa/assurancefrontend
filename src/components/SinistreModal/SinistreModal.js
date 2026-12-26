@@ -13,6 +13,7 @@ import ExpertManagementModal from '../ExpertManagementModal/ExpertManagementModa
 import { SendDialog } from '../QuittancesModal/QuittancePrintPreview';
 import '../QuittancesModal/QuittancePrintPreview.css';
 import { drawSinistre, sinistreVars } from './sinistrePdf';
+import LastSend from '../LastSend/LastSend';
 import './SinistreModal.css';
 
 // The journal day of a date: the 15th until the 15th, then the last day of the month (the feuille de caisse it goes in).
@@ -318,6 +319,7 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
   const [message, setMessage] = useState(null); // { kind: 'error' | 'info', text }
   // A claim just created: the popup that offers to send it to the client (email / WhatsApp), with its PDF.
   const [sendOffer, setSendOffer] = useState(null);
+  const [sentCount, setSentCount] = useState(0); // a sinistre sent: its « Dernier envoi » read again
   // Module 620 opens on a new claim ("Lister" shows the list); from a client file it opens on that client's claims.
   const [list, setList] = useState(() => (mode === 'manage' && clientCode ? newList(clientCode) : null));
   const [claimSort, setClaimSort] = useState({ key: 'Date_Sinistre', dir: 'asc' }); // the oldest claims first
@@ -918,6 +920,8 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
                 </li>)}
               </ul>}
             </label>
+            {/* the client found (its name filled): when a sinistre was last sent to that client */}
+            {String(form.Code_Client || '').trim() && String(form.nom_client || '').trim() && <LastSend code={form.Code_Client} objet="sinistre" label="Dernier envoi de sinistre" refresh={sentCount} className="snr-span-6 snr-last-send" />}
             {choose('Compagnie', 'Code_Compagnie_Assure', lookups.compagnies, { span: 6 })}
           </fieldset>
 
@@ -986,8 +990,8 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
             <header><h3 id="snr-pay-title">Règlement du sinistre</h3><button type="button" className="snr-close" onClick={() => setPayDraft(null)} aria-label="Fermer">×</button></header>
             {/* paid by the compagnie: the N° pièce and the compte banque are optional, never in the feuille de caisse */}
             <div className="snr-pay-row snr-pay-checks">
-              <label className="snr-pay-check"><input type="checkbox" checked={Boolean(payDraft.regle_siege)} onChange={(event) => { const regle_siege = event.target.checked; setPayDraft((value) => ({ ...value, regle_siege })); }} />Réglé par le siège</label>
-              <label className="snr-pay-check"><input type="checkbox" checked={Boolean(payDraft.pris_en_charge)} onChange={(event) => { const pris_en_charge = event.target.checked; setPayDraft((value) => ({ ...value, pris_en_charge })); }} />Pris en charge</label>
+              <label className="snr-pay-check"><input type="checkbox" checked={Boolean(payDraft.regle_siege)} onChange={(event) => { const regle_siege = event.target.checked; setPayDraft((value) => ({ ...value, regle_siege, pris_en_charge: regle_siege ? false : value.pris_en_charge })); }} />Réglé par le siège</label>
+              <label className="snr-pay-check"><input type="checkbox" checked={Boolean(payDraft.pris_en_charge)} onChange={(event) => { const pris_en_charge = event.target.checked; setPayDraft((value) => ({ ...value, pris_en_charge, regle_siege: pris_en_charge ? false : value.regle_siege })); }} />Pris en charge</label>
             </div>
             <label className={payDraft.tried && !payDraft.num_piece.trim() && !horsCaissePay ? 'is-missing' : ''}>
               <span>N° pièce {!horsCaissePay && <i>*</i>}</span>
@@ -1135,7 +1139,7 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
         intro={`Sinistre N° ${sendOffer.numero} créé. Voulez-vous l’envoyer au client ${sendOffer.client.code}${sendOffer.client.nom ? ` ${sendOffer.client.nom}` : ''} par WhatsApp ou par email ?`}
         fichier={`Sinistre ${sendOffer.numero.replace(/[^\w .-]/g, '')}.pdf`}
         template="sinistre" vars={() => sinistreVars(sendOffer)} makePdf={() => Promise.resolve(new Blob([drawSinistre(sendOffer, frenchDate(today()))], { type: 'application/pdf' }))}
-        closeLabel="Ne pas envoyer" sent="Sinistre envoyé" onClose={() => setSendOffer(null)} />}
+        closeLabel="Ne pas envoyer" sent="Sinistre envoyé" onClose={() => { setSendOffer(null); setSentCount((count) => count + 1); }} />}
       {importFile && <DocumentImportDialog file={importFile} kicker={`SINISTRES · MODULE ${moduleId} · IMPORT`} title="Importer un constat / une déclaration" read={(onProgress) => extractSinistre(accessToken, importFile, onProgress)} summarize={summarizeImport} applyLabel="Appliquer au dossier" onApply={applyImport} onClose={() => setImportFile(null)} />}
     </div>
   );

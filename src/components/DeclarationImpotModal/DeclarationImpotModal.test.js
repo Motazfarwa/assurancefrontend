@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import DeclarationImpotModal, { DeclarationSheet, computeDeclaration, feuilleLabel, formatAmount, parseAmount } from './DeclarationImpotModal';
+import DeclarationImpotModal, { DeclarationSheet, computeDeclaration, defaultMonth, feuilleLabel, formatAmount, parseAmount } from './DeclarationImpotModal';
 import { getTaxDeclaration, saveTaxDeclaration } from '../../services/journalApi';
 
 jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 'token' }) }));
@@ -69,4 +69,13 @@ test('the printed return: numbered sections, the feuilles by company and the tot
   expect(screen.getByRole('row', { name: 'GAT 15/12/2026 1.675,999' })).toBeInTheDocument();
   expect(screen.getByRole('row', { name: 'Sous-total 1.680,736' })).toBeInTheDocument();
   expect(screen.getByRole('row', { name: `TOTAL À PAYER ${formatAmount(totals.total)} DT` })).toBeInTheDocument();
+});
+
+
+test('the month opened: the previous one until the 15th, the current one after', () => {
+  expect(defaultMonth(new Date(2026, 11, 26))).toBe('2026-12');
+  expect(defaultMonth(new Date(2026, 11, 15))).toBe('2026-11');
+  expect(defaultMonth(new Date(2026, 11, 16))).toBe('2026-12');
+  expect(defaultMonth(new Date(2027, 0, 10))).toBe('2026-12');
+  expect(defaultMonth(new Date(2027, 0, 16))).toBe('2027-01');
 });

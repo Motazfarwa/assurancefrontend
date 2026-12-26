@@ -110,7 +110,7 @@ export function SendDialog({ code, title, intro, fichier, subject: initialSubjec
     setState({ sending: true, error: '', notice: '' });
     try {
       const blob = await makePdf();
-      const result = await sendQuittance(accessToken, code, { canal, destinataire: to.trim(), sujet: subject.trim(), message, fichier, pdf: await blobToBase64(blob) });
+      const result = await sendQuittance(accessToken, code, { canal, destinataire: to.trim(), sujet: subject.trim(), message, fichier, pdf: await blobToBase64(blob), ...(template ? { objet: template } : {}) });
       if (result.envoye) { setState({ sending: false, error: '', notice: `${sent} à ${result.destinataire}.` }); setDone(true); return; }
       // no direct WhatsApp sending: WhatsApp opens with the message, the PDF is downloaded to attach there
       const url = URL.createObjectURL(blob);

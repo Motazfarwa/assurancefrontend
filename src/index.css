@@ -4,3 +4,14 @@ body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto
 button, input, select { font: inherit; }
 button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #67bdae; outline-offset: 3px; }
 ::selection { color: #102b42; background: #bdebe2; }
+
+/* Every print: an A4 sheet with a margin all around, whatever the margins chosen in the browser. The sheets drawn to the
+   millimetre (ordre de virement, déclaration d'impôt, feuille de caisse, vérification des comptes, fiche client) keep their
+   own named page (« page: … »): a rule without a name applies to every print of the app, all the CSS being one file. */
+@media print {
+  @page { size: A4 portrait; margin: 12mm 12mm 14mm; }
+  html, body { background: #fff !important; }
+  /* the tables made wide for the screen fit the width of the sheet (nothing cut on the right) */
+  .eti-table, .jrn-table, .jrn-sheet-table, .jrn-accounts-table, .jrn-percus-table, .frg-sheet-table, .sup-dep-list table, .cqi-table { min-width: 0 !important; }
+  table { max-width: 100%; }
+}

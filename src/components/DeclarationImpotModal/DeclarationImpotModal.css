@@ -54,6 +54,6 @@
 .dmi-foot { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 22px; color: #000; font-size: 10.5px; break-inside: avoid; }
 .dmi-sign { width: 200px; height: 70px; padding: 4px 8px; border: 1px dashed #000; border-radius: 4px; text-align: center; }
 @media print {
-  @page { size: A4; margin: 0; }
-  .dmi-sheet { width: 210mm; padding: 12mm 13mm; }
+  @page dmiA4 { size: A4 portrait; margin: 0; }
+  .dmi-sheet { page: dmiA4; width: 210mm; padding: 12mm 13mm; }
 }

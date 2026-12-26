@@ -70,9 +70,12 @@ export function addBackButton(doc, popup) {
 export function writeNamedWindow(title, html, { print = false, features } = {}) {
   const popup = openNamedWindow(title, features);
   if (!popup) return null;
+  // printed on an A4 sheet with a margin all around (the page's own @page kept when it has one)
+  const page = /@page/.test(html) ? html
+    : html.replace(/<\/head>/i, '<style>@page{size:A4 portrait;margin:12mm 12mm 14mm}@media print{html body{margin:0!important}}</style></head>');
   whenWindowReady(popup, title, (doc) => {
     doc.open();
-    doc.write(html);
+    doc.write(page);
     doc.close();
     addBackButton(doc, popup);
     nameWindow(popup, title); // document.open gives the tab the address of this page: named again

@@ -29,8 +29,10 @@ export function parseAmount(text) {
 export const cut = (value) => Math.floor(Math.round(value * 1e6) / 1e3) / 1000;
 const round3 = (value) => Math.round(value * 1000) / 1000;
 
-const previousMonth = (now = new Date()) => {
-  const date = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+// The month opened: the previous month until the 15th (its declaration is made by then), the current month after the
+// 15th (26/12/2026 -> décembre 2026, 10/01/2027 -> décembre 2026, 16/01/2027 -> janvier 2027).
+export const defaultMonth = (now = new Date()) => {
+  const date = new Date(now.getFullYear(), now.getMonth() - (now.getDate() > 15 ? 0 : 1), 1);
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 };
 const monthTitle = (mois) => { const [year, month] = mois.split('-'); return `${MONTHS[Number(month) - 1]} ${year}`; };
@@ -151,7 +153,7 @@ export function DeclarationSheet({ mois, header, salary, lignes, totals, onClose
 // the feuilles de caisse of the month, TFP, FOPROLOS and TCL computed; saved per month and printed as the paper return.
 export default function DeclarationImpotModal({ moduleId, onClose }) {
   const { accessToken } = useAuth();
-  const [mois, setMois] = useState(previousMonth);
+  const [mois, setMois] = useState(defaultMonth);
   const [form, setForm] = useState(null); // { declarant, matricule_fiscal, adresse, salaire_brut…, lignes: [{ libelle, montant (text) }] }
   const [feuilles, setFeuilles] = useState([]);
   const [saved, setSaved] = useState(null);
