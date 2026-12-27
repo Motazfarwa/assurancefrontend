@@ -119,6 +119,44 @@ export function VerificationSheet({ data, releves, onClose }) {
   </div>;
 }
 
+// « Lister »: the primes encaissées since the 1st of January not remises yet to their compagnie, by compagnie and account,
+// with why (not yet on a feuille de caisse, or on a feuille not remise) and the totals of each.
+export function PrimesSheet({ data, onClose }) {
+  const accounts = data.compagnies.flatMap((company) => company.comptes.filter((account) => account.primes.length).map((account) => ({ company, account })));
+  const sum = (items) => round3(items.reduce((total, item) => total + item.montant, 0));
+  const all = accounts.flatMap(({ account }) => account.primes);
+  return <div className="jrn-page">
+    <div className="jrn-sheet-frame">
+      <div className="jrn-sheet-tools"><button type="button" className="expert-submit" onClick={(event) => event.currentTarget.ownerDocument.defaultView.print()}>Imprimer</button><button type="button" className="expert-cancel" onClick={onClose}>Fermer</button></div>
+      <article className="jrn-sheet dmi-sheet vcc-sheet vcc-primes">
+        <header className="dmi-head"><div className="dmi-who"><strong>Assurance Jemmali</strong><span>Primes encaissées du {dateText(data.date_debut)} au {dateText(data.date_fin)}</span></div>
+          <div className="dmi-title"><h1>Primes non remises</h1><p>{all.length} prime{all.length > 1 ? 's' : ''} · {formatAmount(sum(all))} DT</p></div></header>
+        {accounts.map(({ company, account }) => {
+          const later = account.primes.filter((item) => item.etat === 'non_comptabilise');
+          return <section key={account.code_banque} className="vcc-primes-account">
+            <h2>{company.nom_compagnie} · {account.code_banque}{account.archive ? ' (archivé)' : ''}</h2>
+            <table className="dmi-table">
+              <thead><tr><th className="dmi-label">Date</th><th className="dmi-label">Client</th><th className="dmi-label">N° quittance</th><th className="dmi-label">État</th><th>Montant</th></tr></thead>
+              <tbody>{account.primes.map((item, index) => <tr key={`${item.num_reg_cli}-${item.num_quittance}-${index}`}>
+                <td>{dateText(item.date)}</td><td>{item.code_client} {item.nom_client}</td>
+                <td>{item.num_quittance}{item.autre_compagnie ? ' (autre compagnie)' : ''}{item.sans_compagnie ? ' (sans police)' : ''}</td>
+                <td>{etatText(item)}</td><td className="num">{formatAmount(item.montant)}</td>
+              </tr>)}</tbody>
+              <tfoot>
+                <tr className="dmi-subtotal"><td colSpan={4}>Pas encore sur une feuille de caisse ({later.length})</td><td className="num">{formatAmount(sum(later))}</td></tr>
+                <tr className="dmi-subtotal"><td colSpan={4}>Sur une FC non remise ({account.primes.length - later.length})</td><td className="num">{formatAmount(round3(account.primes_non_remises - sum(later)))}</td></tr>
+                <tr><td colSpan={4}>Total {account.code_banque}</td><td className="num">{formatAmount(account.primes_non_remises)}</td></tr>
+              </tfoot>
+            </table>
+          </section>;
+        })}
+        {!accounts.length && <p className="dmi-empty">Aucune prime non remise depuis le {dateText(data.date_debut)}.</p>}
+        {accounts.length > 0 && <table className="dmi-table"><tfoot><tr className="dmi-total"><td>TOTAL DES PRIMES NON REMISES</td><td className="num">{formatAmount(sum(all))} DT</td></tr></tfoot></table>}
+      </article>
+    </div>
+  </div>;
+}
+
 // Module « Vérification des comptes compagnies » (module 599, for the users given it in Access users): for each company account, the money that should be
 // on it (primes encaissées not remises − sinistres not passed on a feuille) against the balance of its bank statement.
 export default function VerificationComptesModal({ moduleId, onClose }) {
@@ -132,6 +170,8 @@ export default function VerificationComptesModal({ moduleId, onClose }) {
   const [open, setOpen] = useState(null);
   const [state, setState] = useState({ loading: false, saving: false, error: '', notice: '' });
   const [report, setReport] = useState(null);
+  const [primes, setPrimes] = useState(null); // « Lister »: { popup, data } of the primes non remises of the year
+  const [listing, setListing] = useState(false);
 
   useEffect(() => {
     const onKey = (event) => { if (event.key === 'Escape') onClose(); };
@@ -172,6 +212,23 @@ export default function VerificationComptesModal({ moduleId, onClose }) {
     try { setReport({ popup: openReportWindow('Vérification des comptes'), data, releves }); } catch (error) { setState((previous) => ({ ...previous, error: error.message })); }
   }
 
+  // « Lister »: the year of the verification date, from the 1st of January
+  async function listPrimes() {
+    let popup;
+    try { popup = openReportWindow('Primes non remises'); } catch (error) { setState((previous) => ({ ...previous, error: error.message })); return; }
+    setListing(true);
+    setState((previous) => ({ ...previous, error: '' }));
+    try {
+      const body = await getAccountsVerification(accessToken, { date_fin: dates.fin, date_debut: `${dates.fin.slice(0, 4)}-01-01` });
+      setPrimes({ popup, data: body });
+    } catch (error) {
+      popup?.close?.();
+      setState((previous) => ({ ...previous, error: error.message }));
+    } finally {
+      setListing(false);
+    }
+  }
+
   const stale = data && data.date_fin !== dates.fin;
   return <div className="expert-modal-backdrop">
     <section className="unpaid-modal dmi-modal vcc-modal" role="dialog" aria-modal="true" aria-labelledby="vcc-title">
@@ -180,6 +237,7 @@ export default function VerificationComptesModal({ moduleId, onClose }) {
         <form className="unpaid-filter-form acompte-filters" onSubmit={(event) => { event.preventDefault(); load(); }}>
           <label className="acompte-field jrn-date"><span>Vérification au</span><input type="date" value={dates.fin} onChange={(event) => setDates({ ...dates, fin: event.target.value })} required /></label>
           <button type="submit" className="expert-submit" disabled={state.loading}>{state.loading ? 'Calcul…' : 'Aperçu'}</button>
+          <button type="button" className="expert-cancel" onClick={listPrimes} disabled={listing || !dates.fin} title="Les primes encaissées depuis le 1er janvier pas encore remises à la compagnie, avec leur état">{listing ? 'Chargement…' : `Lister les primes non remises ${dates.fin.slice(0, 4)}`}</button>
         </form>
         <p className="jrn-hint">{data ? <>Primes encaissées depuis le {dateText(data.date_debut)}. </> : 'Les primes sont prises depuis le 16 du mois précédent. '}Une FC est remise quand sa sortie « FC &lt;compagnie&gt; DU jj/mm/aaaa » est saisie sur un compte de la compagnie.</p>
         {data?.enregistrement?.update_date && <p className="jrn-hint">Enregistrée le {data.enregistrement.update_date.replace('T', ' à ')} par {data.enregistrement.update_user}.</p>}
@@ -199,6 +257,9 @@ export default function VerificationComptesModal({ moduleId, onClose }) {
     </section>
     {report && <NewWindow popup={report.popup} title="Vérification des comptes compagnies" onClose={() => setReport(null)}>
       <VerificationSheet data={report.data} releves={report.releves} onClose={() => setReport(null)} />
+    </NewWindow>}
+    {primes && <NewWindow popup={primes.popup} title={`Primes non remises ${primes.data.date_fin.slice(0, 4)}`} onClose={() => setPrimes(null)}>
+      <PrimesSheet data={primes.data} onClose={() => setPrimes(null)} />
     </NewWindow>}
   </div>;
 }

@@ -6,6 +6,7 @@ import {
 import NewWindow, { openReportWindow } from '../NewWindow/NewWindow';
 import { pageDate } from './JournalPeriods';
 import OrdreVirementDialog from '../OrdreVirement/OrdreVirementDialog';
+import { rsApartOf } from '../OrdreVirement/virement';
 import '../ExpertManagementModal/ExpertManagementModal.css';
 import '../AgencyUnpaidModal/AgencyUnpaidModal.css';
 import '../AcompteModal/AcompteModal.css';
@@ -80,10 +81,21 @@ function cashSummary(journals, expenses) {
   return s;
 }
 
+const MOIS = ['JANVIER', 'FÉVRIER', 'MARS', 'AVRIL', 'MAI', 'JUIN', 'JUILLET', 'AOÛT', 'SEPTEMBRE', 'OCTOBRE', 'NOVEMBRE', 'DÉCEMBRE'];
+// « Virement   15 / DÉCEMBRE / 2026 »: the day of the feuille, as the company's sheet
+const virementLine = (jour) => {
+  const [year, month, day] = String(jour || '').slice(0, 10).split('-');
+  return year ? <p className="jrn-detail-virement"><b>Virement</b><span>{Number(day)}</span><span>/</span><span>{MOIS[Number(month) - 1]}</span><span>/</span><span>{year}</span></p> : null;
+};
+
 // adjusted: the solde / montant à déclarer kept by the user (within 1 DT of the computed ones) and the remarque.
-function CashDetails({ company, title, summary: s, adjusted }) {
+// The montant à verser to the company (its solde; for MAGHREBIA and BH less the RS, transferred apart) and the
+// retenue à la source nette (RS / commissions − RS / comm / ristournes), each paid by virement on the day of the feuille.
+export function CashDetails({ company, title, jour, summary: s, adjusted }) {
   const solde = adjusted ? Number(adjusted.solde) : s.solde;
   const aDeclarer = adjusted ? Number(adjusted.a_declarer) : s.aDeclarer;
+  const rsNette = round3(s.rsCommissions - s.rsCommRistourne);
+  const aVerser = round3(solde - (rsApartOf(company.code_compagnie) ? rsNette : 0));
   const left = [['PRIMES ENCAISSÉES', s.primes], ['RS / COMMISSIONS', s.rsCommissions], ['COMM / RISTOURNE', s.commRistourne]];
   const right = [['COMMISSIONS', s.commissionBrute], ['SINISTRES', s.sinistres], ['RISTOURNES', s.ristournes], ['RS / COMM / RIST', s.rsCommRistourne]];
   const steps = (rows) => <table className="jrn-detail-steps"><tbody>{rows.map(([sign, label, value]) => <tr key={label}><td>{sign} {label}</td><td>:</td><td className="num">{fmt(value)}</td></tr>)}</tbody></table>;
@@ -101,6 +113,12 @@ function CashDetails({ company, title, summary: s, adjusted }) {
     {steps([['+', 'PRIMES ENCAISSÉES', s.primes], ['+', 'RS / COMMISSIONS', s.rsCommissions], ['+', 'COMM / RISTOURNES', s.commRistourne], ['+', 'COÛT DE MISE EN DEMEURE', s.miseEnDemeure],
       ['-', 'COMMISSION BRUTE', s.commissionBrute], ['-', 'SINISTRES', s.sinistres], ['-', 'RISTOURNES', s.ristournes], ['-', 'RS / COMM / RISTOURNES', s.rsCommRistourne]])}
     <p className="jrn-detail-result"><b>SOLDE {company.nom_compagnie}</b><b className="num">{fmt(solde)}</b></p>
+    <p className="jrn-detail-result"><b>MONTANT À VERSER À {company.nom_compagnie}</b><b className="num">{fmt(aVerser)}</b></p>
+    {virementLine(jour)}
+    <h4>MONTANT DE LA RETENUE À LA SOURCE :</h4>
+    {steps([['+', 'RS / COMMISSIONS', s.rsCommissions], ['-', 'RS / COMM / RISTOURNES', s.rsCommRistourne]])}
+    <p className="jrn-detail-result"><b>RETENUE À LA SOURCE NETTE</b><b className="num">{fmt(rsNette)}</b></p>
+    {virementLine(jour)}
     <h4>MONTANT DE LA COMMISSION NETTE :</h4>
     {steps([['+', 'COMMISSION BRUTE', s.commissionBrute], ['+', 'RS / COMM / RISTOURNES', s.rsCommRistourne], ['-', 'COMM / RISTOURNES', s.commRistourne], ['-', 'RS / COMMISSIONS', s.rsCommissions]])}
     <p className="jrn-detail-result"><b>COMMISSION NETTE</b><b className="num">{fmt(s.commissionNette)}</b></p>
@@ -177,7 +195,7 @@ function CashDetailsPage({ company, jour, title, summary, onClose }) {
     {state.error && <p className="expert-error jrn-a4-error" role="alert">{state.error}</p>}
     {adjusted && !current && !form && <p className="jrn-a4-note">Une modification avait été enregistrée sur d’autres montants calculés : elle n’est plus appliquée.</p>}
     <article className="jrn-sheet jrn-a4">
-      <CashDetails company={company} title={title} summary={summary} adjusted={form ? { ...form, solde_calcule: computed.solde, a_declarer_calcule: computed.a_declarer } : current} />
+      <CashDetails company={company} title={title} jour={jour} summary={summary} adjusted={form ? { ...form, solde_calcule: computed.solde, a_declarer_calcule: computed.a_declarer } : current} />
     </article>
   </div>;
 }

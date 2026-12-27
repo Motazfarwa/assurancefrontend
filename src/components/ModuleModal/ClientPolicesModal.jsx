@@ -41,9 +41,15 @@ function formatMoney(value) {
 const PAGE_SIZE = 50;
 const todayText = () => new Date().toLocaleDateString("fr-FR");
 
-// The values of the codes of the message « Liste des polices » (module « Messages types »).
-export function policesVars({ titre, nombre, jour, client = "" }) {
-  return { client, nombre, date: jour, liste: String(titre).replace(/^Les polices/i, "polices").replace(/^Toutes les polices/i, "toutes vos polices") };
+// The list named in Italian (« polizze in vigore »…), for the clients of Italian nationality.
+const LISTE_IT = { "Toutes les polices": "tutte le sue polizze", "Les polices en vigueur": "polizze in vigore",
+  "Les polices suspendues ou résiliées": "polizze sospese o disdette", "Les polices expirées": "polizze scadute" };
+
+// The values of the codes of the message « Liste des polices » (module « Messages types »); lang 'it': in Italian.
+export function policesVars({ titre, nombre, jour, client = "" }, lang = "fr") {
+  const liste = lang === "it" && LISTE_IT[titre] ? LISTE_IT[titre]
+    : String(titre).replace(/^Les polices/i, "polices").replace(/^Toutes les polices/i, "toutes vos polices");
+  return { client, nombre, date: jour, liste };
 }
 // The default message sent with the list of the polices, filled.
 export function policesMessage(values) {
@@ -78,7 +84,7 @@ function PolicesPrint({ client, titre, polices, sendFirst, onClose }) {
     </header>
     <div className="qprint-sheet">{url && <iframe ref={frameRef} className="qprint-pdf" src={url} title={`${titre} (PDF)`} />}</div>
     {sending && <SendDialog code={client.code} title={`Envoyer la liste des polices · ${client.nom}`} fichier={fichier}
-      template="polices" vars={() => policesVars({ titre, nombre: polices.length, jour, client: client.nom })}
+      template="polices" vars={(values, lang) => policesVars({ titre, nombre: polices.length, jour, client: client.nom }, lang)}
       makePdf={makePdf} onClose={() => setSending(false)} />}
   </div>, document.body);
 }

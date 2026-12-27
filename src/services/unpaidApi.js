@@ -117,7 +117,8 @@ export const getMemoireContacts = (accessToken, code) => getJson(`${memoirePath(
 // (canal as a filter: getJson writes the « ? » itself, a second one made it « whatsapp? », refused, and no date was shown)
 export const getMemoireSendings = (accessToken, canal) => getJson('/api/impayes-agence/memoire/envois', accessToken, { canal });
 // The last document of a kind (memoire, sinistre, quittance, polices) sent to a client: { dernier: { date, canal, destinataire } | null }.
-export const getLastSending = (accessToken, code, objet) => getJson(`${memoirePath(code)}/dernier-envoi`, accessToken, { objet });
+// reference: the document itself (a sinistre by its N°); without it, the last document of that kind sent to the client
+export const getLastSending = (accessToken, code, objet, reference = '') => getJson(`${memoirePath(code)}/dernier-envoi`, accessToken, { objet, ...(reference ? { reference } : {}) });
 // The PDF as a File (shared to WhatsApp by the system share menu when the server cannot send it).
 export async function fetchMemoirePdf(accessToken, code, criteria) {
   const params = new URLSearchParams();

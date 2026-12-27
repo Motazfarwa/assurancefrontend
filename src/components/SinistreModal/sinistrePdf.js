@@ -105,11 +105,13 @@ export function drawSinistre(sinistre, jour) {
   return pdf.output({ title: `Déclaration de sinistre ${sinistre.numero}` });
 }
 
-// The values of the codes of the message « Sinistre » (module « Messages types »).
-export function sinistreVars({ numero, dateSinistre, police, immatriculation, compagnie, client }) {
+// The values of the codes of the message « Sinistre » (module « Messages types »); lang 'it': the words in Italian.
+export function sinistreVars({ numero, dateSinistre, police, immatriculation, compagnie, client }, lang = 'fr') {
+  const it = lang === 'it';
   return {
-    client: client?.nom || '', numero, date_sinistre: dateHeure(dateSinistre), police: police || '', immatriculation: immatriculation || '', compagnie: compagnie || '',
-    police_vehicule: [police && `votre police N° ${police}`, immatriculation && `véhicule ${immatriculation}`].filter(Boolean).join(', '),
+    client: client?.nom || '', numero, date_sinistre: it ? dateHeure(dateSinistre).replace(' à ', ' alle ') : dateHeure(dateSinistre),
+    police: police || '', immatriculation: immatriculation || '', compagnie: compagnie || '',
+    police_vehicule: [police && (it ? `la sua polizza N° ${police}` : `votre police N° ${police}`), immatriculation && (it ? `veicolo ${immatriculation}` : `véhicule ${immatriculation}`)].filter(Boolean).join(', '),
   };
 }
 // The default message of a claim, filled.

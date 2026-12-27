@@ -81,6 +81,11 @@ export const ribOfIban = (value) => {
   return digitsOf(text.startsWith('TN59') ? text.slice(4) : text);
 };
 export const ibanOfRib = (value) => (digitsOf(value) ? `TN59${digitsOf(value).slice(0, 20)}` : '');
+// MAGHREBIA (3) and BH (14): the RS on the commission is kept from the solde and transferred apart (to the agency, then by
+// the agency to the compagnie): the montant à verser to the compagnie is its solde less that RS.
+export const RS_APART = ['3', '14'];
+export const rsApartOf = (codeCompagnie) => RS_APART.includes(String(codeCompagnie ?? '').trim());
+
 // The payee's account as the agency's Word letters write it: « TN59 040761610095194965 88 » (the key apart).
 export const letterIban = (value) => { const rib = ribOfIban(value); return rib.length === 20 ? `TN59 ${rib.slice(0, 18)} ${rib.slice(18)}` : rib; };
 export const showIban = (value) => String(value || '').replace(/\s/g, '').toUpperCase().replace(/(.{4})(?=.)/g, '$1 ');

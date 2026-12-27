@@ -7,6 +7,7 @@ import { API_BASE_URL as API_URL } from "../../services/apiBase";
 import { isOfferedCompany } from "../../services/companyApi";
 import { listClients, normalizeClientRecord, rankClients } from "../../services/clientApi";
 import FlotteDialog from "../FlotteDialog/FlotteDialog";
+import { setFleet } from "../../services/flotteApi";
 import PoliceFictiveWizard, { storeDraft } from "../FlotteDialog/PoliceFictiveWizard";
 import { policeErrors, quittanceErrors, REQUIRED_POLICY_FIELDS } from "./policyValidation";
 import CarteVerteDialog, { CarteVerteSummary } from "../CarteVerteDialog/CarteVerteDialog";
@@ -561,19 +562,24 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
         const before = policeChanges(editing);
         const after = policeChanges(values);
         const changed = Object.fromEntries(Object.entries(after).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(before[key])));
-        if (!Object.keys(changed).length) { setEditing(null); setMessage("Aucune modification."); return; }
+        // « Police flotte »: not a field of the police update, saved apart (refused while vehicles are still in the fleet)
+        const flotteChanged = Boolean(values.flotte) !== Boolean(editing.flotte);
+        if (!Object.keys(changed).length && !flotteChanged) { setEditing(null); setMessage("Aucune modification."); return; }
         if (changed.etat !== undefined && changed.etat !== null && changed.etat.length !== 2) { setError("L’état est un code de 2 lettres (AN, RE, SS, RV)."); return; }
         setSaving(true);
         setError("");
         try {
-            const response = await fetch(`${API_URL}/api/polices/${encodeURIComponent(loadedRef.current.numInt)}`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json", ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
-                credentials: "include",
-                body: JSON.stringify(changed)
-            });
-            const result = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : "Impossible d’enregistrer les modifications.");
+            if (Object.keys(changed).length) {
+                const response = await fetch(`${API_URL}/api/polices/${encodeURIComponent(loadedRef.current.numInt)}`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json", ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
+                    credentials: "include",
+                    body: JSON.stringify(changed)
+                });
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : "Impossible d’enregistrer les modifications.");
+            }
+            if (flotteChanged) await setFleet(accessToken, loadedRef.current.numInt, Boolean(values.flotte));
             setEditing(null);
             await lookup({ num_int: loadedRef.current.numInt }, new AbortController().signal);
             setPolicesVersion(version => version + 1);
@@ -1355,7 +1361,8 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                 <div className="pf-check-row">
                     {check("Hors taxe", "hors_taxe")}
                     {check("Bonification", "participation")}
-                    {check("Police flotte", "flotte", fixed)}
+                    {/* a police stored becomes a police flotte (or back) in « Modifier »: saved by the flotte route */}
+                    {check("Police flotte", "flotte", fixed && !editing)}
                     {/* ticked: its date is today by default (still changeable) */}
                     <label className="pf-check">
                         <input type="checkbox" checked={values.revalorisation} disabled={locked || fixed}

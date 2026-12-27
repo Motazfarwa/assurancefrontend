@@ -14,7 +14,7 @@ export function sentAt(value) {
 
 // « Dernier envoi »: the box beside the client searched, with the date the last document of this kind (objet: memoire,
 // sinistre) was sent to that client and by which canal. refresh: changed after a send, to read it again.
-export default function LastSend({ code, objet, label = 'Dernier envoi', refresh = 0, className = '' }) {
+function useLastSend(code, objet, refresh) {
   const { accessToken } = useAuth();
   const [state, setState] = useState({ loading: true, dernier: null, error: false });
   const client = String(code || '').trim();
@@ -27,8 +27,21 @@ export default function LastSend({ code, objet, label = 'Dernier envoi', refresh
       .catch(() => { if (active) setState({ loading: false, dernier: null, error: true }); });
     return () => { active = false; };
   }, [accessToken, client, objet, refresh]);
+  return { client, ...state };
+}
+
+// The same date on one line, inside a client's box (the mémoire's client and each of its liens).
+export function LastSendLine({ code, objet, refresh = 0 }) {
+  const { client, loading, dernier, error } = useLastSend(code, objet, refresh);
   if (!client) return null;
-  const { loading, dernier, error } = state;
+  return <span className={`last-send-line ${dernier ? 'is-sent' : ''}`.trim()}>
+    {loading ? 'Dernier envoi : …' : error ? 'Dernier envoi : indisponible' : dernier ? `Envoyé le ${sentAt(dernier.date)} · ${CANAUX[dernier.canal] || dernier.canal}` : 'Jamais envoyé'}
+  </span>;
+}
+
+export default function LastSend({ code, objet, label = 'Dernier envoi', refresh = 0, className = '' }) {
+  const { client, loading, dernier, error } = useLastSend(code, objet, refresh);
+  if (!client) return null;
   return <div className={`last-send ${dernier ? 'is-sent' : ''} ${className}`.trim()} role="status" aria-label={`${label} du client ${client}`}>
     <small>{label}</small>
     {loading ? <b>…</b> : error ? <b>Indisponible</b> : dernier ? <>

@@ -7,10 +7,10 @@ import '../ExpertManagementModal/ExpertManagementModal.css';
 import '../AgencyUnpaidModal/AgencyUnpaidModal.css';
 import './EtatImpayeModal.css';
 import { AGENCY } from '../../data/agencyInfo';
-import { DEFAULT_MEMOIRE_MESSAGE, DEFAULT_MEMOIRE_SUBJECT, fillMemoire } from '../../data/messageTemplates';
+import { DEFAULT_MEMOIRE_MESSAGE, DEFAULT_MEMOIRE_SUBJECT, defaultsOf, fillMemoire, langOf, messageKind, templateKey } from '../../data/messageTemplates';
 import { getMessageType } from '../../services/fraisApi';
 import BulkSendDialog from './BulkSendDialog';
-import LastSend from '../LastSend/LastSend';
+import LastSend, { LastSendLine } from '../LastSend/LastSend';
 import { listBanques } from '../../services/banqueApi';
 import { agenceOfClient, agenceOfVille } from '../../data/agences';
 
@@ -580,21 +580,26 @@ function SendMemoireDialog({ client, rows, criteria, onClose }) {
   const [to, setTo] = useState('');
   const [subject, setSubject] = useState(() => fillMemoire(DEFAULT_MEMOIRE_SUBJECT, memoireValues(client, rows)));
   const [message, setMessage] = useState(() => defaultMessage(client, rows));
-  // the message saved in « Messages types » (onglet Mémoire de règlement) replaces the default (unless already changed here)
+  const typed = useRef(false); // the message typed here: the message type loaded does not replace it
+  // the language of the client: Italian for a client of Italian nationality (given with its contacts)
+  const lang = contacts ? langOf(contacts) : 'fr';
+  // the message saved in « Messages types » (onglet Mémoire de règlement, in the client's language) replaces the default
+  // (unless already changed here)
   useEffect(() => {
     let active = true;
-    const fallback = defaultMessage(client, rows);
-    getMessageType(accessToken, 'memoire')
-      .then((body) => {
-        if (!active) return;
-        const values = memoireValues(client, rows);
-        if (body?.message) setMessage((current) => (current === fallback ? fillMemoire(body.message, values) : current));
-        if (body?.sujet) setSubject(fillMemoire(body.sujet, values));
-      })
+    const values = memoireValues(client, rows);
+    const fallback = defaultsOf(messageKind('memoire'), lang);
+    const apply = (chosen) => {
+      if (!typed.current) setMessage(fillMemoire(chosen.message, values, lang));
+      setSubject(fillMemoire(chosen.sujet, values, lang));
+    };
+    if (lang !== 'fr') apply(fallback);
+    getMessageType(accessToken, templateKey('memoire', lang))
+      .then((body) => { if (active && body?.message) apply({ sujet: body.sujet || fallback.sujet, message: body.message }); })
       .catch(() => {});
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accessToken]);
+  }, [accessToken, lang]);
   const [state, setState] = useState({ busy: false, error: '', done: null });
   useEffect(() => {
     let active = true;
@@ -662,7 +667,8 @@ function SendMemoireDialog({ client, rows, criteria, onClose }) {
           {contacts && !options.length && <small>Aucun {email ? 'email' : 'numéro'} n’est enregistré sur la fiche du client : saisissez-le.</small>}
         </label>
         {email && <label className="eti-send-field"><span>Objet</span><input value={subject} maxLength={200} onChange={(event) => setSubject(event.target.value)} required /></label>}
-        <label className="eti-send-field"><span>Message</span><textarea rows={8} value={message} maxLength={email ? 4000 : 1000} onChange={(event) => setMessage(event.target.value)} /></label>
+        <label className="eti-send-field"><span>Message</span><textarea rows={8} value={message} maxLength={email ? 4000 : 1000} onChange={(event) => { typed.current = true; setMessage(event.target.value); }} /></label>
+        {lang === 'it' && <p className="eti-send-attachment" role="note">Client de nationalité italienne : message en italien.</p>}
         <p className="eti-send-attachment">Pièce jointe : <b>Mémoire de règlement (PDF)</b> · {rows.length} quittance{rows.length > 1 ? 's' : ''} · {money.format(total(rows))} TND
           <button type="button" className="eti-send-preview" onClick={preview}>Voir le PDF</button></p>
         {state.error && <p className="expert-error" role="alert">{state.error}</p>}
@@ -753,10 +759,10 @@ function EtatImpayePreview({ filtres = [], items: allItems, limit, detail, sans,
       <div className="eti-dossier-tabs">{dossiers.map((item, index) => (
         <button key={item.code_client} type="button" className={index === current ? 'is-current' : ''} onClick={() => setCurrent(index)} aria-current={index === current ? 'page' : undefined}>
           <small>{RELATIONS[item.relation]}</small><b>{item.code_client}</b> {item.nom_client}<em>{money.format(total(item.items))}</em>
+          {/* the date its mémoire was last sent to this client (by email or WhatsApp): the client searched and each lien */}
+          <LastSendLine code={item.code_client} objet="memoire" refresh={sentCount} />
         </button>
-      ))}
-      {/* the date its mémoire was last sent to the client shown (by email or WhatsApp) */}
-      <LastSend code={dossier?.code_client} objet="memoire" label="Dernier envoi du mémoire" refresh={sentCount} /></div>
+      ))}</div>
       <button type="button" className="expert-cancel" onClick={() => setCurrent(current + 1)} disabled={current === dossiers.length - 1} aria-label="Dossier suivant">▶</button>
     </nav>}
     {!dossiers && single && <nav className="eti-dossiers" aria-label="Dernier envoi"><LastSend code={single.code_client} objet="memoire" label="Dernier envoi du mémoire" refresh={sentCount} /></nav>}

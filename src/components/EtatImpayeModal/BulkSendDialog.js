@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { getMemoireContacts, getMemoireSendings, sendMemoire } from '../../services/unpaidApi';
 import { getMessageType } from '../../services/fraisApi';
-import { DEFAULT_MEMOIRE_MESSAGE, DEFAULT_MEMOIRE_SUBJECT, fillMemoire } from '../../data/messageTemplates';
+import { DEFAULT_MEMOIRE_MESSAGE, DEFAULT_MEMOIRE_SUBJECT, IT_MEMOIRE_MESSAGE, IT_MEMOIRE_SUBJECT, fillMemoire, langOf } from '../../data/messageTemplates';
 
 const money = new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const total = (rows) => rows.reduce((sum, row) => sum + Number(row.solde || 0), 0);
@@ -31,13 +31,16 @@ const canalOf = (body) => (CANALS.includes(body?.canal) ? body.canal
 
 // « Envoyer » of the Etat des impayés détaillé: the mémoire de règlement of every client shown, sent by the
 // « Type d'envoi » of its client file (email or WhatsApp) to the address / number stored there. Clients without one
-// are listed and skipped (nothing is made up). The message is the one of « Messages types » (onglet Mémoire de règlement).
+// are listed and skipped (nothing is made up). The message is the one of « Messages types » (onglet Mémoire de règlement);
+// the clients of Italian nationality get its Italian version.
 export default function BulkSendDialog({ clients, criteria, onClose }) {
   const { accessToken } = useAuth();
   // per client: { canal, to, options, selected, status, detail, lien }
   const [lines, setLines] = useState(() => Object.fromEntries(clients.map((client) => [client.code_client, { canal: '', to: '', options: [], selected: false, status: 'loading' }])));
   const [subject, setSubject] = useState(DEFAULT_MEMOIRE_SUBJECT);
   const [message, setMessage] = useState(DEFAULT_MEMOIRE_MESSAGE);
+  const [subjectIt, setSubjectIt] = useState(IT_MEMOIRE_SUBJECT);
+  const [messageIt, setMessageIt] = useState(IT_MEMOIRE_MESSAGE);
   const [phase, setPhase] = useState('ready'); // ready | confirm | sending | done
   const stopped = useRef(false);
   const [sentAt, setSentAt] = useState({ email: {}, whatsapp: {} }); // per canal: { code_client: date of the last mémoire sent }
@@ -48,6 +51,9 @@ export default function BulkSendDialog({ clients, criteria, onClose }) {
     getMessageType(accessToken, 'memoire')
       .then((body) => { if (!active) return; if (body?.message) setMessage(body.message); if (body?.sujet) setSubject(body.sujet); })
       .catch(() => {});
+    getMessageType(accessToken, 'memoire_it')
+      .then((body) => { if (!active) return; if (body?.message) setMessageIt(body.message); if (body?.sujet) setSubjectIt(body.sujet); })
+      .catch(() => {});
     CANALS.forEach((canal) => getMemoireSendings(accessToken, canal)
       .then((body) => { if (active) setSentAt((current) => ({ ...current, [canal]: { ...(body?.envois || {}), ...current[canal] } })); })
       .catch(() => {}));
@@ -56,13 +62,15 @@ export default function BulkSendDialog({ clients, criteria, onClose }) {
       let options = [];
       let canal = 'whatsapp';
       let type = client.type_client === 'S' ? 'S' : 'P';
+      let lang = 'fr';
       try {
         const body = await getMemoireContacts(accessToken, client.code_client);
         canal = canalOf(body);
+        lang = langOf(body);
         if (body?.type_client) type = body.type_client;
         options = (canal === 'email' ? body.emails : body.telephones) || [];
       } catch { options = []; }
-      if (active) update(client.code_client, { canal, type, options, to: options[0] || '', selected: options.length > 0, status: options.length ? 'pending' : 'none' });
+      if (active) update(client.code_client, { canal, type, lang, options, to: options[0] || '', selected: options.length > 0, status: options.length ? 'pending' : 'none' });
     });
     return () => { active = false; stopped.current = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -83,6 +91,8 @@ export default function BulkSendDialog({ clients, criteria, onClose }) {
   const noneSelected = !selectable.some((line) => line.selected);
   const selectAll = (selected) => setLines((current) => Object.fromEntries(Object.entries(current).map(([code, line]) => [code, line.options?.length ? { ...line, selected } : line])));
   const anyEmail = list.some((line) => line.canal === 'email');
+  const italians = list.filter((line) => line.lang === 'it');
+  const anyEmailIt = italians.some((line) => line.canal === 'email');
   const counts = list.reduce((sum, line) => ({ ...sum, [line.status]: (sum[line.status] || 0) + 1 }), {});
 
   async function sendAll() {
@@ -93,8 +103,10 @@ export default function BulkSendDialog({ clients, criteria, onClose }) {
       const code = line.client.code_client;
       update(code, { status: 'sending', detail: '' });
       const values = valuesOf(line.client);
+      const it = line.lang === 'it'; // a client of Italian nationality: the message in Italian
       try {
-        const result = await sendMemoire(accessToken, code, { canal: line.canal, destinataire: line.to.trim(), sujet: fillMemoire(subject, values), message: fillMemoire(message, values), ...criteria });
+        const result = await sendMemoire(accessToken, code, { canal: line.canal, destinataire: line.to.trim(),
+          sujet: fillMemoire(it ? subjectIt : subject, values, line.lang), message: fillMemoire(it ? messageIt : message, values, line.lang), ...criteria });
         if (result.envoye) setSentAt((current) => ({ ...current, [line.canal]: { ...current[line.canal], [code]: result.date_envoi || new Date().toISOString() } }));
         update(code, result.envoye
           ? { status: 'sent', detail: result.destinataire }
@@ -117,6 +129,11 @@ export default function BulkSendDialog({ clients, criteria, onClose }) {
         {anyEmail && <label className="eti-send-field"><span>Objet (email)</span><input value={subject} maxLength={200} onChange={(event) => setSubject(event.target.value)} /></label>}
         <label className="eti-send-field"><span>Message (les codes {'{client}'}, {'{date}'}, {'{quittances}'}, {'{nombre}'}, {'{total}'} sont remplacés pour chaque client)</span>
           <textarea rows={6} value={message} maxLength={1000} onChange={(event) => setMessage(event.target.value)} /></label>
+        {italians.length > 0 && <>
+          {anyEmailIt && <label className="eti-send-field"><span>Objet en italien (email)</span><input value={subjectIt} maxLength={200} onChange={(event) => setSubjectIt(event.target.value)} /></label>}
+          <label className="eti-send-field"><span>Message en italien · {italians.length} client{italians.length > 1 ? 's' : ''} de nationalité italienne (marqués IT)</span>
+            <textarea rows={6} value={messageIt} maxLength={1000} onChange={(event) => setMessageIt(event.target.value)} aria-label="Message en italien" /></label>
+        </>}
       </> : null}
 
       <div className="eti-bulk-summary" role="status">
@@ -135,9 +152,9 @@ export default function BulkSendDialog({ clients, criteria, onClose }) {
           <thead><tr><th aria-label="Envoyer" /><th>Client</th><th className="eti-num">Impayé</th><th>Envoi</th><th>Email / numéro</th><th>Date envoi</th></tr></thead>
           {sections.map((section) => <tbody key={section.type} aria-label={section.title}>
             <tr className="eti-bulk-section"><th colSpan={6} scope="rowgroup">{section.title} <small>· {section.lines.length} client{section.lines.length > 1 ? 's' : ''}</small></th></tr>
-            {section.lines.map(({ client, canal, to, options, selected, status, detail, lien }) => <tr key={client.code_client} className={`is-${status}`}>
+            {section.lines.map(({ client, canal, to, options, selected, status, detail, lien, lang }) => <tr key={client.code_client} className={`is-${status}`}>
             <td><input type="checkbox" checked={selected} disabled={!options.length || phase !== 'ready'} onChange={(event) => update(client.code_client, { selected: event.target.checked })} aria-label={`Envoyer à ${client.code_client}`} /></td>
-            <td><b>{client.code_client}</b> {client.nom_client}</td>
+            <td><b>{client.code_client}</b> {client.nom_client}{lang === 'it' && <small className="eti-bulk-lang" title="Nationalité italienne : message en italien"> IT</small>}</td>
             <td className="eti-num">{money.format(total(client.rows))}</td>
             <td>{LABEL[canal] || '…'}</td>
             <td>{options.length > 1 && phase === 'ready'

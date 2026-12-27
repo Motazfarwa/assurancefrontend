@@ -4,7 +4,7 @@ import { getCashAdjustment, getCashPeriods, getCashSheet, getCompanyAccounts, li
 import { listTransferAccounts, saveTransferAccount } from '../../services/virementApi';
 import { cashSheetLines, journalDay } from '../JournalModal/FeuilleCaisse';
 import NewWindow, { openReportWindow } from '../NewWindow/NewWindow';
-import { amountSentence, completeRib, ibanOfRib, ibanOk, letterIban, ribBy4, ribOfIban, ribOk, showRib } from './virement';
+import { RS_APART, amountSentence, completeRib, ibanOfRib, ibanOk, letterIban, ribBy4, ribOfIban, ribOk, showRib } from './virement';
 import './OrdreVirement.css';
 
 const formatDate = (value) => (value ? String(value).slice(0, 10).split('-').reverse().join('/') : '');
@@ -25,7 +25,7 @@ const AGENCY = '0'; // the agency's own account, the same for every compagnie
 // MAGHREBIA and BH: the RS on the commission is kept from the solde and transferred apart to the agency (every feuille of
 // 2026 in the sorties diverses: « FC BH », « COM FC BH », « RS COM FC BH »), then paid by the agency to the compagnie:
 // 4 ordres per feuille, as the agency's Word letters (FC, COMM, Agence RS COMM, RS COMM); sometimes for LLOYD, never others.
-const RS_APART = ['3', '14'];
+// (RS_APART, in virement.js: also used by the « Détails » of the feuille de caisse)
 // The letterhead of the agency's ordres de virement (as its Word letters): the logo on top, the address in the footer.
 export const LOGO = `${process.env.PUBLIC_URL || ''}/logos/cabinet-jemmali.png`;
 

@@ -9,7 +9,8 @@ jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 't',
 jest.mock('../../services/unpaidApi', () => ({
   getUnpaidStatement: jest.fn(), getRecoveryRate: jest.fn(), getClientLinks: jest.fn(), listStatementCompanies: () => Promise.resolve({ items: [] }),
   getMemoireContacts: jest.fn(), sendMemoire: jest.fn(), downloadMemoirePdf: jest.fn(), fetchMemoirePdf: jest.fn(), saveFile: jest.fn(),
-  getLastSending: () => Promise.resolve({ dernier: null }),
+  // the client 1567 was sent its mémoire; the others never
+  getLastSending: (token, code) => Promise.resolve({ dernier: code === '1567' ? { date: '2026-12-20T09:05:00', canal: 'email', destinataire: 'x@y.tn' } : null }),
 }));
 jest.mock('../../services/banqueApi', () => ({ listBanques: jest.fn() }));
 jest.mock('../../services/reglementClientApi', () => ({ getClientReglements: jest.fn(() => Promise.resolve({ client: null })) }));
@@ -407,3 +408,14 @@ test('« Total client »: the clients whose total is between two amounts, or abo
   expect(screen.queryByText('BETA')).not.toBeInTheDocument();
   expect(screen.getByLabelText('Critères')).toHaveTextContent(/Total client : supérieur à 1\s000,000 TND/);
 });
+
+test('a client searched with a lien: each box shows its own last sending of the mémoire', async () => {
+  getClientLinks.mockResolvedValue({ client: { code_client: '91', nom_client: 'BOUKER TAHAR' }, liens: [{ code_client: '1567', nom_client: 'JEMMALI KHALED', relation: 'lien' }] });
+  render(<EtatImpayeModal onClose={() => {}} />);
+  fireEvent.change(screen.getByLabelText(/Code client/i), { target: { value: '91' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  const nav = await screen.findByRole('navigation', { name: 'Client et ses liens' }, { timeout: 5000 });
+  const [client, lien] = within(nav).getAllByRole('button').filter((button) => /\d/.test(button.textContent) && !/[◀▶]/.test(button.textContent));
+  expect(await within(client).findByText('Jamais envoyé')).toBeInTheDocument();
+  expect(await within(lien).findByText(/Envoyé le 20\/12\/2026 09:05 · Email/)).toBeInTheDocument();
+}, 15000);

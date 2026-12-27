@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { getClientByCode, searchClients } from '../../services/clientApi';
 import {
-  createSinistre, extractSinistre, findClaimPolicy, getSinistre, getSinistreLookups, listClientPolicies, listSinistres, nextSinistreNumber, updateSinistre,
+  createSinistre, deleteSinistre, extractSinistre, findClaimPolicy, getSinistre, getSinistreLookups, listClientPolicies, listSinistres, nextSinistreNumber, updateSinistre,
 } from '../../services/sinistreApi';
 import { listAccounts } from '../../services/chequeApi';
 import { showToast } from '../../services/toast';
@@ -14,6 +14,7 @@ import { SendDialog } from '../QuittancesModal/QuittancePrintPreview';
 import '../QuittancesModal/QuittancePrintPreview.css';
 import { drawSinistre, sinistreVars } from './sinistrePdf';
 import LastSend from '../LastSend/LastSend';
+import { getLastSending } from '../../services/unpaidApi';
 import './SinistreModal.css';
 
 // The journal day of a date: the 15th until the 15th, then the last day of the month (the feuille de caisse it goes in).
@@ -297,7 +298,8 @@ const statusOf = (row) => (row.Cloture ? ['Clôturé', 'is-closed'] : row.Regle 
 // vehicle: { num_imat, code_client, nom_client } of a police flotte: the claim is on that vehicle and its client.
 // onSaved(numero) runs once a claim is stored.
 export default function SinistreModal({ onClose, mode = 'manage', moduleId = '620', clientCode = '', policyNumber = '', vehicle, onSaved, onNavigate, available }) {
-  const { accessToken } = useAuth();
+  const { accessToken, user } = useAuth();
+  const isAdmin = Boolean(user?.isAdmin);
   const fileInput = useRef(null);
   const [addingExpert, setAddingExpert] = useState(false);
   const [lookups, setLookups] = useState({ responsabilites: [], types_sinistre: [], branches: [], compagnies: [], compagnies_adverses: [], experts: [], garanties: [], types_degats: [], etapes: [], urgences: [] });
@@ -321,6 +323,8 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
   const [message, setMessage] = useState(null); // { kind: 'error' | 'info', text }
   // A claim just created: the popup that offers to send it to the client (email / WhatsApp), with its PDF.
   const [sendOffer, setSendOffer] = useState(null);
+  // the sinistre shown was never sent to its client (by its N°, sendings recorded since it is kept): « Envoyer » shown
+  const [unsent, setUnsent] = useState(false);
   const [sentCount, setSentCount] = useState(0); // a sinistre sent: its « Dernier envoi » read again
   // Module 620 opens on a new claim ("Lister" shows the list); from a client file it opens on that client's claims.
   const [list, setList] = useState(() => (mode === 'manage' && clientCode ? newList(clientCode) : null));
@@ -399,6 +403,36 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
     autoNumber.current = '';
     setForm(blank()); setCurrent(''); setDirty(false); setTried(false); setClientPolicies([]); setTab('sinistre'); setReglement(null); setMessage(null);
   }
+  // Was the sinistre shown already sent to its client? (asked again after each sending)
+  const sendCode = String(form.Code_Client || '').trim();
+  useEffect(() => {
+    setUnsent(false);
+    if (!current || !sendCode) return undefined;
+    let active = true;
+    getLastSending(accessToken, sendCode, 'sinistre', current)
+      .then((body) => { if (active) setUnsent(!body?.dernier); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [accessToken, current, sendCode, sentCount]);
+
+  // « Supprimer » (the administrator only): the sinistre and its suivi; refused by the server when its règlement is in
+  // the dépenses.
+  async function removeClaim() {
+    if (!current || !window.confirm(`Supprimer définitivement le sinistre N° ${current} et son suivi ?`)) return;
+    setBusy(true);
+    try {
+      await deleteSinistre(accessToken, current);
+      const numero = current;
+      autoNumber.current = '';
+      setForm(blank()); setCurrent(''); setEditing(false); setDirty(false); setTried(false); setClientPolicies([]); setTab('sinistre'); setReglement(null);
+      setMessage({ kind: 'success', text: `Sinistre N° ${numero} supprimé.` });
+    } catch (error) {
+      setMessage({ kind: 'error', text: error.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   // Another module (Gestion des polices / quittances): this one closes, after confirmation when it has changes.
   const goTo = onNavigate ? (id) => { if (confirmLeave()) onNavigate(id); } : undefined;
 
@@ -693,7 +727,7 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
 
   // After a claim is created: what is sent to its client (names, not codes), and the popup asking to send it. The client
   // is the one of the form, else the one the server stored (from the police); no client: nothing is offered.
-  async function offerSending(numero, saved) {
+  async function offerSending(numero, saved, created = true) {
     const labelOf = (list, id) => (String(id ?? '').trim() && String(id) !== '0' ? (list.find((option) => String(option.id) === String(id))?.label || '') : '');
     let code = String(saved.Code_Client || '').trim();
     let nom = String(saved.nom_client || '').trim();
@@ -707,7 +741,7 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
       compagnie: labelOf(lookups.compagnies, saved.Code_Compagnie_Assure), branche: labelOf(lookups.branches, saved.Code_Type_Branche),
       type: labelOf(lookups.types_sinistre, saved.Type_Sinistre) || saved.Type_Sinistre, garantie: saved.Garantie, typeDegats: saved.Type_Degats,
       degats: saved.Degats, tiers: saved.Tiers1, compagnieAdverse: labelOf(lookups.compagnies_adverses, saved.Code_Compagnie_Advers1),
-      numeroAdverse: saved.Num_Sinistre_Compagnie_Advers1,
+      numeroAdverse: saved.Num_Sinistre_Compagnie_Advers1, created,
     });
   }
 
@@ -858,6 +892,8 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
           </>}
           <button type="button" className="snr-tool snr-submit" onClick={() => save({ reset: true })} disabled={busy || scanning || (!dirty && Boolean(current))} title="Enregistre le sinistre puis vide le formulaire pour un nouveau sinistre">{busy && !current ? 'Patientez…' : 'Soumettre'}</button>
           <button type="button" className="snr-tool" onClick={() => setList(newList(clientCode))} disabled={busy}>Lister</button>
+          {current && unsent && !dirty && !sendOffer && <button type="button" className="snr-tool" onClick={() => offerSending(current, form, false)} disabled={busy || scanning} title="Ce sinistre n’a pas encore été envoyé au client">Envoyer</button>}
+          {current && isAdmin && <button type="button" className="snr-tool snr-danger" onClick={removeClaim} disabled={busy || scanning} title="Supprimer ce sinistre (administrateur)">Supprimer</button>}
           <button type="button" className="snr-tool" onClick={startNew} disabled={busy || scanning || (!current && !dirty)} title="Vider le formulaire pour saisir un nouveau sinistre">＋ Nouveau sinistre</button>
           {!current && <button type="button" className="snr-tool" onClick={() => setList(newList(clientCode))} disabled={busy} title="Choisissez dans la liste le sinistre à modifier">Modifier</button>}
           {message && <p className={`snr-message is-${message.kind}`} role={message.kind === 'error' ? 'alert' : 'status'} title={message.text}>{message.text}</p>}
@@ -1139,9 +1175,10 @@ export default function SinistreModal({ onClose, mode = 'manage', moduleId = '62
         getSinistreLookups(accessToken).then((data) => setLookups((current) => ({ ...current, experts: data.experts || current.experts }))).catch(() => {});
       }} />}
       {sendOffer && <SendDialog code={sendOffer.client.code} title={`Envoyer le sinistre N° ${sendOffer.numero} au client`}
-        intro={`Sinistre N° ${sendOffer.numero} créé. Voulez-vous l’envoyer au client ${sendOffer.client.code}${sendOffer.client.nom ? ` ${sendOffer.client.nom}` : ''} par WhatsApp ou par email ?`}
+        reference={sendOffer.numero}
+        intro={`Sinistre N° ${sendOffer.numero}${sendOffer.created ? ' créé' : ' non encore envoyé'}. Voulez-vous l’envoyer au client ${sendOffer.client.code}${sendOffer.client.nom ? ` ${sendOffer.client.nom}` : ''} par WhatsApp ou par email ?`}
         fichier={`Sinistre ${sendOffer.numero.replace(/[^\w .-]/g, '')}.pdf`}
-        template="sinistre" vars={() => sinistreVars(sendOffer)} makePdf={() => Promise.resolve(new Blob([drawSinistre(sendOffer, frenchDate(today()))], { type: 'application/pdf' }))}
+        template="sinistre" vars={(values, lang) => sinistreVars(sendOffer, lang)} makePdf={() => Promise.resolve(new Blob([drawSinistre(sendOffer, frenchDate(today()))], { type: 'application/pdf' }))}
         closeLabel="Ne pas envoyer" sent="Sinistre envoyé" onClose={() => { setSendOffer(null); setSentCount((count) => count + 1); }} />}
       {importFile && <DocumentImportDialog file={importFile} kicker={`SINISTRES · MODULE ${moduleId} · IMPORT`} title="Importer un constat / une déclaration" read={(onProgress) => extractSinistre(accessToken, importFile, onProgress)} summarize={summarizeImport} applyLabel="Appliquer au dossier" onApply={applyImport} onClose={() => setImportFile(null)} />}
     </div>

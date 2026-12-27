@@ -204,3 +204,17 @@ test('« Rechercher un N° police » keeps only the polices whose number contain
   fireEvent.change(within(table).getByRole('searchbox', { name: 'Rechercher un N° police' }), { target: { value: '999' } });
   expect(within(table).getByText('Aucune police ne correspond à « 999 »')).toBeInTheDocument();
 });
+
+test('« Police flotte » can be ticked in « Modifier »: saved by the flotte route, not with the police', async () => {
+  await openClient();
+  const box = await screen.findByRole('checkbox', { name: 'Police flotte' });
+  expect(box).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Modifier' }));
+  expect(box).not.toBeDisabled();
+  fireEvent.click(box);
+  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+  await waitFor(() => expect(puts).toHaveLength(1));
+  expect(puts[0].url).toMatch(/\/api\/flotte\/A1$/);
+  expect(puts[0].body).toEqual({ flotte: true });
+  expect(await screen.findByText('Police 053202535665 modifiée.')).toBeInTheDocument();
+});

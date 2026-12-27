@@ -138,7 +138,7 @@ function MonthlyTable({ salaries, bailleurs }) {
   });
   const lines = MONTHS.map((_, month) => line(month));
   const keys = ['brut', 'cnss', 'imposable', 'irpp', 'css', 'loyer', 'rs'];
-  return <table className="dmi-table dem-annexe">
+  return <table className="dmi-table dem-annexe dem-recap">
     <thead><tr><th className="dmi-label">Mois</th><th>Salaires bruts</th><th>CNSS</th><th>Salaires imposables</th><th>Retenue IRPP</th><th>CSS</th><th>Loyers bruts</th><th>RS loyers</th><th>Total retenues</th></tr></thead>
     <tbody>{lines.map((item, month) => <tr key={month}><td>{MONTHS[month]}</td>{keys.map((key) => <td key={key} className="num">{formatAmount(item[key])}</td>)}<td className="num">{formatAmount(round3(item.irpp + item.css + item.rs))}</td></tr>)}</tbody>
     <tfoot><tr><td>TOTAL</td>{keys.map((key) => <td key={key} className="num">{formatAmount(sum(lines.map((item) => item[key])))}</td>)}<td className="num">{formatAmount(sum(lines.map((item) => item.irpp + item.css + item.rs)))}</td></tr></tfoot>

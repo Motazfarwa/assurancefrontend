@@ -128,6 +128,9 @@
 .jrn-detail-steps { width: 100%; margin: 18px 0 0; border-collapse: collapse; font-size: 11.5px; }
 .jrn-detail-steps td { padding: 1px 6px; }
 .jrn-detail-steps td.num { text-align: right; font-variant-numeric: tabular-nums; }
+/* « Virement   15 / DÉCEMBRE / 2026 » under the montant à verser and the RS nette, as the company's sheet */
+.jrn-detail-virement { display: flex; gap: 14px; align-items: baseline; margin: 4px 0 6px; padding: 0 6px; font-size: 11.5px; }
+.jrn-detail-virement b { min-width: 120px; }
 .jrn-detail-result { box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; width: 100%; margin: 8px 0 0; padding: 6px 6px 0; border-top: 1px solid #333; font-size: 12px; }
 .jrn-detail-box { padding: 1px 16px; border: 1.5px solid #111; }
 .jrn-details h4 { margin: 22px 0 0 6px; font-size: 12px; }
@@ -361,3 +364,30 @@
 /* a line of the imported file the database could not take (quittance not found…): shown on screen, not printed */
 .jrn-sheet-table tr.jrn-unsaved td { background: #fff4e5; color: #93600a; }
 @media print { .jrn-sheet-table tr.jrn-unsaved { display: none; } }
+/* État des comptes client, Détail: each client framed, the same columns in every table, the totals as rows; A4 portrait */
+.jrn-accounts-detail { margin-top: 12px; }
+.jrn-accounts-detail .jrn-account-client { margin: 0 0 12px; padding: 0 0 10px; border-bottom: 0; break-inside: auto; }
+.jrn-accounts-detail .jrn-account-client h2 { justify-content: space-between; margin: 0 0 6px; padding: 5px 8px; border: 1px solid #333; background: #eef2f3; font-size: 12px; break-after: avoid; }
+.jrn-accounts-detail .jrn-account-client h2 b { margin-right: 6px; }
+.jrn-accounts-detail .jrn-account-client h3 { margin: 8px 0 3px; font-size: 11px; break-after: avoid; }
+.jrn-accounts-detail .jrn-account-client h3 small { font-weight: 400; color: #555; }
+.jrn-accounts-detail .jrn-account-lines { width: 100%; min-width: 0; table-layout: fixed; }
+.jrn-accounts-detail .jrn-account-lines th { background: #f3f5f6; font-weight: 700; }
+.jrn-accounts-detail .jrn-account-lines td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jrn-accounts-detail .jrn-account-lines tfoot td { font-weight: 700; background: #fafafa; }
+.jrn-accounts-detail .jrn-account-lines tr { break-inside: avoid; }
+.jrn-accounts-detail .jrn-account-sum { margin-top: 4px; }
+.jrn-accounts-detail .jrn-account-sum td { border-width: 1.5px; font-weight: 700; background: #eef2f3; }
+.jrn-accounts-detail .jrn-account-sum.is-grand { margin-top: 14px; font-size: 11px; }
+.jrn-accounts-detail .jrn-account-sum.is-grand th { border-top: 2px solid #111; }
+.jrn-accounts-detail .jrn-account-sum.is-grand td { border-width: 2px; background: #e2e8ea; }
+.jrn-accounts-detail .jrn-c-date { width: 13%; }
+.jrn-accounts-detail .jrn-c-police { width: 19%; }
+.jrn-accounts-detail .jrn-c-quittance { width: 20%; }
+.jrn-accounts-detail .jrn-c-amount { width: 16%; }
+@media print {
+  @page jrnCli { size: A4 portrait; margin: 12mm 12mm 14mm; }
+  .jrn-accounts-sheet { page: jrnCli; }
+  .jrn-accounts-detail .jrn-account-lines thead { display: table-header-group; }
+  .jrn-accounts-detail .jrn-account-client h2, .jrn-accounts-detail .jrn-account-lines th, .jrn-accounts-detail .jrn-account-sum td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

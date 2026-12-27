@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { getMemoireContacts, sendQuittance } from '../../services/unpaidApi';
 import { getMessageType } from '../../services/fraisApi';
-import { DEFAULT_QUITTANCE_MESSAGE, fillTemplate, messageKind } from '../../data/messageTemplates';
+import { DEFAULT_QUITTANCE_MESSAGE, defaultsOf, fillTemplate, langOf, messageKind, templateKey } from '../../data/messageTemplates';
 import { formatAmount, parseAmount } from '../DeclarationImpotModal/DeclarationImpotModal';
 import { PAYMENT_MODES, amountsOf, loadQuittancePrint, paymentOf, quittancePdfBlob } from './quittancePdf';
 import './QuittancePrintPreview.css';
@@ -45,19 +45,21 @@ function blobToBase64(blob) {
 // client: the contacts of its file, the message built from the fields shown (modifiable), the PDF attached.
 // fields: [[key, label, value]] put in the message by messageOf(values); none: the message only.
 // template: the key of the message written in « Messages types » (sinistre, quittance, polices): the message and the
-// subject are that one (its default until saved), filled with vars(values) — the fields and the values of this sending.
+// subject are that one (its default until saved), filled with vars(values, lang) — the fields and the values of this sending.
+// A client of Italian nationality (langue 'it' given with its contacts) gets the Italian version of the message.
 // intro: a line above the form (a question: « Envoyer … ? »); closeLabel: the button that closes without sending; sent: what
 // the notice says was sent (« Quittance envoyée »).
-export function SendDialog({ code, title, intro, fichier, subject: initialSubject = '', fields = [], messageOf, template, vars = (values) => values, makePdf, onClose, closeLabel = 'Fermer', sent = 'Quittance envoyée' }) {
+export function SendDialog({ code, title, intro, fichier, subject: initialSubject = '', fields = [], messageOf, template, reference = '', vars = (values) => values, makePdf, onClose, closeLabel = 'Fermer', sent = 'Quittance envoyée' }) {
   const { accessToken } = useAuth();
   const kind = template ? messageKind(template) : null;
   const [contacts, setContacts] = useState(null); // { emails, telephones, canal }
   const [canal, setCanal] = useState('whatsapp');
   const [to, setTo] = useState('');
   const [values, setValues] = useState(() => Object.fromEntries(fields.map(([key, , value]) => [key, value])));
-  const [model, setModel] = useState(() => (kind ? { sujet: kind.sujet, message: kind.message } : null)); // the message type
-  const messageFrom = (current, chosen = model) => (chosen ? fillTemplate(chosen.message, vars(current)) : messageOf(current));
-  const subjectFrom = (current, chosen = model) => (chosen ? fillTemplate(chosen.sujet, vars(current)) : initialSubject);
+  const [lang, setLang] = useState('fr'); // the language of the client (its nationality)
+  const [model, setModel] = useState(() => (kind ? defaultsOf(kind) : null)); // the message type
+  const messageFrom = (current, chosen = model, language = lang) => (chosen ? fillTemplate(chosen.message, vars(current, language)) : messageOf(current));
+  const subjectFrom = (current, chosen = model, language = lang) => (chosen ? fillTemplate(chosen.sujet, vars(current, language)) : initialSubject);
   const [message, setMessage] = useState(() => messageFrom(values));
   const [edited, setEdited] = useState(false); // the message typed: no longer rebuilt from the fields
   const [subject, setSubject] = useState(() => subjectFrom(values));
@@ -72,6 +74,7 @@ export function SendDialog({ code, title, intro, fichier, subject: initialSubjec
       .then((body) => {
         if (!active) return;
         setContacts(body);
+        setLang(langOf(body));
         const chosen = body.canal === 'email' ? 'email' : 'whatsapp';
         setCanal(chosen);
         setTo(((chosen === 'email' ? body.emails : body.telephones) || [])[0] || '');
@@ -80,22 +83,24 @@ export function SendDialog({ code, title, intro, fichier, subject: initialSubjec
     return () => { active = false; };
   }, [accessToken, code]);
 
-  // the message type saved on the server replaces the default, unless the message was already typed here
+  // the message type saved on the server (in the language of the client) replaces the default, unless the message was
+  // already typed here
   useEffect(() => {
     if (!kind) return undefined;
     let active = true;
-    getMessageType(accessToken, kind.cle)
-      .then((body) => {
-        if (!active || !body?.message) return;
-        const saved = { sujet: body.sujet || kind.sujet, message: body.message };
-        setModel(saved);
-        if (!typed.current.message) setMessage(fillTemplate(saved.message, vars(values)));
-        if (!typed.current.subject) setSubject(fillTemplate(saved.sujet, vars(values)));
-      })
+    const apply = (chosen) => {
+      setModel(chosen);
+      if (!typed.current.message) { setMessage(messageFrom(values, chosen, lang)); setEdited(false); }
+      if (!typed.current.subject) setSubject(subjectFrom(values, chosen, lang));
+    };
+    const fallback = defaultsOf(kind, lang);
+    if (lang !== 'fr') apply(fallback);
+    getMessageType(accessToken, templateKey(kind.cle, lang))
+      .then((body) => { if (active && body?.message) apply({ sujet: body.sujet || fallback.sujet, message: body.message }); })
       .catch(() => {}); // the default stays
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accessToken, kind?.cle]);
+  }, [accessToken, kind?.cle, lang]);
 
   const options = contacts ? (canal === 'email' ? contacts.emails : contacts.telephones) || [] : [];
   const setField = (key) => (event) => {
@@ -110,7 +115,7 @@ export function SendDialog({ code, title, intro, fichier, subject: initialSubjec
     setState({ sending: true, error: '', notice: '' });
     try {
       const blob = await makePdf();
-      const result = await sendQuittance(accessToken, code, { canal, destinataire: to.trim(), sujet: subject.trim(), message, fichier, pdf: await blobToBase64(blob), ...(template ? { objet: template } : {}) });
+      const result = await sendQuittance(accessToken, code, { canal, destinataire: to.trim(), sujet: subject.trim(), message, fichier, pdf: await blobToBase64(blob), ...(template ? { objet: template } : {}), ...(reference ? { reference } : {}) });
       if (result.envoye) { setState({ sending: false, error: '', notice: `${sent} à ${result.destinataire}.` }); setDone(true); return; }
       // no direct WhatsApp sending: WhatsApp opens with the message, the PDF is downloaded to attach there
       const url = URL.createObjectURL(blob);
@@ -129,6 +134,7 @@ export function SendDialog({ code, title, intro, fichier, subject: initialSubjec
     <section className="qprint-send" role="dialog" aria-modal="true" aria-label={title}>
       <header><strong>{title}</strong><button type="button" className="qprint-secondary" onClick={onClose} aria-label="Fermer l’envoi">×</button></header>
       {intro && <p className="qprint-send-intro">{intro}</p>}
+      {kind && lang === 'it' && <p className="qprint-send-intro" role="note">Client de nationalité italienne : message en italien.</p>}
       <div className="qprint-send-grid">
         <label><span>Envoyer par</span><select value={canal} onChange={(event) => chooseCanal(event.target.value)}><option value="whatsapp">WhatsApp</option><option value="email">Email</option></select></label>
         <label className="qprint-wide"><span>{canal === 'email' ? 'Adresse email' : 'N° WhatsApp'}</span>

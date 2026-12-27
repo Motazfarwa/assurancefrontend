@@ -5,3 +5,7 @@
 .last-send.is-sent { border-style: solid; border-color: #9cc9bf; background: #eef7f4; color: #1f5148; }
 .last-send.is-sent small, .last-send.is-sent span { color: #4f7d73; }
 @media print { .last-send { display: none; } }
+/* the one-line version, inside a client's box (mémoire: the client and each lien) */
+.last-send-line { display: block; margin-top: 2px; color: #8a6116; font-size: 10px; font-weight: 600; white-space: nowrap; }
+.last-send-line.is-sent { color: #217667; }
+@media print { .last-send-line { display: none; } }

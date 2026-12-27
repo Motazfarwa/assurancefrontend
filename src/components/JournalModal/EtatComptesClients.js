@@ -66,26 +66,36 @@ function SummaryTable({ data }) {
   </table>;
 }
 
-// Détail (every user; the only one an employee gets): each client, each of its companies, the quittances and their primes.
-function DetailTables({ data }) {
+// The same columns for every table of the detail, so the amounts line up from one company and one client to the next.
+const DetailCols = () => <colgroup><col className="jrn-c-date" /><col className="jrn-c-police" /><col className="jrn-c-quittance" /><col className="jrn-c-amount" /><col className="jrn-c-amount" /><col className="jrn-c-amount" /></colgroup>;
+
+// Détail (every user; the only one an employee gets): each client in its frame, each of its companies with its
+// quittances (échéance, police, quittance, prime, réglé, reste), the total of the client, then the total général.
+export function DetailTables({ data }) {
   const clients = useMemo(() => groupAccountLines(data.lines), [data.lines]);
   if (!clients.length) return <p className="jrn-sheet-state">Aucun mouvement pour ces critères.</p>;
   return <div className="jrn-accounts-detail">
     {clients.map((client) => <section className="jrn-account-client" key={client.code}>
-      <h2><span>Code client : {client.code}</span><span>Nom client : {client.nom || '—'}</span></h2>
+      <h2><span><b>Client</b> {client.code}</span><span>{client.nom || '—'}</span></h2>
       {client.companies.map((company) => <Fragment key={company.name}>
-        <h3>Compagnie : {company.name}</h3>
+        <h3>Compagnie : {company.name} <small>({company.lines.length} quittance{company.lines.length > 1 ? 's' : ''})</small></h3>
         <table className="jrn-sheet-table jrn-account-lines">
-          <thead><tr><th>Date</th><th>N° Police</th><th>N° Quittance</th><th>Primes</th><th>Réglé</th><th>Reste à payer</th></tr></thead>
-          <tbody>{company.lines.map((line) => <tr key={line.num_quittance}><td>{formatDate(line.echeance)}</td><td>{line.num_police}</td><td>{line.num_quittance}</td><td className="num">{fmt(line.prime)}</td><td className="num">{fmt(line.regle)}</td><td className="num">{fmt(line.reste)}</td></tr>)}</tbody>
+          <DetailCols />
+          <thead><tr><th>Échéance</th><th>N° Police</th><th>N° Quittance</th><th>Prime</th><th>Réglé</th><th>Reste à payer</th></tr></thead>
+          <tbody>{company.lines.map((line) => <tr key={line.num_quittance}><td className="jrn-center">{formatDate(line.echeance)}</td><td>{line.num_police}</td><td>{line.num_quittance}</td><td className="num">{fmt(line.prime)}</td><td className="num">{fmt(line.regle)}</td><td className="num">{fmt(line.reste)}</td></tr>)}</tbody>
           <tfoot><tr><td colSpan={3}>Total {company.name}</td><td className="num">{fmt(company.total)}</td><td className="num">{fmt(company.regle)}</td><td className="num">{fmt(company.reste)}</td></tr></tfoot>
         </table>
       </Fragment>)}
-      <p className="jrn-account-total"><span>Total {client.nom || client.code}</span><strong>{fmt(client.total)}</strong></p>
-      <p className="jrn-account-total"><span>Réglé · Reste à payer</span><strong>{fmt(client.regle)} · {fmt(client.reste)}</strong></p>
+      <table className="jrn-sheet-table jrn-account-lines jrn-account-sum">
+        <DetailCols />
+        <tbody><tr><td colSpan={3}>Total client {client.code}{client.companies.length > 1 ? ` (${client.companies.length} compagnies)` : ''}</td><td className="num">{fmt(client.total)}</td><td className="num">{fmt(client.regle)}</td><td className="num">{fmt(client.reste)}</td></tr></tbody>
+      </table>
     </section>)}
-    <p className="jrn-account-total is-grand"><span>Total général ({clients.length} client{clients.length > 1 ? 's' : ''})</span><strong>{fmt(data.total)}</strong></p>
-    {data.total_reste != null && <p className="jrn-account-total is-grand"><span>Réglé · Reste à payer</span><strong>{fmt(data.total_regle)} · {fmt(data.total_reste)}</strong></p>}
+    <table className="jrn-sheet-table jrn-account-lines jrn-account-sum is-grand">
+      <DetailCols />
+      <thead><tr><th colSpan={3} aria-label="Désignation" /><th>Prime</th><th>Réglé</th><th>Reste à payer</th></tr></thead>
+      <tbody><tr><td colSpan={3}>Total général ({clients.length} client{clients.length > 1 ? 's' : ''})</td><td className="num">{fmt(data.total)}</td><td className="num">{data.total_regle != null ? fmt(data.total_regle) : fmt(clients.reduce((sum, client) => sum + client.regle, 0))}</td><td className="num">{data.total_reste != null ? fmt(data.total_reste) : fmt(clients.reduce((sum, client) => sum + client.reste, 0))}</td></tr></tbody>
+    </table>
   </div>;
 }
 
@@ -105,7 +115,7 @@ function ComptesSheet({ params, subtitle, onClose }) {
   return <div className="jrn-page">
     <div className="jrn-sheet-frame">
       <div className="jrn-sheet-tools"><button type="button" className="expert-submit" onClick={(event) => event.currentTarget.ownerDocument.defaultView.print()} disabled={!data}>Imprimer</button><button type="button" className="expert-cancel" onClick={onClose}>Fermer</button></div>
-      <article className="jrn-sheet">
+      <article className={`jrn-sheet${data?.presentation === 'detail' ? ' jrn-accounts-sheet' : ''}`}>
         <SheetHead params={params} subtitle={subtitle} />
         {state.loading ? <p className="jrn-sheet-state">Chargement…</p>
           : state.error ? <p className="jrn-sheet-state" role="alert">{state.error}</p>

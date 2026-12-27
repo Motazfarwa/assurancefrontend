@@ -22,3 +22,8 @@
 .msg-tabs button.is-active { border-color: #d9e2e5; background: #fff; color: #1b7369; margin-bottom: -1px; }
 .msg-tab-dot { color: #c0392b; }
 .msg-tabs + .msg-hint { margin-top: 12px; }
+/* the language of the message (Français / Italiano) */
+.msg-langs { display: flex; gap: 6px; margin: 10px 22px 0; }
+.msg-langs button { padding: 4px 12px; border: 1px solid #d9e2e5; border-radius: 999px; background: #fff; color: #566d78; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.msg-langs button.is-active { border-color: #1b7369; background: #1b7369; color: #fff; }
+.msg-langs + .msg-hint { margin-top: 12px; }

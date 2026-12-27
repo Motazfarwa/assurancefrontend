@@ -1,11 +1,12 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import VerificationComptesModal, { ecartOf, readReleves, totalsOf } from './VerificationComptesModal';
+import VerificationComptesModal, { PrimesSheet, ecartOf, readReleves, totalsOf } from './VerificationComptesModal';
 import { getAccountsVerification, saveAccountsVerification } from '../../services/journalApi';
 import { INSURANCE_MODULES } from '../../data/insuranceModules';
 
 jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 'token' }) }));
 jest.mock('../../services/journalApi', () => ({ getAccountsVerification: jest.fn(), saveAccountsVerification: jest.fn() }));
+jest.mock('../NewWindow/NewWindow', () => ({ __esModule: true, default: ({ children }) => <div data-testid="liste">{children}</div>, openReportWindow: () => ({}) }));
 
 const account = (code, primes, sinistres, extra = {}) => ({
   code_banque: code, nom_banque: code, archive: false, primes_non_remises: primes, primes_non_comptabilisees: primes, primes_fc_non_remise: 0,
@@ -59,4 +60,23 @@ test('calculates, shows the écart of the balance typed, the detail of an accoun
   await userEvent.click(screen.getByRole('button', { name: 'Enregistrer les soldes' }));
   expect(saveAccountsVerification).toHaveBeenCalledWith('token', { date_debut: expect.any(String), date_fin: expect.any(String), releves: { 'ATTIJARI BH': 24000, 'ATTIJARI GAT': null, 'ATB GAT 032': null } });
   expect(await screen.findByRole('status')).toHaveTextContent('enregistrée');
+});
+
+test('« Lister »: the primes non remises from the 1st of January of the year, by account, with their état and totals', async () => {
+  getAccountsVerification.mockImplementation((token, params) => Promise.resolve({ ...BODY, date_debut: params.date_debut || BODY.date_debut, date_fin: params.date_fin }));
+  render(<VerificationComptesModal moduleId="599" onClose={() => {}} />);
+  const year = new Date().getFullYear();
+  await userEvent.click(screen.getByRole('button', { name: `Lister les primes non remises ${year}` }));
+  expect(getAccountsVerification).toHaveBeenCalledWith('token', expect.objectContaining({ date_debut: `${year}-01-01` }));
+  const list = await screen.findByTestId('liste');
+  expect(list).toHaveTextContent('BH ASSURANCES · ATTIJARI BH');
+  expect(list).toHaveTextContent('Sur la FC du 15/12/2026, non remise');
+  expect(list).not.toHaveTextContent('ATTIJARI GAT'); // nothing listed for an account without primes
+});
+
+test('the list: totals by état and the total', () => {
+  render(<PrimesSheet data={{ ...BODY, date_debut: '2026-01-01' }} onClose={() => {}} />);
+  expect(screen.getByRole('row', { name: 'Sur une FC non remise (1) 24.243,000' })).toBeInTheDocument();
+  expect(screen.getByRole('row', { name: 'Pas encore sur une feuille de caisse (0) 0,000' })).toBeInTheDocument();
+  expect(screen.getByRole('row', { name: 'TOTAL DES PRIMES NON REMISES 24.243,000 DT' })).toBeInTheDocument();
 });

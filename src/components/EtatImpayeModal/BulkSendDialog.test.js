@@ -97,3 +97,20 @@ test('the particuliers (WhatsApp) and the sociétés (email) are listed apart', 
   expect(within(societes).getByText('TRIPI STEFANO')).toBeInTheDocument();
   expect(within(societes).getByRole('row', { name: /TRIPI/ })).toHaveTextContent('Email');
 });
+
+test('a client of Italian nationality gets the Italian message (Messages types, memoire_it)', async () => {
+  getMessageType.mockImplementation((token, cle) => Promise.resolve(cle === 'memoire_it'
+    ? { sujet: 'Estratto – {client}', message: 'Gentile {client}, {quittances}, totale {total}.' }
+    : { sujet: 'Mémoire – {client}', message: 'Bonjour {client}, total {total}.' }));
+  getMemoireContacts.mockImplementation((token, code) => Promise.resolve(code === '300'
+    ? { emails: [], telephones: [] }
+    : { emails: [], telephones: [`2${code}`.padEnd(8, '0')], canal: 'whatsapp', langue: code === '4664' ? 'it' : 'fr' }));
+  render(<BulkSendDialog clients={CLIENTS} criteria={CRITERIA} onClose={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Envoyer à 2 clients' }));
+  expect(screen.getByRole('row', { name: /TRIPI/ })).toHaveTextContent('IT');
+  expect(await screen.findByLabelText('Message en italien')).toHaveValue('Gentile {client}, {quittances}, totale {total}.');
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmer l’envoi' }));
+  await screen.findByRole('button', { name: 'Fermer' });
+  expect(sendMemoire).toHaveBeenCalledWith('token', '4664', expect.objectContaining({ message: 'Gentile TRIPI STEFANO, 1 quietanza non pagata, totale 50,000 TND.' }));
+  expect(sendMemoire).toHaveBeenCalledWith('token', '267', expect.objectContaining({ message: expect.stringMatching(/^Bonjour ZARGOUNI/) }));
+});

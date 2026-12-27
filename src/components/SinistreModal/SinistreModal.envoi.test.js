@@ -12,7 +12,7 @@ jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 't',
 jest.mock('../../services/clientApi', () => ({ getClientByCode: jest.fn(() => Promise.resolve({ nom_client: 'JEMMALI WALID' })), searchClients: jest.fn(() => Promise.resolve([])) }));
 jest.mock('../../services/chequeApi', () => ({ listAccounts: jest.fn(() => Promise.resolve([])) }));
 jest.mock('../../services/toast', () => ({ showToast: jest.fn() }));
-jest.mock('../../services/unpaidApi', () => ({ getMemoireContacts: jest.fn(), sendQuittance: jest.fn() }));
+jest.mock('../../services/unpaidApi', () => ({ getMemoireContacts: jest.fn(), sendQuittance: jest.fn(), getLastSending: () => Promise.resolve({ dernier: null }) }));
 jest.mock('../../services/fraisApi', () => ({ getMessageType: jest.fn() }));
 jest.mock('./SinistreSuivi', () => () => null);
 jest.mock('../DocumentImportDialog/DocumentImportDialog', () => () => null);

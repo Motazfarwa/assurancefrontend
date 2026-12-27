@@ -13,6 +13,8 @@
 .snr-spacer { flex: 1; }
 .snr-tool { flex: none; min-height: 28px; padding: 3px 13px; border: 1px solid #cfdce3; border-radius: 7px; background: #fff; color: #263d4f; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
 .snr-tool:hover:not(:disabled) { background: #eef6f4; }
+.snr-tool.snr-danger { border-color: #efc2bc; color: #a1281b; }
+.snr-tool.snr-danger:hover:not(:disabled) { background: #fdf0ee; }
 .snr-primary { border-color: #187d78; color: #187d78; }
 .snr-dialog button:disabled { opacity: .45; cursor: not-allowed; }
 .snr-message { flex: 0 1 auto; min-width: 0; margin: 0 0 0 4px; padding: 4px 10px; overflow: hidden; border-radius: 7px; white-space: nowrap; text-overflow: ellipsis; font-size: 11.5px; }
