@@ -40,7 +40,6 @@ function Letter({ date, debit, amount, payee, motif }) {
     {/* the layout of the Word letters: 10 pt for the date, the bank, the objet and the signature, 11 pt for the rest */}
     <p className="ov-small ov-date">Tunis, le {formatDate(date)}</p>
     <p className="ov-small ov-bank">{debit.banque_debit}</p>
-    <p className="ov-small ov-director">M. le directeur d’agence</p>
     <p className="ov-small ov-objet">Objet : Ordre de virement</p>
     <p>Compte : {rib}</p>
     <p className="ov-text">Je vous prie de bien vouloir virer par le débit de mon compte N° {rib} la somme de {amountSentence(amount)} au compte suivant :</p>

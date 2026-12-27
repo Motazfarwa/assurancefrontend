@@ -21,13 +21,12 @@
 .ov-tools button + button { background: #fff; color: #1f7a6d; }
 .ov-letter { display: flex; flex-direction: column; box-sizing: border-box; width: 210mm; max-width: 100%; min-height: 297mm; margin: 0 auto 16px; padding: 30mm 25mm 13mm; background: #fff; color: #111; font-family: "Times New Roman", Georgia, serif; font-size: 11pt; line-height: 1.15; }
 /* as the agency's Word letters: margins 25 mm, single spacing, no space after the paragraphs; the gaps are its empty lines
-   (measured on its print: date → bank 1 line, directeur → objet 2 lines, then 1, 1, 2 and 2 lines) */
+   (measured on its print: date → bank 1 line, bank → objet 2 lines, then 1, 1, 2 and 2 lines) */
 .ov-letter p { margin: 0; }
 .ov-letter .ov-small { font-size: 10pt; }
 .ov-letter .ov-right { text-align: right; }
 .ov-letter .ov-date { padding-left: 110mm; }
 .ov-letter .ov-bank { margin-top: 3.8mm; padding-left: 105mm; }
-.ov-letter .ov-director { padding-left: 112.5mm; }
 .ov-letter .ov-objet { margin-top: 8.1mm; }
 .ov-letter .ov-text { margin-top: 4.3mm; }
 .ov-letter table { margin-top: 4.3mm; border-collapse: collapse; }
