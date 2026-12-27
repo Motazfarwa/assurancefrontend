@@ -99,32 +99,42 @@ function placeholderOf(m, key) {
 const signatureOf = (form) => JSON.stringify(readForm(form).payload);
 const periodLabel = (periode) => (periode ? `${String(periode[0]).padStart(2, '0')} à ${String(periode[1]).padStart(2, '0')}` : '—');
 
-function Head({ header, annee, title }) {
+function Head({ header, annee, title, subtitle }) {
   return <header className="bil-head">
     <div className="dmi-who"><strong>{header.declarant || '—'}</strong><span><b>Matricule fiscal :</b> {header.matricule_fiscal || '—'}</span><span><b>Adresse :</b> {header.adresse || '—'}</span></div>
-    <div className="dmi-title"><h1>{title}</h1><p>Année {annee}</p></div>
+    <div className="dmi-title"><h1>{title}</h1><p>{subtitle ? `${subtitle} · ` : ''}Année {annee}</p></div>
   </header>;
+}
+
+// The person of a line (salarié or bailleur) in one cell, as in the récapitulatif: the name, then the identifiant (and the
+// situation), then the address, each on its line (no narrow column of its own that runs over the next one).
+function Person({ item, extra }) {
+  return <td className="dem-person"><b>{item.nom || '—'}</b>
+    <span>{[item.identifiant, extra].filter(Boolean).join(' · ') || '—'}</span>
+    {item.adresse && <span className="dem-address">{item.adresse}</span>}</td>;
 }
 
 function SalairesTable({ salaries }) {
   const rows = salaries.map((item) => ({ item, total: salaireOf(item) }));
-  return <table className="dmi-table dem-annexe">
-    <thead><tr><th>N°</th><th className="dmi-label">Identifiant</th><th className="dmi-label">Nom et prénom</th><th className="dmi-label">Adresse</th><th className="dmi-label">Situation</th><th>Période</th><th>Salaire brut</th><th>CNSS</th><th>Salaire imposable</th><th>Retenue IRPP</th><th>CSS</th><th>Net servi</th></tr></thead>
-    <tbody>{rows.map(({ item, total }, index) => <tr key={index}><td>{index + 1}</td><td>{item.identifiant}</td><td>{item.nom}</td><td>{item.adresse}</td><td>{item.situation}</td><td>{periodLabel(total.periode)}</td>
+  return <table className="dmi-table dem-annexe dem-salaires">
+    <colgroup><col className="dem-col-n" /><col className="dem-col-person" /><col className="dem-col-period" />{TOTAL_KEYS.map((key) => <col key={key} />)}</colgroup>
+    <thead><tr><th className="dem-n">N°</th><th className="dmi-label">Salarié · identifiant · situation · adresse</th><th className="dem-center">Période (mois)</th><th>Salaire brut</th><th>CNSS</th><th>Salaire imposable</th><th>Retenue IRPP</th><th>CSS</th><th>Net servi</th></tr></thead>
+    <tbody>{rows.map(({ item, total }, index) => <tr key={index}><td className="dem-n">{index + 1}</td><Person item={item} extra={item.situation} /><td className="dem-center">{periodLabel(total.periode)}</td>
       <td className="num">{formatAmount(total.brut)}</td><td className="num">{formatAmount(total.cnss)}</td><td className="num">{formatAmount(total.imposable)}</td><td className="num">{formatAmount(total.irpp)}</td><td className="num">{formatAmount(total.css)}</td><td className="num">{formatAmount(total.net)}</td></tr>)}
-      {!rows.length && <tr><td colSpan={12} className="dmi-empty">Aucun salarié.</td></tr>}</tbody>
-    <tfoot><tr><td colSpan={6}>TOTAL</td>{TOTAL_KEYS.map((key) => <td key={key} className="num">{formatAmount(sum(rows.map(({ total }) => total[key])))}</td>)}</tr></tfoot>
+      {!rows.length && <tr><td colSpan={9} className="dmi-empty">Aucun salarié.</td></tr>}</tbody>
+    <tfoot><tr><td colSpan={3}>TOTAL</td>{TOTAL_KEYS.map((key) => <td key={key} className="num">{formatAmount(sum(rows.map(({ total }) => total[key])))}</td>)}</tr></tfoot>
   </table>;
 }
 
 function LoyersTable({ bailleurs }) {
   const rows = bailleurs.map((item) => ({ item, total: loyerOf(item) }));
-  return <table className="dmi-table dem-annexe">
-    <thead><tr><th>N°</th><th className="dmi-label">Identifiant</th><th className="dmi-label">Nom et prénom / Raison sociale</th><th className="dmi-label">Adresse</th><th className="dmi-label">Local loué</th><th>Montant brut</th><th>Taux</th><th>Retenue à la source</th><th>Net servi</th></tr></thead>
-    <tbody>{rows.map(({ item, total }, index) => <tr key={index}><td>{index + 1}</td><td>{item.identifiant}</td><td>{item.nom}</td><td>{item.adresse}</td><td>{item.local}</td>
-      <td className="num">{formatAmount(total.brut)}</td><td className="num">{String(item.taux).replace('.', ',')} %</td><td className="num">{formatAmount(total.rs)}</td><td className="num">{formatAmount(total.net)}</td></tr>)}
-      {!rows.length && <tr><td colSpan={9} className="dmi-empty">Aucun bailleur.</td></tr>}</tbody>
-    <tfoot><tr><td colSpan={5}>TOTAL</td><td className="num">{formatAmount(sum(rows.map(({ total }) => total.brut)))}</td><td /><td className="num">{formatAmount(sum(rows.map(({ total }) => total.rs)))}</td><td className="num">{formatAmount(sum(rows.map(({ total }) => total.net)))}</td></tr></tfoot>
+  return <table className="dmi-table dem-annexe dem-loyers">
+    <colgroup><col className="dem-col-n" /><col className="dem-col-person" /><col className="dem-col-local" /><col /><col className="dem-col-rate" /><col /><col /></colgroup>
+    <thead><tr><th className="dem-n">N°</th><th className="dmi-label">Bailleur · identifiant · adresse</th><th className="dmi-label">Local loué</th><th>Montant brut</th><th className="dem-center">Taux</th><th>Retenue à la source</th><th>Net servi</th></tr></thead>
+    <tbody>{rows.map(({ item, total }, index) => <tr key={index}><td className="dem-n">{index + 1}</td><Person item={item} /><td>{item.local}</td>
+      <td className="num">{formatAmount(total.brut)}</td><td className="dem-center">{String(item.taux).replace('.', ',')} %</td><td className="num">{formatAmount(total.rs)}</td><td className="num">{formatAmount(total.net)}</td></tr>)}
+      {!rows.length && <tr><td colSpan={7} className="dmi-empty">Aucun bailleur.</td></tr>}</tbody>
+    <tfoot><tr><td colSpan={3}>TOTAL</td><td className="num">{formatAmount(sum(rows.map(({ total }) => total.brut)))}</td><td /><td className="num">{formatAmount(sum(rows.map(({ total }) => total.rs)))}</td><td className="num">{formatAmount(sum(rows.map(({ total }) => total.net)))}</td></tr></tfoot>
   </table>;
 }
 
@@ -149,8 +159,8 @@ export function DeclarationSheets({ annee, header, payload, onClose }) {
   return <div className="jrn-page">
     <div className="jrn-sheet-frame">
       <div className="jrn-sheet-tools"><button type="button" className="expert-submit" onClick={(event) => event.currentTarget.ownerDocument.defaultView.print()}>Imprimer</button><button type="button" className="expert-cancel" onClick={onClose}>Fermer</button></div>
-      <article className="jrn-sheet dmi-sheet bil-sheet dem-sheet"><Head header={header} annee={annee} title="Déclaration employeur — Salaires" /><SalairesTable salaries={payload.salaries} /></article>
-      <article className="jrn-sheet dmi-sheet bil-sheet dem-sheet"><Head header={header} annee={annee} title="Déclaration employeur — Loyers (retenue à la source)" /><LoyersTable bailleurs={payload.bailleurs} /></article>
+      <article className="jrn-sheet dmi-sheet bil-sheet dem-sheet"><Head header={header} annee={annee} title="Déclaration employeur" subtitle="Salaires" /><SalairesTable salaries={payload.salaries} /></article>
+      <article className="jrn-sheet dmi-sheet bil-sheet dem-sheet"><Head header={header} annee={annee} title="Déclaration employeur" subtitle="Loyers · retenue à la source" /><LoyersTable bailleurs={payload.bailleurs} /></article>
       <article className="jrn-sheet dmi-sheet bil-sheet dem-sheet"><Head header={header} annee={annee} title="Récapitulatif mensuel" /><MonthlyTable salaries={payload.salaries} bailleurs={payload.bailleurs} /></article>
     </div>
   </div>;

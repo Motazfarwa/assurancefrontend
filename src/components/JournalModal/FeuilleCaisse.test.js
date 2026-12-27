@@ -61,8 +61,8 @@ test('the Aperçu of the feuille de caisse has "Valider": after a confirmation t
   expect(await screen.findByRole('row', { name: /^Solde/ })).toHaveTextContent('51,000');
   fireEvent.click(await screen.findByRole('button', { name: 'Valider' }));
   const dialog = screen.getByRole('alertdialog', { name: 'Valider la feuille de caisse ?' });
-  expect(dialog).toHaveTextContent(/Encaissements de la feuille1 · 100,000 TND/);
-  expect(dialog).toHaveTextContent(/Dépenses de la feuille1 · 40,000 TND/);
+  expect(dialog).toHaveTextContent(/Encaissements de la feuille100,000 TND/);
+  expect(dialog).toHaveTextContent(/Dépenses de la feuille40,000 TND/);
   // the company's account and the N° of the cheque are asked before it can be validated
   expect(await within(dialog).findByRole('option', { name: 'B12 — BIAT CARTE · 0800' })).toBeInTheDocument();
   expect(getCompanyAccounts).toHaveBeenCalledWith('t', 4);

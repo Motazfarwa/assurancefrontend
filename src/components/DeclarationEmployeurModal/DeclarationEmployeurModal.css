@@ -9,14 +9,30 @@
 .dem-check summary { cursor: pointer; font-weight: 700; color: #1b7369; }
 .dem-check .dem-gap td { color: #a43d3d; }
 .dem-subtitle { margin: 6px 0 2px; color: #1b7369; font-size: 12px; }
+/* The three tables of the déclaration (salaires, loyers, récapitulatif mensuel) laid out alike on the A4 page: the
+   headers on two lines when needed (never over the next column), the amounts on one line, the totals in bold */
 .dem-annexe { font-size: 10.5px; }
-.dem-annexe th { white-space: nowrap; }
-/* Récapitulatif mensuel: 9 columns on the A4 page; the headers on two lines when needed, never over the next column */
-.dem-recap th, .dem-recap td { padding: 4px 5px; }
-.dem-recap thead th { overflow-wrap: normal; white-space: normal; vertical-align: bottom; line-height: 1.2; }
+.dem-annexe th, .dem-annexe td { padding: 4px 5px; }
+.dem-annexe thead th { overflow-wrap: normal; white-space: normal; vertical-align: bottom; line-height: 1.2; }
+.dem-annexe td { vertical-align: top; }
+.dem-annexe td.num { overflow: hidden; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dem-annexe tfoot td { font-weight: 700; }
+.dem-annexe tbody tr { break-inside: avoid; }
+.dem-annexe .dem-n { text-align: center; }
+.dem-annexe .dem-center { text-align: center; }
 .dem-recap th:first-child, .dem-recap td:first-child { width: 11%; }
-.dem-recap td.num { overflow: hidden; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.dem-recap tfoot td { font-weight: 700; }
+/* salaires: N°, the salarié (name, identifiant · situation, address), the période, then 6 amounts */
+.dem-salaires .dem-col-n, .dem-loyers .dem-col-n { width: 4%; }
+.dem-salaires .dem-col-person { width: 27%; }
+.dem-salaires .dem-col-period { width: 8%; }
+/* loyers: N°, the bailleur, the local loué, the montant brut, the taux, the retenue and the net servi */
+.dem-loyers .dem-col-person { width: 32%; }
+.dem-loyers .dem-col-local { width: 14%; }
+.dem-loyers .dem-col-rate { width: 7%; }
+.dem-person { overflow-wrap: anywhere; line-height: 1.25; }
+.dem-person b { display: block; }
+.dem-person span { display: block; font-size: 9.5px; }
+.dem-person .dem-address { color: #444; }
 .dem-people .dem-archived { border-style: dashed; color: #7b8f97; }
 .dem-show-archived { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; font-size: 11px; color: #566d78; }
 .dem-archive-note { margin: 0; padding: 6px 10px; border-radius: 6px; background: #fff7e6; color: #8a5a00; font-size: 11px; }

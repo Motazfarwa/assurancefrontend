@@ -1,13 +1,13 @@
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import MessageTypeModal from './MessageTypeModal';
-import { getMessageType, saveMessageType } from '../../services/fraisApi';
+import { getMessageType, saveMessageType, translateMessageType } from '../../services/fraisApi';
 import { DEFAULT_QUITTANCE_MESSAGE, IT_MEMOIRE_MESSAGE, IT_SINISTRE_MESSAGE, fillMemoire, fillTemplate } from '../../data/messageTemplates';
 import { quittanceMessage } from '../QuittancesModal/QuittancePrintPreview';
 import { policesMessage, policesVars } from '../ModuleModal/ClientPolicesModal';
 import { sinistreMessage, sinistreVars } from '../SinistreModal/sinistrePdf';
 
 jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 't' }) }));
-jest.mock('../../services/fraisApi', () => ({ getMessageType: jest.fn(), saveMessageType: jest.fn() }));
+jest.mock('../../services/fraisApi', () => ({ getMessageType: jest.fn(), saveMessageType: jest.fn(), translateMessageType: jest.fn() }));
 
 beforeEach(() => {
   getMessageType.mockImplementation((token, cle) => Promise.resolve(cle === 'memoire'
@@ -77,4 +77,39 @@ test('the codes of an Italian message are filled in Italian', () => {
   expect(fillTemplate(IT_SINISTRE_MESSAGE, sinistreVars({ numero: '7', dateSinistre: '2026-12-24T14:30', police: 'P1', immatriculation: '209 TU 2222', compagnie: 'GAT' }, 'it')))
     .toContain('N° 7 avvenuto il 24/12/2026 alle 14:30 (la sua polizza N° P1, veicolo 209 TU 2222).');
   expect(policesVars({ titre: 'Les polices en vigueur', nombre: 2, jour: '24/12/2026' }, 'it').liste).toBe('polizze in vigore');
+});
+
+test('the Italian version follows the French one: saved in French, the Italian one is read again (translated by the server)', async () => {
+  let italian = { cle: 'memoire_it', sujet: 'Estratto – {client}', message: 'Gentile cliente, vecchio testo.', modifie_par: 'traduction automatique', traduction_auto: true };
+  getMessageType.mockImplementation((token, cle) => Promise.resolve(cle === 'memoire'
+    ? { cle, sujet: 'Mémoire – {client}', message: 'Cher client, mémoire au {date}.' } : cle === 'memoire_it' ? italian : { cle, sujet: null, message: null }));
+  saveMessageType.mockImplementation((token, cle, values) => {
+    italian = { ...italian, message: 'Gentile cliente, nuovo testo al {date}.' };
+    return Promise.resolve({ cle, ...values, modifie_par: 'admin', modifie_le: '2026-12-28T09:00:00', traduit: true });
+  });
+  translateMessageType.mockImplementation(() => Promise.resolve({ ...italian, message: 'Gentile cliente, ritradotto.', traduction_auto: true }));
+  render(<MessageTypeModal moduleId="745" onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Italiano' }));
+  expect(await screen.findByDisplayValue('Gentile cliente, vecchio testo.')).toBeInTheDocument();
+  expect(screen.getByText(/texte actuel : traduction automatique/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Français/ }));
+  fireEvent.change(await screen.findByDisplayValue('Cher client, mémoire au {date}.'), { target: { value: 'Cher client, nouveau texte au {date}.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+  expect(await screen.findByRole('status')).toHaveTextContent('La version en italien a été traduite de ce message.');
+  fireEvent.click(screen.getByRole('button', { name: /Italiano/ }));
+  expect(await screen.findByDisplayValue('Gentile cliente, nuovo testo al {date}.')).toBeInTheDocument();
+  // « Retraduire depuis le français »
+  fireEvent.click(screen.getByRole('button', { name: 'Retraduire depuis le français' }));
+  expect(await screen.findByDisplayValue('Gentile cliente, ritradotto.')).toBeInTheDocument();
+  expect(translateMessageType).toHaveBeenCalledWith('t', 'memoire_it');
+});
+
+test('a translation that failed is said (the Italian message stays as it was)', async () => {
+  getMessageType.mockImplementation((token, cle) => Promise.resolve(cle === 'memoire'
+    ? { cle, sujet: 'M', message: 'Cher client.' }
+    : { cle, sujet: 'E', message: 'Gentile cliente.', avertissement: 'Traduction automatique en italien impossible (service indisponible) : le message en italien n’a pas été mis à jour.' }));
+  render(<MessageTypeModal moduleId="745" onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Italiano' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Traduction automatique en italien impossible');
+  expect(screen.getByDisplayValue('Gentile cliente.')).toBeInTheDocument();
 });

@@ -43,3 +43,5 @@ export const getExpenseAccount = (token, params) => request(`/api/frais-generaux
 // Messages types of the agency (the mémoire de règlement message, WhatsApp and email).
 export const getMessageType = (token, cle) => request(`/api/messages/${encodeURIComponent(cle)}`, token);
 export const saveMessageType = (token, cle, values) => request(`/api/messages/${encodeURIComponent(cle)}`, token, { method: 'PUT', body: JSON.stringify(values) });
+// The Italian version made again from the French message saved (translated by the server).
+export const translateMessageType = (token, cle) => request(`/api/messages/${encodeURIComponent(cle)}/traduire`, token, { method: 'POST' });

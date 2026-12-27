@@ -280,8 +280,8 @@ export function CashValidation({ company, jour, selection, summary, onValidated,
           {selection?.depenses ? ` Les ${chosen.length} dépense${chosen.length > 1 ? 's' : ''} cochée${chosen.length > 1 ? 's' : ''} dans le journal de dépense seront déclarées à cette date.`
             : ' Les dépenses encore à déclarer seront déclarées à cette date.'} La feuille ne pourra être validée qu’une fois.</p>
         {summary && <dl>
-          <div><dt>Encaissements de la feuille</dt><dd>{summary.quittances} · {fmt(summary.encaissements)} TND</dd></div>
-          <div><dt>Dépenses de la feuille</dt><dd>{summary.depenses} · {fmt(summary.montant_depenses)} TND</dd></div>
+          <div><dt>Encaissements de la feuille</dt><dd>{fmt(summary.encaissements)} TND</dd></div>
+          <div><dt>Dépenses de la feuille</dt><dd>{fmt(summary.montant_depenses)} TND</dd></div>
         </dl>}
         <div className="jrn-cash-payment">
           <label><span>Compte bancaire de {company.nom_compagnie}</span>

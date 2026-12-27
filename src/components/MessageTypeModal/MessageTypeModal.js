@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
-import { getMessageType, saveMessageType } from '../../services/fraisApi';
+import { getMessageType, saveMessageType, translateMessageType } from '../../services/fraisApi';
 import { LANGUES, MESSAGE_KINDS, defaultsOf, templateKey } from '../../data/messageTemplates';
 import '../ExpertManagementModal/ExpertManagementModal.css';
 import '../CompanyManagementModal/CompanyManagementModal.css';
@@ -10,7 +10,9 @@ import './MessageTypeModal.css';
 // Module « Messages types »: every message sent to the clients by WhatsApp and by email, one tab each (mémoire de
 // règlement, sinistre, quittance, liste des polices). Saved on the server for every user; each sending window starts from
 // it (and can still change it). A tab keeps what was typed when another one is opened, until it is saved.
-// Each message is written in French and in Italian (« Italiano »: sent to the clients of Italian nationality).
+// Each message is written in French and in Italian (« Italiano »: sent to the clients of Italian nationality). The Italian
+// one follows the French one: saving the French message has the server translate it into the Italian version (which
+// can still be corrected by hand, kept until the French message changes).
 export default function MessageTypeModal({ moduleId, onClose }) {
   const { accessToken } = useAuth();
   const [tab, setTab] = useState(MESSAGE_KINDS[0].cle);
@@ -36,8 +38,9 @@ export default function MessageTypeModal({ moduleId, onClose }) {
     getMessageType(accessToken, key)
       .then((body) => {
         if (!active) return;
-        const loaded = { sujet: body.sujet || fallback.sujet, message: body.message || fallback.message, modifie_par: body.modifie_par, modifie_le: body.modifie_le };
+        const loaded = { sujet: body.sujet || fallback.sujet, message: body.message || fallback.message, modifie_par: body.modifie_par, modifie_le: body.modifie_le, auto: Boolean(body.traduction_auto) };
         setKept((all) => ({ ...all, [key]: loaded }));
+        if (body.avertissement) setState({ busy: false, error: body.avertissement, notice: '' });
         setValues((all) => ({ ...all, [key]: all[key] || { sujet: loaded.sujet, message: loaded.message } }));
       })
       .catch((loadError) => {
@@ -64,11 +67,31 @@ export default function MessageTypeModal({ moduleId, onClose }) {
       const saved = { sujet: body.sujet || defaultsOf(kind, lang).sujet, message: body.message || current.message, modifie_par: body.modifie_par, modifie_le: body.modifie_le };
       setKept((all) => ({ ...all, [key]: saved }));
       setValues((all) => ({ ...all, [key]: { sujet: saved.sujet, message: saved.message } }));
-      setState({ busy: false, error: '', notice: lang === 'it'
+      if (lang === 'fr' && body.traduit) {
+        // the Italian version was translated again by the server: it is read again when its button is opened
+        const italian = templateKey(tab, 'it');
+        setKept((all) => { const next = { ...all }; delete next[italian]; return next; });
+        setValues((all) => { const next = { ...all }; delete next[italian]; return next; });
+      }
+      setState({ busy: false, error: body.avertissement || '', notice: lang === 'it'
         ? `Message « ${kind.onglet} » en italien enregistré : il sera proposé aux clients de nationalité italienne (WhatsApp et email).`
-        : `Message « ${kind.onglet} » enregistré : il sera proposé dans la fenêtre d’envoi (WhatsApp et email).` });
+        : `Message « ${kind.onglet} » enregistré : il sera proposé dans la fenêtre d’envoi (WhatsApp et email).${body.traduit ? ' La version en italien a été traduite de ce message.' : ''}` });
     } catch (saveError) {
       setState({ busy: false, error: saveError.message, notice: '' });
+    }
+  }
+
+  // « Retraduire depuis le français »: the Italian version made again from the French message saved
+  async function retranslate() {
+    setState({ busy: true, error: '', notice: '' });
+    try {
+      const body = await translateMessageType(accessToken, key);
+      const saved = { sujet: body.sujet, message: body.message, modifie_par: body.modifie_par, modifie_le: body.modifie_le, auto: true };
+      setKept((all) => ({ ...all, [key]: saved }));
+      setValues((all) => ({ ...all, [key]: { sujet: saved.sujet, message: saved.message } }));
+      setState({ busy: false, error: '', notice: `Message « ${kind.onglet} » traduit en italien depuis le message en français.` });
+    } catch (translateError) {
+      setState({ busy: false, error: translateError.message, notice: '' });
     }
   }
 
@@ -87,7 +110,8 @@ export default function MessageTypeModal({ moduleId, onClose }) {
         </button>)}
       </div>
       {!current ? <p className="msg-hint">Chargement…</p> : <form className="msg-body" onSubmit={save} noValidate data-keep-case>
-        {lang === 'it' && <p className="msg-hint"><b>Version italienne</b> : envoyée à la place du message en français aux clients de <b>nationalité italienne</b> (fiche client).</p>}
+        {lang === 'it' && <p className="msg-hint"><b>Version italienne</b> : envoyée à la place du message en français aux clients de <b>nationalité italienne</b> (fiche client).
+          Elle est traduite automatiquement à chaque enregistrement du message en français{saved?.auto ? ' (texte actuel : traduction automatique)' : ''} ; une correction faite ici est gardée jusqu’au prochain changement du message en français.</p>}
         <p className="msg-hint">{kind.usage} Envoyé par <b>WhatsApp</b> et par <b>email</b> ; le même pour tous les utilisateurs, il reste modifiable dans la fenêtre d’envoi.</p>
         <label className="msg-field"><span>Objet de l’email</span><input value={current.sujet} maxLength={200} onChange={(event) => set('sujet', event.target.value)} /></label>
         <label className="msg-field"><span>Message</span><textarea rows={10} value={current.message} maxLength={4000} onChange={(event) => set('message', event.target.value)} /></label>
@@ -103,6 +127,7 @@ export default function MessageTypeModal({ moduleId, onClose }) {
         {state.notice && <p className="msg-notice" role="status">{state.notice}</p>}
         <footer className="msg-footer">
           <small>{saved?.modifie_le ? `Modifié le ${new Date(saved.modifie_le).toLocaleString('fr-FR')}${saved.modifie_par ? ` par ${saved.modifie_par}` : ''}` : 'Message par défaut (pas encore enregistré)'}</small>
+          {lang === 'it' && <button type="button" className="expert-cancel" onClick={retranslate} disabled={state.busy}>Retraduire depuis le français</button>}
           <button type="button" className="expert-cancel" onClick={() => setValues((all) => ({ ...all, [key]: defaultsOf(kind, lang) }))} disabled={state.busy}>Message par défaut</button>
           <button type="submit" className="expert-submit" disabled={state.busy}>{state.busy ? 'Enregistrement…' : 'Enregistrer'}</button>
         </footer>
