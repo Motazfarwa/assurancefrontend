@@ -64,6 +64,7 @@
 .jrn-cash-table td:first-child { min-width: 240px; }
 .jrn-cash-table tr.jrn-cumul td { border-left: 0; border-right: 0; text-align: center; }
 .jrn-cash-table tr.jrn-cumul td:first-child { text-align: left; }
+.jrn-cash-table tr.jrn-solde td { font-weight: 700; border-top: 1px solid #333; }
 .jrn-sheet-state { margin: 20px 0; text-align: center; }
 
 /* Etat des moins perçus & trop perçus */

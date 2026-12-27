@@ -380,6 +380,8 @@ export function CashSheet({ company, date, debut = date, fin = date, selection, 
           <tfoot>
             <tr><td>Total</td><td className="num">{fmt(sheet.totals.primes)}</td><td className="num">{fmt(sheet.totals.tq)}</td><td className="num">{fmt(sheet.totals.commission)}</td><td className="num">{fmt(sheet.totals.depenses)}</td></tr>
             <tr className="jrn-cumul"><td>Cumul des totaux</td><td className="num" colSpan={2}>{fmt(sheet.recettes)}</td><td className="num" colSpan={2}>{fmt(sheet.sorties)}</td></tr>
+            {/* the solde of the feuille: cumul of the recettes less cumul of the dépenses */}
+            <tr className="jrn-cumul jrn-solde"><td>Solde (recettes − dépenses)</td><td className="num" colSpan={4}>{fmt(round3(sheet.recettes - sheet.sorties))}</td></tr>
           </tfoot>
         </table>}
       </article>

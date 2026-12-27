@@ -57,6 +57,8 @@ test('the Aperçu of the feuille de caisse has "Valider": after a confirmation t
   await screen.findByRole('option', { name: 'CARTE' });
   fireEvent.change(screen.getByLabelText('Compagnie'), { target: { value: '4' } });
   fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  // under the « Cumul des totaux »: the solde, recettes 101 (100 + RS commission 1) less dépenses 50 (10 + 40)
+  expect(await screen.findByRole('row', { name: /Solde \(recettes − dépenses\)/ })).toHaveTextContent('51,000');
   fireEvent.click(await screen.findByRole('button', { name: 'Valider' }));
   const dialog = screen.getByRole('alertdialog', { name: 'Valider la feuille de caisse ?' });
   expect(dialog).toHaveTextContent(/Encaissements de la feuille1 · 100,000 TND/);
