@@ -129,7 +129,9 @@ export function CashDetails({ company, title, jour, summary: s, adjusted }) {
 }
 
 const round3 = (value) => Math.round(Number(value) * 1000) / 1000;
-const MAX_ADJUSTMENT = 1; // DT, up or down
+// The solde and montant à déclarer can be modified freely (no limit around the computed value), with a remarque.
+// "12 327,165", "12327,165" or "12327.165" -> 12327.165 (NaN when not a number).
+const amountOf = (text) => { const value = String(text ?? '').replace(/\s/g, ''); return value === '' ? NaN : Number(value.includes(',') ? value.replace(/\./g, '').replace(',', '.') : value); };
 
 // The "Détails" of the feuille on an A4 page of its own tab: the solde and the montant à déclarer can be corrected by
 // at most one dinar each way, with a remarque (kept for the company and the day).
@@ -151,8 +153,8 @@ function CashDetailsPage({ company, jour, title, summary, onClose }) {
 
   // An adjustment made on other figures (the day was comptabilisé again since) no longer applies.
   const current = adjusted && round3(adjusted.solde_calcule) === computed.solde && round3(adjusted.a_declarer_calcule) === computed.a_declarer ? adjusted : null;
-  const outside = (key) => form && (form[key] === '' || Number.isNaN(Number(form[key])) || Math.abs(round3(Number(form[key]) - computed[key])) > MAX_ADJUSTMENT);
-  const changed = form && (round3(form.solde) !== computed.solde || round3(form.a_declarer) !== computed.a_declarer);
+  const outside = (key) => form && Number.isNaN(amountOf(form[key]));
+  const changed = form && (round3(amountOf(form.solde)) !== computed.solde || round3(amountOf(form.a_declarer)) !== computed.a_declarer);
 
   function edit() {
     setState((previous) => ({ ...previous, error: '' }));
@@ -160,13 +162,13 @@ function CashDetailsPage({ company, jour, title, summary, onClose }) {
   }
 
   async function save() {
-    if (outside('solde') || outside('a_declarer')) { setState((previous) => ({ ...previous, error: 'Chaque montant peut s’écarter au plus de 1,000 DT du montant calculé.' })); return; }
+    if (outside('solde') || outside('a_declarer')) { setState((previous) => ({ ...previous, error: 'Saisissez un montant valide (ex : 12327,165).' })); return; }
     if (changed && !form.remarque.trim()) { setState((previous) => ({ ...previous, error: 'Indiquez une remarque pour expliquer la modification.' })); return; }
     setState((previous) => ({ ...previous, saving: true, error: '' }));
     try {
       const body = await saveCashAdjustment(accessToken, {
-        compagnie: company.code_compagnie, jour, solde_calcule: computed.solde, solde: round3(form.solde),
-        a_declarer_calcule: computed.a_declarer, a_declarer: round3(form.a_declarer), remarque: form.remarque.trim() || null,
+        compagnie: company.code_compagnie, jour, solde_calcule: computed.solde, solde: round3(amountOf(form.solde)),
+        a_declarer_calcule: computed.a_declarer, a_declarer: round3(amountOf(form.a_declarer)), remarque: form.remarque.trim() || null,
       });
       setAdjusted(body.ajustement);
       setForm(null);
@@ -176,8 +178,8 @@ function CashDetailsPage({ company, jour, title, summary, onClose }) {
     }
   }
 
-  const field = (key, label) => <label className="acompte-field"><span>{label} <small>(calculé : {fmt(computed[key])} · entre {fmt(computed[key] - MAX_ADJUSTMENT)} et {fmt(computed[key] + MAX_ADJUSTMENT)})</small></span>
-    <input type="number" step="0.001" min={round3(computed[key] - MAX_ADJUSTMENT)} max={round3(computed[key] + MAX_ADJUSTMENT)} value={form[key]} className={outside(key) ? 'is-invalid' : undefined}
+  const field = (key, label) => <label className="acompte-field"><span>{label} <small>(calculé : {fmt(computed[key])})</small></span>
+    <input inputMode="decimal" value={form[key]} className={outside(key) ? 'is-invalid' : undefined}
       onChange={(event) => setForm({ ...form, [key]: event.target.value })} /></label>;
 
   return <div className="jrn-page">
