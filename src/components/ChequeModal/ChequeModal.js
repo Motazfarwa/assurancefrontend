@@ -29,10 +29,10 @@ function importedAlloc(list, request) {
 }
 
 // initialClientCode: opened for one client (the last step of a new client's file, of a police fictive).
-// initialQuittance: opened to pay that quittance of the client (Gestion des quittances, a quittance not réglée): once the
-// client is loaded, its rest to pay is put on it and in the montant of the piece (still modifiable).
+// initialQuittance: opened to pay that quittance of the client, or those (a list) (Gestion des quittances, quittances not
+// réglées): once the client is loaded, the rest to pay of each is put on it, their sum in the montant (still modifiable).
 export default function ChequeModal({ onClose, initialClientCode = '', initialQuittance = '' }) {
-  const quittanceToPay = useRef(String(initialQuittance || '').trim());
+  const quittanceToPay = useRef([].concat(initialQuittance || []).map((value) => String(value).trim()).filter(Boolean));
   const { accessToken } = useAuth();
   const importInput = useRef(null);
   const skipCode = useRef(''); // a client opened from the list is loaded there, not by the typing effect
@@ -118,13 +118,16 @@ export default function ChequeModal({ onClose, initialClientCode = '', initialQu
         setPieces(overview.pieces);
         setAlloc(pendingImport.current ? importedAlloc(overview.quittances, pendingImport.current) : {});
         manualAlloc.current = false;
-        const toPay = quittanceToPay.current && overview.quittances.find((row) => String(row.num_quittance).trim() === quittanceToPay.current);
-        quittanceToPay.current = '';
-        const rest = toPay ? Math.max(0, Number(toPay.solde) - Number(toPay.instance || 0)) : 0;
-        if (rest > 0) {
-          setAlloc({ [toPay.num_quittance]: rest.toFixed(3) });
+        const toPay = Object.fromEntries(overview.quittances
+          .filter((row) => quittanceToPay.current.includes(String(row.num_quittance).trim()))
+          .map((row) => [row.num_quittance, Math.max(0, Number(row.solde) - Number(row.instance || 0))])
+          .filter(([, rest]) => rest > 0));
+        quittanceToPay.current = [];
+        const restTotal = Object.values(toPay).reduce((sum, rest) => sum + rest, 0);
+        if (restTotal > 0) {
+          setAlloc(Object.fromEntries(Object.entries(toPay).map(([numero, rest]) => [numero, rest.toFixed(3)])));
           manualAlloc.current = true;
-          setForm((current) => ({ ...current, montant: rest.toFixed(3) }));
+          setForm((current) => ({ ...current, montant: restTotal.toFixed(3) }));
         }
         setWriteOff({});
         pendingImport.current = null;

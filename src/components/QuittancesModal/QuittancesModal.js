@@ -65,8 +65,10 @@ export default function QuittancesModal({ moduleId, onClose, onNavigate, availab
   const [editing, setEditing] = useState(null);
   const [creating, setCreating] = useState(false);
   const [printed, setPrinted] = useState(null); // { record, signature }: the signed quittance shown, ready to print
-  const [unpaid, setUnpaid] = useState(null); // a quittance not réglée asked to be printed: « régler ? » asked first
-  const [paying, setPaying] = useState(null); // that quittance opened in « Saisir pièce de règlement »
+  // « régler ? » asked: { code, nom, rows: the quittances not réglées, print: the quittance asked to be printed (or none) }
+  const [unpaid, setUnpaid] = useState(null);
+  const [paying, setPaying] = useState(null); // { code, rows } opened in « Saisir pièce de règlement »
+  const asked = useRef(new Set()); // the clients already asked since the window was opened (asked once each)
   const print = (record) => { setNotice(''); setPrinted({ record, signature: cachetOf(record.nom_compagnie) }); };
   const [notice, setNotice] = useState('');
   const latest = useRef(0); // only the answer of the last search is shown (an older, slower one is dropped)
@@ -89,7 +91,17 @@ export default function QuittancesModal({ moduleId, onClose, onNavigate, availab
     if (criteria.code_client.trim()) criteria.nom_client = '';
     try {
       const records = await searchRecords(accessToken, 'receipts', { ...criteria, limit: 1000 });
-      if (latest.current === request) setState({ loading: false, error: '', records });
+      if (latest.current !== request) return;
+      setState({ loading: false, error: '', records });
+      // a client searched (its code or its name) with quittances not réglées: « régler ? » asked at once, once per client
+      if (criteria.code_client.trim() || criteria.nom_client.trim()) {
+        const rows = records.filter(notPaid);
+        const codes = [...new Set(rows.map((row) => String(row.code_client || '').trim()))];
+        if (rows.length && codes.length === 1 && codes[0] && !asked.current.has(codes[0])) {
+          asked.current.add(codes[0]);
+          setUnpaid({ code: codes[0], nom: String(rows[0].nom_client || '').trim(), rows });
+        }
+      }
     } catch (error) {
       if (latest.current === request) setState({ loading: false, error: error.message, records: [] });
     }
@@ -155,7 +167,7 @@ export default function QuittancesModal({ moduleId, onClose, onNavigate, availab
       actions={(record) => <>
         {canEdit(record) && <button type="button" onClick={() => setEditing(record)}>{user?.isAdmin ? 'Modifier' : 'Modifier la commission'}</button>}
         {/* the quittance shown as its PDF, to print or download */}
-        <button type="button" onClick={() => (notPaid(record) ? setUnpaid(record) : print(record))} aria-label={`Imprimer la quittance ${record.num_quittance} en PDF`}>Imprimer PDF</button>
+        <button type="button" onClick={() => (notPaid(record) ? setUnpaid({ code: String(record.code_client || '').trim(), nom: String(record.nom_client || '').trim(), rows: [record], print: record }) : print(record))} aria-label={`Imprimer la quittance ${record.num_quittance} en PDF`}>Imprimer PDF</button>
       </>}
     />
     {/* « Imprimer PDF »: the quittance shown at once in PDF, with the cachet of its compagnie (cachetOf) */}
@@ -165,15 +177,17 @@ export default function QuittancesModal({ moduleId, onClose, onNavigate, availab
     {unpaid && <div className="jrn-confirm-backdrop" role="presentation" style={{ zIndex: 1100 }}>
       <section className="jrn-confirm" role="alertdialog" aria-modal="true" aria-labelledby="qtc-unpaid-title" aria-describedby="qtc-unpaid-text">
         <h3 id="qtc-unpaid-title">Quittance non réglée</h3>
-        <p id="qtc-unpaid-text">La quittance <b>{String(unpaid.num_quittance).trim()}</b> du client {String(unpaid.code_client || '').trim()} {String(unpaid.nom_client || '').trim()} n’est pas réglée (solde {unpaid.solde_quittance}, ni date de règlement ni feuille de caisse). Voulez-vous la régler ?</p>
+        {unpaid.rows.length === 1
+          ? <p id="qtc-unpaid-text">La quittance <b>{String(unpaid.rows[0].num_quittance).trim()}</b> du client {unpaid.code} {unpaid.nom} n’est pas réglée (solde {unpaid.rows[0].solde_quittance}, ni date de règlement ni feuille de caisse). Voulez-vous la régler ?</p>
+          : <p id="qtc-unpaid-text">{unpaid.rows.length} quittances du client {unpaid.code} {unpaid.nom} ne sont pas réglées (ni date de règlement ni feuille de caisse) : {unpaid.rows.map((row) => `${String(row.num_quittance).trim()} (solde ${row.solde_quittance})`).join(', ')}. Voulez-vous les régler ?</p>}
         <footer>
-          <button type="button" className="jrn-confirm-cancel" onClick={() => setUnpaid(null)}>Annuler</button>
-          <button type="button" className="jrn-confirm-cancel" onClick={() => { const record = unpaid; setUnpaid(null); print(record); }}>Imprimer sans régler</button>
+          <button type="button" className="jrn-confirm-cancel" onClick={() => setUnpaid(null)}>{unpaid.print ? 'Annuler' : 'Non'}</button>
+          {unpaid.print && <button type="button" className="jrn-confirm-cancel" onClick={() => { const record = unpaid.print; setUnpaid(null); print(record); }}>Imprimer sans régler</button>}
           <button type="button" className="jrn-confirm-ok" onClick={() => { setPaying(unpaid); setUnpaid(null); }}>Oui, régler</button>
         </footer>
       </section>
     </div>}
-    {paying && <div style={{ position: 'relative', zIndex: 1100 }}><ChequeModal initialClientCode={String(paying.code_client || '').trim()} initialQuittance={paying.num_quittance}
+    {paying && <div style={{ position: 'relative', zIndex: 1100 }}><ChequeModal initialClientCode={paying.code} initialQuittance={paying.rows.map((row) => row.num_quittance)}
       onClose={() => { setPaying(null); load(); }} /></div>}
     {creating && <NewQuittanceDialog moduleId={moduleId} onClose={() => setCreating(false)}
       onSaved={(number, client, numbers = [number]) => {

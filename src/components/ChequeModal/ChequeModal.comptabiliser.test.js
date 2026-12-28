@@ -82,3 +82,20 @@ test('opened from Gestion des quittances for one quittance: its rest to pay is p
   expect(within(screen.getByRole('row', { name: /4623\.2026/ })).getByRole('spinbutton')).toHaveValue(1370.52);
   expect(within(screen.getByRole('row', { name: /25672423/ })).getByRole('spinbutton')).toHaveValue(null);
 });
+
+test('opened for several quittances: the rest of each put on it, their sum in the montant', async () => {
+  getClientOverview.mockResolvedValue({
+    client: { code_client: '4623', nom_client: 'BELKHIRIA AMIRA' },
+    quittances: [
+      { num_quittance: 'A1', num_police: 'P', echeance: '2025-12-01', solde: 50, instance: 0 },
+      { num_quittance: 'A2', num_police: 'P', echeance: '2026-12-01', solde: 100, instance: 30 },
+      { num_quittance: 'A3', num_police: 'P', echeance: '2026-12-02', solde: 10, instance: 0 },
+    ],
+    pieces: [],
+  });
+  render(<ChequeModal initialClientCode="4623" initialQuittance={['A1', 'A2']} onClose={() => {}} />);
+  await waitFor(() => expect(screen.getByLabelText('Montant')).toHaveValue(120), { timeout: 2000 });
+  expect(within(screen.getByRole('row', { name: /A1/ })).getByRole('spinbutton')).toHaveValue(50);
+  expect(within(screen.getByRole('row', { name: /A2/ })).getByRole('spinbutton')).toHaveValue(70);
+  expect(within(screen.getByRole('row', { name: /A3/ })).getByRole('spinbutton')).toHaveValue(null);
+});

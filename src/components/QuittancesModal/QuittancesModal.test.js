@@ -156,3 +156,27 @@ test('a quittance not réglée (solde, no date de règlement, no feuille de cais
   fireEvent.click(screen.getByRole('button', { name: 'Imprimer sans régler' }));
   expect(screen.getByRole('dialog', { name: 'Aperçu PDF' })).toHaveTextContent('4623.2026');
 });
+
+test('a client searched with quittances not réglées: « régler ? » asked at once (once), Oui opens Saisir pièce de règlement on all of them', async () => {
+  const rows = [
+    { num_quittance: '4623.2026', code_client: '4623', nom_client: 'BELKHIRIA AMIRA', solde_quittance: 1370.52, Date_Reglement: null, feuille_caisse: null },
+    { num_quittance: '4624.2026', code_client: '4623', nom_client: 'BELKHIRIA AMIRA', solde_quittance: 100, Date_Reglement: null, feuille_caisse: null },
+    { num_quittance: '12026127004', code_client: '4623', nom_client: 'BELKHIRIA AMIRA', solde_quittance: 0, Date_Reglement: '2026-12-04', feuille_caisse: '2026-12-01' },
+  ];
+  searchRecords.mockReset();
+  searchRecords.mockImplementation((token, kind, filters) => Promise.resolve(filters.nom_client || filters.code_client ? rows : []));
+  render(<QuittancesModal moduleId="120" onClose={() => {}} />);
+  await waitFor(() => expect(searchRecords).toHaveBeenCalledTimes(1));
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(); // no client searched: nothing asked
+  fireEvent.change(screen.getByPlaceholderText('Nom ou prénom'), { target: { value: 'BELKHIRIA AMIRA' } });
+  const ask = await screen.findByRole('alertdialog', { name: 'Quittance non réglée' });
+  expect(ask).toHaveTextContent('2 quittances du client 4623 BELKHIRIA AMIRA ne sont pas réglées');
+  expect(ask).toHaveTextContent('4623.2026 (solde 1370.52), 4624.2026 (solde 100)');
+  expect(ask).not.toHaveTextContent('12026127004');
+  expect(within(ask).queryByRole('button', { name: 'Imprimer sans régler' })).not.toBeInTheDocument();
+  fireEvent.click(within(ask).getByRole('button', { name: 'Oui, régler' }));
+  expect(screen.getByRole('dialog', { name: 'Saisir pièce de règlement' })).toHaveTextContent('4623 · 4623.20264624.2026');
+  fireEvent.click(screen.getByRole('button', { name: 'Fermer règlement' }));
+  await screen.findByText('12026127004');
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(); // the same client: not asked again
+});
