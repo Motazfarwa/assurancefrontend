@@ -11,13 +11,15 @@ import './JournalModal.css';
 import { AGENCY_PYRAMID } from '../../data/agencyInfo';
 
 // The printed journal on one A4 landscape page: the more lines, the smaller the text (px; from the height left for the
-// table, about 148 mm, a margin kept for the fonts of tablets and phones), down to 5.5 px; past that (about 65 lines) it continues on a second page.
+// table, about 166 mm, a margin kept for the fonts of tablets and phones), down to 5.5 px; past that (about 75 lines) it continues on a second page.
 export function journalPrintScale(lines) {
-  const rowPx = (148 * 3.78) / (Math.max(lines, 1) + 3.5);
+  const rowPx = (166 * 3.78) / (Math.max(lines, 1) + 3.5);
   const font = Math.min(10.5, Math.max(5.5, (rowPx - 2) / 1.3));
   const pad = Math.min(3, Math.max(0.3, (rowPx - 1 - font * 1.15) / 2));
   return { '--jeq-font': `${font.toFixed(2)}px`, '--jeq-pad': `${pad.toFixed(2)}px` };
 }
+
+const filled = (value) => Boolean(String(value ?? '').replace(/[.\s-]/g, ''));
 
 export const CONFIRM_CHANGE = 'Êtes-vous sûr de vouloir confirmer votre modification ?';
 
@@ -381,7 +383,8 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
             <div className="jrn-agency jrn-printed"><span>Date impression : {formatDate(today())}</span></div>
           </header>
           <div className="jrn-sheet-info">
-            <div><strong>{company?.nom_compagnie}</strong>{company?.adresse && <span>{company.adresse}</span>}{company?.ville && <span>{company.ville}</span>}</div>
+            {/* the adresse / ville of the company when filled (not the "." of the old data) */}
+            <div><strong>{company?.nom_compagnie}</strong>{filled(company?.adresse) && <span>{company.adresse}</span>}{filled(company?.ville) && <span>{company.ville}</span>}</div>
             {kind === 'encaissement'
               ? <div><span>JEQ N° : <b>{date.replaceAll('-', '')}</b></span><span>Journée du : <b>{formatDate(date)}</b></span><span>Code : <b>{company?.code_agent}</b> · Assurance Jemmali</span></div>
               : <div><span>Nom compagnie : <b>{company?.nom_compagnie}</b></span></div>}

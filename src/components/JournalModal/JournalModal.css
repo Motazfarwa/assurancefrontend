@@ -400,14 +400,15 @@
   /* margin 0: the browser then prints no header nor footer (date, page title, link); the white margins are the
      sheet's padding, repeated on every page (box-decoration-break) */
   @page jrnJEQ { size: A4 landscape; margin: 0; }
-  html:has(.jrn-journal-sheet), body:has(.jrn-journal-sheet) { overflow: visible !important; height: auto !important; min-height: 0 !important; }
+  /* zoom 1: the zoom of the application (« − 100 % + ») or of a window is not printed, the journal takes the page width */
+  html:has(.jrn-journal-sheet), body:has(.jrn-journal-sheet) { overflow: visible !important; height: auto !important; min-height: 0 !important; zoom: 1 !important; }
   body:has(.jrn-journal-sheet) *:not(:has(.jrn-journal-sheet)):not(.jrn-journal-sheet):not(.jrn-journal-sheet *) { display: none !important; }
   body:has(.jrn-journal-sheet) *:has(.jrn-journal-sheet) {
     position: static !important; display: block !important; inset: auto !important; transform: none !important;
     width: auto !important; max-width: none !important; height: auto !important; max-height: none !important; min-height: 0 !important;
-    margin: 0 !important; padding: 0 !important; overflow: visible !important; background: none !important; box-shadow: none !important; border: 0 !important;
+    margin: 0 !important; padding: 0 !important; overflow: visible !important; background: none !important; box-shadow: none !important; border: 0 !important; zoom: 1 !important;
   }
-  .jrn-sheet.jrn-journal-sheet { page: jrnJEQ; position: static !important; box-sizing: border-box; width: auto; max-width: none; padding: 10mm 8mm 12mm;
+  .jrn-sheet.jrn-journal-sheet { page: jrnJEQ; position: static !important; box-sizing: border-box; width: auto; max-width: none; padding: 8mm 8mm 8mm; zoom: 1 !important;
     -webkit-box-decoration-break: clone; box-decoration-break: clone; font-size: 10px; }
   .jrn-journal-sheet .jrn-sheet-head { grid-template-columns: auto 1fr auto; gap: 10px; }
   .jrn-journal-sheet .jrn-agency span { white-space: nowrap; }
