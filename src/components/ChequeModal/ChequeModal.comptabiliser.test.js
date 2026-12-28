@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import ChequeModal from './ChequeModal';
 import { journalDay } from '../JournalModal/FeuilleCaisse';
 import { createPiece, getClientOverview } from '../../services/chequeApi';
@@ -66,4 +66,19 @@ test('the montant typed is spread over the unpaid quittances at once: a montant 
   expect(document.querySelector('input.chq-amount')).toHaveValue(120);
   expect(screen.getByLabelText('Solde')).toHaveValue('0');
   expect(screen.queryByText('Trop perçu enregistré')).not.toBeInTheDocument();
+});
+
+test('opened from Gestion des quittances for one quittance: its rest to pay is put on it and in the montant', async () => {
+  getClientOverview.mockResolvedValue({
+    client: { code_client: '4623', nom_client: 'BELKHIRIA AMIRA' },
+    quittances: [
+      { num_quittance: '25672423', num_police: '00A59157', echeance: '2025-12-01', solde: 50, instance: 0 },
+      { num_quittance: '4623.2026', num_police: '00A59157', echeance: '2026-12-01', solde: 1370.52, instance: 0 },
+    ],
+    pieces: [],
+  });
+  render(<ChequeModal initialClientCode="4623" initialQuittance="4623.2026" onClose={() => {}} />);
+  await waitFor(() => expect(screen.getByLabelText('Montant')).toHaveValue(1370.52), { timeout: 2000 });
+  expect(within(screen.getByRole('row', { name: /4623\.2026/ })).getByRole('spinbutton')).toHaveValue(1370.52);
+  expect(within(screen.getByRole('row', { name: /25672423/ })).getByRole('spinbutton')).toHaveValue(null);
 });

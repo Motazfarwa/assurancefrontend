@@ -8,6 +8,8 @@ import EditQuittanceDialog from './EditQuittanceDialog';
 import ModuleLinks from '../ModuleLinks/ModuleLinks';
 import NewQuittanceDialog from './NewQuittanceDialog';
 import QuittancePrintPreview from './QuittancePrintPreview';
+import ChequeModal from '../ChequeModal/ChequeModal';
+import '../JournalModal/JournalModal.css';
 // the cachet (stamp and signature) put on a quittance printed: the agency's own for GAT, BH ASSURANCES, MAGHREBIA and
 // LLOYD, « Cabinet d'Assurance JEMMALI » for ASTREE and CARTE (public/cachets), the cachet of the agency for any other
 export const CACHET = `${process.env.PUBLIC_URL || ''}/cachets/cachet.png`;
@@ -16,6 +18,10 @@ export const cachetOf = (compagnie) => {
   const file = COMPANY_CACHETS[String(compagnie || '').trim().toUpperCase()];
   return file ? `${process.env.PUBLIC_URL || ''}/cachets/${file}` : CACHET;
 };
+
+// A quittance not réglée: a solde left, and neither a date de règlement nor a feuille de caisse.
+const empty = (value) => ['', '—', '-', '...'].includes(String(value ?? '').trim());
+export const notPaid = (record) => Number(record?.solde_quittance || 0) > 0.0005 && empty(record?.Date_Reglement) && empty(record?.feuille_caisse);
 
 const COLUMNS = [
   ['num_quittance', 'N° quittance'], ['num_police', 'N° police'], ['code_client', 'Code client'], ['nom_client', 'Nom client'],
@@ -59,6 +65,9 @@ export default function QuittancesModal({ moduleId, onClose, onNavigate, availab
   const [editing, setEditing] = useState(null);
   const [creating, setCreating] = useState(false);
   const [printed, setPrinted] = useState(null); // { record, signature }: the signed quittance shown, ready to print
+  const [unpaid, setUnpaid] = useState(null); // a quittance not réglée asked to be printed: « régler ? » asked first
+  const [paying, setPaying] = useState(null); // that quittance opened in « Saisir pièce de règlement »
+  const print = (record) => { setNotice(''); setPrinted({ record, signature: cachetOf(record.nom_compagnie) }); };
   const [notice, setNotice] = useState('');
   const latest = useRef(0); // only the answer of the last search is shown (an older, slower one is dropped)
 
@@ -146,11 +155,26 @@ export default function QuittancesModal({ moduleId, onClose, onNavigate, availab
       actions={(record) => <>
         {canEdit(record) && <button type="button" onClick={() => setEditing(record)}>{user?.isAdmin ? 'Modifier' : 'Modifier la commission'}</button>}
         {/* the quittance shown as its PDF, to print or download */}
-        <button type="button" onClick={() => { setNotice(''); setPrinted({ record, signature: cachetOf(record.nom_compagnie) }); }} aria-label={`Imprimer la quittance ${record.num_quittance} en PDF`}>Imprimer PDF</button>
+        <button type="button" onClick={() => (notPaid(record) ? setUnpaid(record) : print(record))} aria-label={`Imprimer la quittance ${record.num_quittance} en PDF`}>Imprimer PDF</button>
       </>}
     />
     {/* « Imprimer PDF »: the quittance shown at once in PDF, with the cachet of its compagnie (cachetOf) */}
     {printed && <QuittancePrintPreview record={printed.record} signature={printed.signature} onClose={() => setPrinted(null)} />}
+    {/* a quittance not réglée: régler it first (« Saisir pièce de règlement » opened on it), or print it as it is */}
+    {/* above the list of the quittances (its window is at z-index 1000) */}
+    {unpaid && <div className="jrn-confirm-backdrop" role="presentation" style={{ zIndex: 1100 }}>
+      <section className="jrn-confirm" role="alertdialog" aria-modal="true" aria-labelledby="qtc-unpaid-title" aria-describedby="qtc-unpaid-text">
+        <h3 id="qtc-unpaid-title">Quittance non réglée</h3>
+        <p id="qtc-unpaid-text">La quittance <b>{String(unpaid.num_quittance).trim()}</b> du client {String(unpaid.code_client || '').trim()} {String(unpaid.nom_client || '').trim()} n’est pas réglée (solde {unpaid.solde_quittance}, ni date de règlement ni feuille de caisse). Voulez-vous la régler ?</p>
+        <footer>
+          <button type="button" className="jrn-confirm-cancel" onClick={() => setUnpaid(null)}>Annuler</button>
+          <button type="button" className="jrn-confirm-cancel" onClick={() => { const record = unpaid; setUnpaid(null); print(record); }}>Imprimer sans régler</button>
+          <button type="button" className="jrn-confirm-ok" onClick={() => { setPaying(unpaid); setUnpaid(null); }}>Oui, régler</button>
+        </footer>
+      </section>
+    </div>}
+    {paying && <div style={{ position: 'relative', zIndex: 1100 }}><ChequeModal initialClientCode={String(paying.code_client || '').trim()} initialQuittance={paying.num_quittance}
+      onClose={() => { setPaying(null); load(); }} /></div>}
     {creating && <NewQuittanceDialog moduleId={moduleId} onClose={() => setCreating(false)}
       onSaved={(number, client, numbers = [number]) => {
         setCreating(false);

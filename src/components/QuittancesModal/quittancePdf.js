@@ -132,10 +132,12 @@ export function drawQuittance(data, images = {}, payment = paymentOf(data), edit
   const lines = client.societe
     ? [['Raison sociale', name], ['Adresse', client.adresse || '']]
     : [['Nom', client.nom || name], ['Prénom', client.nom ? client.prenom || '' : ''], ['Adresse', client.adresse || '']];
+  // in three columns, each aligned: the labels from the left, their « : » one under the other, then the values
   lines.forEach(([label, value], index) => {
-      bold(label, 155, 240 + index * 15, 11, 'right');
-      bold(value, 160, 240 + index * 15, 11);
-    });
+    bold(label, 75, 240 + index * 15, 11);
+    bold(':', 160, 240 + index * 15, 11);
+    bold(value, 168, 240 + index * 15, 11);
+  });
   hline(60, 765, 289);
 
   // the amounts

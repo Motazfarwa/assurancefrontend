@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import QuittancesModal, { cachetOf, nextFilters } from './QuittancesModal';
+import QuittancesModal, { cachetOf, nextFilters, notPaid } from './QuittancesModal';
 import { searchRecords, updateClientRecord } from '../../services/clientRecordsApi';
 
 jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 't', user: { name: 'Admin', isAdmin: true } }) }));
 jest.mock('../../services/clientRecordsApi', () => ({ searchRecords: jest.fn(), updateClientRecord: jest.fn(), listQuittanceAttestations: () => Promise.resolve([{ num_attestation: 'N° A1', observation: '', date_attestation: '2026-12-16' }]) }));
 jest.mock('./QuittancePrintPreview', () => ({ record, signature }) => <div role="dialog" aria-label="Aperçu PDF">{record.num_quittance} · {signature}</div>);
+jest.mock('../ChequeModal/ChequeModal', () => ({ initialClientCode, initialQuittance, onClose }) => <div role="dialog" aria-label="Saisir pièce de règlement">{initialClientCode} · {initialQuittance}<button type="button" onClick={onClose}>Fermer règlement</button></div>);
 jest.mock('../../services/companyApi', () => ({ listCompanies: () => Promise.resolve([]), isBordereauCompany: () => true }));
 
 const month = { date_min: '2026-11-01', date_max: '2026-11-30' };
@@ -133,4 +134,25 @@ test('« Imprimer PDF » of a LLOYD quittance puts the LLOYD cachet', async () =
   render(<QuittancesModal moduleId="120" onClose={() => {}} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Imprimer la quittance L1 en PDF' }));
   expect(screen.getByRole('dialog', { name: 'Aperçu PDF' })).toHaveTextContent('L1 · /cachets/lloyd.png');
+});
+
+test('a quittance not réglée (solde, no date de règlement, no feuille de caisse): « régler ? » asked before printing; Oui opens Saisir pièce de règlement on it', async () => {
+  expect(notPaid({ solde_quittance: 1370.52, Date_Reglement: null, feuille_caisse: '' })).toBe(true);
+  expect(notPaid({ solde_quittance: 0, Date_Reglement: '2026-12-04', feuille_caisse: '2026-12-01' })).toBe(false);
+  expect(notPaid({ solde_quittance: 100, Date_Reglement: '2026-12-04', feuille_caisse: '' })).toBe(false);
+  searchRecords.mockResolvedValue([{ num_quittance: '4623.2026', num_police: '00A59157', code_client: '4623', nom_client: 'BELKHIRIA AMIRA', nom_compagnie: 'MAGHREBIA', echeance: '2026-12-01', solde_quittance: 1370.52, Date_Reglement: null, feuille_caisse: null }]);
+  render(<QuittancesModal moduleId="120" onClose={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Imprimer la quittance 4623.2026 en PDF' }));
+  const ask = screen.getByRole('alertdialog', { name: 'Quittance non réglée' });
+  expect(ask).toHaveTextContent('Voulez-vous la régler ?');
+  expect(screen.queryByRole('dialog', { name: 'Aperçu PDF' })).not.toBeInTheDocument();
+  fireEvent.click(within(ask).getByRole('button', { name: 'Oui, régler' }));
+  expect(screen.getByRole('dialog', { name: 'Saisir pièce de règlement' })).toHaveTextContent('4623 · 4623.2026');
+  const searches = searchRecords.mock.calls.length;
+  fireEvent.click(screen.getByRole('button', { name: 'Fermer règlement' }));
+  await waitFor(() => expect(searchRecords.mock.calls.length).toBeGreaterThan(searches)); // the list read again
+  // « Imprimer sans régler »: the PDF as before
+  fireEvent.click(await screen.findByRole('button', { name: 'Imprimer la quittance 4623.2026 en PDF' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Imprimer sans régler' }));
+  expect(screen.getByRole('dialog', { name: 'Aperçu PDF' })).toHaveTextContent('4623.2026');
 });

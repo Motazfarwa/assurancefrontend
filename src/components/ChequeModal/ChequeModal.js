@@ -29,7 +29,10 @@ function importedAlloc(list, request) {
 }
 
 // initialClientCode: opened for one client (the last step of a new client's file, of a police fictive).
-export default function ChequeModal({ onClose, initialClientCode = '' }) {
+// initialQuittance: opened to pay that quittance of the client (Gestion des quittances, a quittance not réglée): once the
+// client is loaded, its rest to pay is put on it and in the montant of the piece (still modifiable).
+export default function ChequeModal({ onClose, initialClientCode = '', initialQuittance = '' }) {
+  const quittanceToPay = useRef(String(initialQuittance || '').trim());
   const { accessToken } = useAuth();
   const importInput = useRef(null);
   const skipCode = useRef(''); // a client opened from the list is loaded there, not by the typing effect
@@ -115,6 +118,14 @@ export default function ChequeModal({ onClose, initialClientCode = '' }) {
         setPieces(overview.pieces);
         setAlloc(pendingImport.current ? importedAlloc(overview.quittances, pendingImport.current) : {});
         manualAlloc.current = false;
+        const toPay = quittanceToPay.current && overview.quittances.find((row) => String(row.num_quittance).trim() === quittanceToPay.current);
+        quittanceToPay.current = '';
+        const rest = toPay ? Math.max(0, Number(toPay.solde) - Number(toPay.instance || 0)) : 0;
+        if (rest > 0) {
+          setAlloc({ [toPay.num_quittance]: rest.toFixed(3) });
+          manualAlloc.current = true;
+          setForm((current) => ({ ...current, montant: rest.toFixed(3) }));
+        }
         setWriteOff({});
         pendingImport.current = null;
         setEditing(false);
