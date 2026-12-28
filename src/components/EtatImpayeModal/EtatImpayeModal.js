@@ -14,6 +14,7 @@ import { forMemoire } from './memoireRows';
 import LastSend, { LastSendLine } from '../LastSend/LastSend';
 import { listBanques } from '../../services/banqueApi';
 import { agenceOfClient, agenceOfVille } from '../../data/agences';
+import { completeRib } from '../OrdreVirement/virement';
 
 const money = new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const amount = (value) => Number(value || 0);
@@ -472,7 +473,11 @@ export function accountOf(banques, codeCompagnie) {
   // « Bénéficiaire » and « Banque de l'agence » of Gestion des banques; empty: Assurance Jemmali, and Attijari Bank for an
   // account held there (as company_rib of memoire.py)
   const beneficiaire = String(account.prenom_proprietaire || '').trim() || 'Assurance Jemmali';
-  return { rib: String(account.num_compte_b).trim(), beneficiaire, banque: String(account.nom_proprietaire || '').trim() || bankName(account) };
+  // the whole RIB (20 digits): the Attijari accounts are kept without the code of the bank (04) and sometimes without
+  // the key (076 161 00949921 46 -> 0407 6161 0094 9921 4664), as complete_rib of memoire.py; else as kept
+  const kept = String(account.num_compte_b).trim();
+  const attijari = /ATTIJ/i.test(`${account.code_banque || ''} ${account.nom_banque || ''}`) && !/[^\d\s-]/.test(kept);
+  return { rib: (attijari && completeRib(kept, true)) || kept, beneficiaire, banque: String(account.nom_proprietaire || '').trim() || bankName(account) };
 }
 // The agency of a client (src/data/agences.js): the one it is rattaché to in its file (« agence » given by the API), else
 // the one of the ville of its mémoire.

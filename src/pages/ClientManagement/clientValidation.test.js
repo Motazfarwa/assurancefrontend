@@ -1,4 +1,5 @@
-import { coordinatesErrors, requiredClientFields } from './clientValidation';
+import { coordinatesErrors, correspondenceOfType, requiredClientFields } from './clientValidation';
+import { EMPTY_CLIENT } from '../../contexts/ClientContext';
 
 const base = {
   homeAddress: '', homeCity: '', homePostalCode: '', homePhones: [], homeEmails: [],
@@ -39,4 +40,11 @@ test('the other phones and emails are optional: "neant" left by the old software
   expect(coordinatesErrors(wrong)).toEqual({
     'homePhones.1': 'Numéro invalide : chiffres uniquement, 8 au minimum.', 'homeEmails.1': 'Adresse email invalide (exemple : nom@domaine.tn).',
   });
+});
+
+test('Adresse de correspondance by default: Domicile for a particulier (a new client), Bureau for a société', () => {
+  expect(EMPTY_CLIENT.clientType).toBe('Particulier');
+  expect(EMPTY_CLIENT.correspondence).toBe('Domicile');
+  expect(correspondenceOfType('Particulier')).toBe('Domicile');
+  expect(correspondenceOfType('Societe')).toBe('Bureau');
 });

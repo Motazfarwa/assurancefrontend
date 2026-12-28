@@ -7,6 +7,8 @@ const MAX_LENGTHS = {
 const REQUIRED_MESSAGE = 'Ce champ est obligatoire.';
 // The coordinates checked are those of the address chosen for correspondence ("Bureau": the office; "Domicile", or none
 // chosen on an old record: home, as the notifications read it); the other address is optional and not checked.
+// The Adresse de correspondance by default: Bureau for a société, Domicile for a particulier.
+export const correspondenceOfType = (clientType) => (clientType === 'Societe' ? 'Bureau' : 'Domicile');
 export const correspondenceSide = (client) => (client?.correspondence === 'Bureau' ? 'office' : 'home');
 export const requiredClientFields = (client) => {
   const side = correspondenceSide(client);

@@ -13,7 +13,7 @@ import ClientListerModal from '../ClientListModal/ClientListerModal';
 import { navigate, takeClientAction } from '../../navigation';
 import { showToast } from '../../services/toast';
 import { CoordinatesFields, FieldErrors, IdentityFields } from './ClientFormFields';
-import { clientStepErrors } from './clientValidation';
+import { clientStepErrors, correspondenceOfType } from './clientValidation';
 import './ClientManagementPage.css';
 
 const CLIENT_ACTIONS = [
@@ -234,8 +234,9 @@ export default function ClientManagementPage({ modal = false }) {
 
   // A company has a single "raison sociale" (kept in the Nom field) and no first name.
   function changeClientType(value) {
-    // Type d'envoi follows the type: a société by email, a particulier by WhatsApp (it can still be changed)
-    setClient((current) => ({ ...current, clientType: value, firstName: value === 'Societe' ? '' : current.firstName, sendType: value === 'Societe' ? 'email' : 'whatsapp' }));
+    // Type d'envoi and Adresse de correspondance follow the type: a société by email at its Bureau, a particulier by
+    // WhatsApp at its Domicile (both can still be changed)
+    setClient((current) => ({ ...current, clientType: value, firstName: value === 'Societe' ? '' : current.firstName, sendType: value === 'Societe' ? 'email' : 'whatsapp', correspondence: correspondenceOfType(value) }));
     setNotice('');
   }
 

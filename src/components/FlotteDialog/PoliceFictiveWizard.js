@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { EMPTY_CLIENT } from '../../contexts/ClientContext';
 import { CoordinatesFields, FieldErrors, IdentityFields } from '../../pages/ClientManagement/ClientFormFields';
-import { clientStepErrors } from '../../pages/ClientManagement/clientValidation';
+import { clientStepErrors, correspondenceOfType } from '../../pages/ClientManagement/clientValidation';
 import { getClientByCode, getNextClientCode, saveClient } from '../../services/clientApi';
 import { checkPlate, importVehicles } from '../../services/flotteApi';
 import { quittanceErrors } from '../ModuleModal/policyValidation';
@@ -125,7 +125,7 @@ export default function PoliceFictiveWizard({ contract, draft, otherPlates = [],
 
   const patch = (changes) => { setForm((current) => ({ ...current, ...changes })); setError(''); };
   const setClientField = (name, value) => setForm((current) => ({ ...current, client: { ...current.client, [name]: value } }));
-  const setClientType = (value) => setForm((current) => ({ ...current, client: { ...current.client, clientType: value, firstName: value === 'Societe' ? '' : current.client.firstName } }));
+  const setClientType = (value) => setForm((current) => ({ ...current, client: { ...current.client, clientType: value, firstName: value === 'Societe' ? '' : current.client.firstName, correspondence: correspondenceOfType(value) } }));
   const setVehicle = (name, value) => setForm((current) => ({ ...current, forcer: name === 'num_imat' ? false : current.forcer, vehicle: { ...current.vehicle, [name]: value } }));
   // The prime totale is also the montant and the solde of the quittance (nothing paid yet); they can still be changed.
   const setQuittance = (name, value) => setForm((current) => ({

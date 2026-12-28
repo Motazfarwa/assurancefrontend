@@ -200,9 +200,9 @@ test('the mémoire of a client at several compagnies shows all of them (its tota
   expect(note).toHaveTextContent('par virement bancaire');
   expect(note).not.toHaveTextContent('Remarque');
   // the RIB: the compagnie's account in Gestion des banques
-  expect(await screen.findByText('0761 6100 9424 9232')).toBeInTheDocument();
+  expect(await screen.findByText('0407 6161 0094 2492 3237')).toBeInTheDocument();
   // one row of boxes: the Bénéficiaire and the Banque de l'agence of Gestion des banques, then the RIB
-  expect(note).toHaveTextContent(/ci-dessous :BénéficiaireCabinet JemmaliBanqueAttijari Bank TunisieRIB0761 6100 9424 9232Nous vous prions/);
+  expect(note).toHaveTextContent(/ci-dessous :BénéficiaireCabinet JemmaliBanqueAttijari Bank TunisieRIB0407 6161 0094 2492 3237Nous vous prions/);
   expect(note).toHaveTextContent('copie de l’ordre de virement');
 }, 15000);
 
@@ -220,13 +220,20 @@ test('no virement note when the compagnie has no active account in Gestion des b
 
 test('the account of the mémoire: Bénéficiaire and Banque de l\'agence of Gestion des banques, else Assurance Jemmali and the Attijari rule', () => {
   const bank = { code_banque: 'ATTIJARI LLOYD', num_compte_b: '076 161 00949921 46', code_compagnie: 2, type_dep: 'T', archive: false };
-  expect(accountOf([{ ...bank, nom_proprietaire: 'Attijari Bank', prenom_proprietaire: 'Cabinet Jemmali' }], 2)).toEqual({ rib: '076 161 00949921 46', beneficiaire: 'Cabinet Jemmali', banque: 'Attijari Bank' });
-  expect(accountOf([bank], 2)).toEqual({ rib: '076 161 00949921 46', beneficiaire: 'Assurance Jemmali', banque: 'Attijari Bank' });
+  expect(accountOf([{ ...bank, nom_proprietaire: 'Attijari Bank', prenom_proprietaire: 'Cabinet Jemmali' }], 2)).toEqual({ rib: '04076161009499214664', beneficiaire: 'Cabinet Jemmali', banque: 'Attijari Bank' });
+  expect(accountOf([bank], 2)).toEqual({ rib: '04076161009499214664', beneficiaire: 'Assurance Jemmali', banque: 'Attijari Bank' });
   expect(accountOf([{ ...bank, code_banque: 'ATB ASTREE 032', num_compte_b: '032 1100 0263 48' }], 2)).toEqual({ rib: '032 1100 0263 48', beneficiaire: 'Assurance Jemmali', banque: '' });
 });
 
 test('the RIB of the mémoire is written by 4 digits joined by « - »; an old N° with letters as kept', () => {
   expect(ribDisplay('04 076 1610094992146 64')).toBe('0407 6161 0094 9921 4664');
+  // the 20 digits of the RIB, also for an Attijari account kept without 04 and its key (as the agency's letters)
+  const attijari = (code, num) => ribDisplay(accountOf([{ code_banque: code, num_compte_b: num, code_compagnie: 1, type_dep: 'T' }], 1).rib);
+  expect(attijari('ATTIJARI LLOYD', '076 161 00949921 46')).toBe('0407 6161 0094 9921 4664');
+  expect(attijari('ATTIJARI BH', '076 161 00949922 11')).toBe('0407 6161 0094 9922 1163');
+  expect(attijari('ATTIJARI GAT', '076 161 00942492 32')).toBe('0407 6161 0094 2492 3237');
+  expect(attijari('ATTIJARI MAGH', '161 0094378379 14')).toBe('0407 6161 0094 3783 7914');
+  expect(attijari('ATB LLOYD 53', 'ATB 53 1101 0029 69')).toBe('ATB 53 1101 0029 69');
   expect(ribDisplay('ATB 20 1107 0090 33')).toBe('ATB 20 1107 0090 33');
   expect(ribDisplay('')).toBe('');
 });
@@ -356,7 +363,7 @@ test('a mémoire with two compagnies: one RIB only, that of the compagnie with t
   fireEvent.change(screen.getByLabelText(/Code client/i), { target: { value: '710' } });
   fireEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
   // GAT 671,824 > CARTE 361,400: the GAT account alone
-  expect(await screen.findByLabelText('Compte GAT', {}, { timeout: 5000 })).toHaveTextContent(/^BénéficiaireCabinet JemmaliBanqueAttijari Bank TunisieRIB0761 6100 9424 9232$/);
+  expect(await screen.findByLabelText('Compte GAT', {}, { timeout: 5000 })).toHaveTextContent(/^BénéficiaireCabinet JemmaliBanqueAttijari Bank TunisieRIB0407 6161 0094 2492 3237$/);
   expect(screen.queryByLabelText('Compte CARTE')).not.toBeInTheDocument();
   expect(screen.getAllByText('Total compagnie')).toHaveLength(2);
 }, 15000);

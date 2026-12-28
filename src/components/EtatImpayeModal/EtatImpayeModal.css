@@ -151,6 +151,9 @@
     height: auto !important; min-height: 0 !important; max-height: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important;
     box-shadow: none !important; background: none !important; transform: none !important; }
   .eti-preview { position: static; overflow: visible; background: none; }
+  /* shown even though the journal's print rules hide « body * » (visibility: hidden, JournalModal.css, loaded with the
+     app): without this the mémoire printed as a blank page */
+  .eti-preview, .eti-preview * { visibility: visible !important; }
   .eti-preview-bar, .eti-preview-limit, .eti-dossiers { display: none; }
   .eti-preview .eti-report { position: static; display: block; width: 100%; margin: 0; }
   /* each page of the report on an A4 sheet with its margins (also when the printer's margins are set to « Aucune ») */
