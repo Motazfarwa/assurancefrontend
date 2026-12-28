@@ -10,6 +10,7 @@ import { AGENCY } from '../../data/agencyInfo';
 import { DEFAULT_MEMOIRE_MESSAGE, DEFAULT_MEMOIRE_SUBJECT, defaultsOf, fillMemoire, langOf, messageKind, templateKey } from '../../data/messageTemplates';
 import { getMessageType } from '../../services/fraisApi';
 import BulkSendDialog from './BulkSendDialog';
+import { forMemoire } from './memoireRows';
 import LastSend, { LastSendLine } from '../LastSend/LastSend';
 import { listBanques } from '../../services/banqueApi';
 import { agenceOfClient, agenceOfVille } from '../../data/agences';
@@ -503,8 +504,9 @@ function bankName(account) {
   return /ATTIJ/i.test(`${account.code_banque || ''} ${account.nom_banque || ''}`) || (rib.length === 20 && rib.startsWith('04')) ? 'Attijari Bank' : '';
 }
 
-function MemoirePage({ client }) {
+function MemoirePage({ client: shown }) {
   const banques = useContext(BanquesContext);
+  const client = { ...shown, rows: forMemoire(shown.rows) };
   // every compagnie of the client is on its mémoire (its total is the état's), but one RIB only: that of the compagnie
   // with the highest Total compagnie (a tie: the first table); without an account in Gestion des banques, the next
   // highest with one (no RIB made up). As company_ribs of memoire.py.
@@ -562,7 +564,7 @@ const RELATIONS = { client: 'Client recherché', lien: 'Son lien', lie: 'Client 
 // from the same criteria), with a message. The addresses offered are those of the client file; they can be changed.
 // The message and the email subject: the ones written in the module « Messages types » (onglet Mémoire de règlement) (the default until
 // one is saved), filled with this client's values.
-const memoireValues = (client, rows) => ({ client: (client.nom_client || client.code_client || '').trim(), date: formatDate(today()), nombre: rows.length, total: money.format(total(rows)) });
+const memoireValues = (client, rows) => ({ client: (client.nom_client || client.code_client || '').trim(), date: formatDate(today()), nombre: rows.length, total: money.format(total(forMemoire(rows))) });
 const defaultMessage = (client, rows) => fillMemoire(DEFAULT_MEMOIRE_MESSAGE, memoireValues(client, rows));
 
 // The browser can give a file to another app (WhatsApp) through the share menu: phones, Windows Chrome / Edge.
@@ -669,7 +671,7 @@ function SendMemoireDialog({ client, rows, criteria, onClose }) {
         {email && <label className="eti-send-field"><span>Objet</span><input value={subject} maxLength={200} onChange={(event) => setSubject(event.target.value)} required /></label>}
         <label className="eti-send-field"><span>Message</span><textarea rows={8} value={message} maxLength={email ? 4000 : 1000} onChange={(event) => { typed.current = true; setMessage(event.target.value); }} /></label>
         {lang === 'it' && <p className="eti-send-attachment" role="note">Client de nationalité italienne : message en italien.</p>}
-        <p className="eti-send-attachment">Pièce jointe : <b>Mémoire de règlement (PDF)</b> · {rows.length} quittance{rows.length > 1 ? 's' : ''} · {money.format(total(rows))} TND
+        <p className="eti-send-attachment">Pièce jointe : <b>Mémoire de règlement (PDF)</b> · {rows.length} quittance{rows.length > 1 ? 's' : ''} · {money.format(total(forMemoire(rows)))} TND
           <button type="button" className="eti-send-preview" onClick={preview}>Voir le PDF</button></p>
         {state.error && <p className="expert-error" role="alert">{state.error}</p>}
         <footer>

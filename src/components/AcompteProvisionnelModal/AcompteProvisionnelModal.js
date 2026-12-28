@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { getAcompteProvisionnel, getBilan, saveAcompteProvisionnel } from '../../services/journalApi';
 import NewWindow, { openReportWindow } from '../NewWindow/NewWindow';
@@ -197,6 +197,7 @@ export default function AcompteProvisionnelModal({ moduleId, onClose }) {
   useEffect(() => load(), [load]);
 
   const read = useMemo(() => (form ? readForm(form) : null), [form]);
+  const baseRef = useRef(null);
   const valid = read && !read.invalid.length;
   const payload = read?.payload;
   const result = useMemo(() => (payload ? computeAcompte(payload) : null), [payload]);
@@ -204,7 +205,7 @@ export default function AcompteProvisionnelModal({ moduleId, onClose }) {
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value });
   const tidy = (value) => { const number = parseAmount(value); return String(value).trim() && !Number.isNaN(number) ? formatAmount(number) : value; };
   const setRow = (index, change) => setForm((current) => ({ ...current, rows: current.rows.map((row, at) => (at === index ? { ...row, ...change } : row)) }));
-  const amountInput = (key, label) => <label key={key} className="acompte-field"><span>{label}</span><input value={form[key]} inputMode="decimal" placeholder="0,000" aria-label={label} onChange={set(key)} onBlur={() => setForm((current) => ({ ...current, [key]: tidy(current[key]) }))} /></label>;
+  const amountInput = (key, label) => <label key={key} className="acompte-field"><span>{label}</span><input ref={key === 'base' ? baseRef : undefined} value={form[key]} inputMode="decimal" placeholder="0,000" aria-label={label} onChange={set(key)} onBlur={() => setForm((current) => ({ ...current, [key]: tidy(current[key]) }))} /></label>;
 
   // the impôt of the year before, from its Bilan annuel (module 410), on request
   async function baseFromBilan() {
@@ -217,7 +218,21 @@ export default function AcompteProvisionnelModal({ moduleId, onClose }) {
     } catch (error) { setState((previous) => ({ ...previous, error: error.message, notice: '' })); }
   }
 
+  // « Aperçu » / « Enregistrer » clicked while the acompte cannot be calculated: what is missing is said beside the buttons
+  // (the base is far above them), and the base field is shown
+  function blocked() {
+    if (valid) return false;
+    const missingBase = read.invalid.includes(BASE_MISSING);
+    const others = read.invalid.filter((item) => item !== BASE_MISSING);
+    setState((previous) => ({ ...previous, notice: '', error: missingBase
+      ? `Saisissez d’abord la base (impôt sur le revenu de ${annee - 1}) dans « Calcul », ou cliquez sur « Reprendre l’impôt du bilan ${annee - 1} » : l’acompte est calculé sur elle.${others.length ? ` À corriger aussi : ${others.slice(0, 5).join(', ')}.` : ''}`
+      : `Valeur invalide ou manquante : ${others.slice(0, 5).join(', ')}.` }));
+    if (missingBase && baseRef.current) { baseRef.current.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); baseRef.current.focus(); }
+    return true;
+  }
+
   async function save() {
+    if (blocked()) return;
     setState((previous) => ({ ...previous, saving: true, error: '', notice: '' }));
     try {
       await saveAcompteProvisionnel(accessToken, { annee, numero, ...payload });
@@ -228,6 +243,7 @@ export default function AcompteProvisionnelModal({ moduleId, onClose }) {
   }
 
   function preview() {
+    if (blocked()) return;
     try { setReport({ popup: openReportWindow(`Acompte provisionnel ${annee}`), annee, numero, payload }); } catch (error) { setState((previous) => ({ ...previous, error: error.message })); }
   }
 
@@ -294,12 +310,15 @@ export default function AcompteProvisionnelModal({ moduleId, onClose }) {
             {[['(I) 30 %', result.theorique], ['(II) Déductions', result.total], [result.reste >= 0 ? '(III) Dû' : '(III) Excédent', Math.abs(result.reste)], ['Total à payer', result.aPayer]].map(([label, value]) => <Fragment key={label}><span>{label}</span><b>{formatAmount(value)}</b></Fragment>)}
           </div>}
           <div className="dmi-actions">
-            <button type="button" className="expert-cancel" onClick={preview} disabled={!valid}>Aperçu</button>
-            <button type="button" className="expert-submit" onClick={save} disabled={!valid || !modified || state.saving} title={valid && !modified ? 'Aucune modification à enregistrer' : undefined}>{state.saving ? 'Enregistrement…' : 'Enregistrer'}</button>
+            <button type="button" className="expert-cancel" onClick={preview}>Aperçu</button>
+            <button type="button" className="expert-submit" onClick={save} disabled={(valid && !modified) || state.saving} title={valid && !modified ? 'Aucune modification à enregistrer' : undefined}>{state.saving ? 'Enregistrement…' : 'Enregistrer'}</button>
           </div>
+          {/* said beside the buttons (the messages below the form are out of sight on a long list of certificats) */}
+          {state.error && <div className="expert-error unpaid-error" role="alert">{state.error}</div>}
+          {state.notice && <p className="dmi-notice" role="status">{state.notice}</p>}
         </>}
-        {state.error && <div className="expert-error unpaid-error" role="alert">{state.error}</div>}
-        {state.notice && <p className="dmi-notice" role="status">{state.notice}</p>}
+        {!(form && !state.loading) && state.error && <div className="expert-error unpaid-error" role="alert">{state.error}</div>}
+        {!(form && !state.loading) && state.notice && <p className="dmi-notice" role="status">{state.notice}</p>}
       </div>
     </section>
     {report && <NewWindow popup={report.popup} title={`Acompte provisionnel ${report.annee}`} onClose={() => setReport(null)}>

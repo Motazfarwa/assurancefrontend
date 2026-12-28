@@ -69,7 +69,8 @@
 .eti-memoire-table.is-auto .c-imat { width: 13%; }
 .eti-memoire-table.is-auto .c-obs { width: 16%; }
 .eti-company h4 { margin: 0 0 6px 12px; color: #12232e; font-size: 11.5px; }
-.eti-client-total { margin: 12px 0 0; padding-left: 12px; color: #12232e; font-size: 11.5px; font-weight: 750; }
+/* « Total client » on the right, under the Solde column, as on the PDF of the mémoire */
+.eti-client-total { margin: 12px 0 0; padding-right: 2px; color: #12232e; font-size: 11.5px; font-weight: 750; text-align: right; }
 .eti-client-total b { margin-left: 24px; }
 .eti-limit { margin: 8px 0 0; color: #a8640f; font-size: 10px; }
 
@@ -142,13 +143,21 @@
 
 /* Imprimer: only the sheets go to paper, one mémoire per page */
 @media print {
-  body * { visibility: hidden; }
-  .eti-report, .eti-report * { visibility: visible; }
+  /* Only the aperçu is printed. The rest of the app is taken out of the page (display: none, not only hidden: hidden,
+     it kept its height and printed blank pages after the mémoire); the boxes holding the aperçu print as plain blocks. */
+  html:has(.eti-preview), body:has(.eti-preview) { overflow: visible !important; height: auto !important; }
+  body:has(.eti-preview) *:not(:has(.eti-preview)):not(.eti-preview):not(.eti-preview *) { display: none !important; }
+  body:has(.eti-preview) *:has(.eti-preview) { display: block !important; position: static !important; overflow: visible !important; width: auto !important;
+    height: auto !important; min-height: 0 !important; max-height: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important;
+    box-shadow: none !important; background: none !important; transform: none !important; }
   .eti-preview { position: static; overflow: visible; background: none; }
   .eti-preview-bar, .eti-preview-limit, .eti-dossiers { display: none; }
-  .eti-preview .eti-report { position: absolute; top: 0; left: 0; display: block; width: 100%; margin: 0; }
-  .eti-preview .eti-page { min-height: 0; padding: 0; box-shadow: none; }
+  .eti-preview .eti-report { position: static; display: block; width: 100%; margin: 0; }
+  /* each page of the report on an A4 sheet with its margins (also when the printer's margins are set to « Aucune ») */
+  .eti-preview .eti-page { page: etiA4; min-height: 0; padding: 0; border: 0; box-shadow: none; }
+  @page etiA4 { size: A4 portrait; margin: 12mm 12mm 14mm; }
   .eti-page + .eti-page { break-before: page; }
+  .eti-client-total { text-align: right; padding-right: 2px; }
   .eti-scroll { overflow: visible; }
   .eti-table { min-width: 0; font-size: 9px; }
   .eti-table tr { break-inside: avoid; }

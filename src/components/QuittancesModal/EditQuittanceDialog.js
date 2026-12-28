@@ -31,6 +31,7 @@ function formOf(record) {
     tne: flag(pick(record, 'TNE')), re: flag(pick(record, 'RE')), avenant: flag(pick(record, 'AV')),
     num_attestation: asText(pick(record, 'Num_Attestation')), observation: asText(pick(record, 'observation')),
     infoquittance: asText(pick(record, 'infoquittance')),
+    montant_a_payer: asAmount(pick(record, 'montant_a_payer')),
   };
   AMOUNTS.forEach((key) => { values[key] = asAmount(pick(record, key === 'taxe' ? 'Taxe' : key)); });
   return values;
@@ -48,6 +49,8 @@ function changesOf(form, initial) {
   if (periode(form) !== periode(initial)) changes.periode = periode(form);
   ['tne', 're', 'avenant'].forEach((key) => { if (form[key] !== initial[key]) changes[key] = form[key]; });
   ['num_attestation', 'observation', 'infoquittance'].forEach((key) => { if (form[key].trim() !== initial[key]) changes[key] = form[key].trim(); });
+  // « Montant à payer » (mémoire de règlement): emptied, the mémoire asks the solde again
+  if (form.montant_a_payer !== initial.montant_a_payer) changes.montant_a_payer = form.montant_a_payer === '' ? null : Number(form.montant_a_payer);
   return changes;
 }
 
@@ -55,6 +58,8 @@ function changesOf(form, initial) {
 // changes all of them; another user only the commission and the observation (the server checks it too). A part of the
 // prime changed recomputes the Prime Total and the Montant (they can still be typed); the Solde follows the Montant,
 // what is already paid staying paid. Retournée, Réglée and Comptabilisée are set by the other modules.
+// « Montant à payer »: when filled, the mémoire de règlement asks that amount for the quittance instead of its solde
+// (nothing else changes: solde, état des impayés, règlements); every user may set it.
 export default function EditQuittanceDialog({ moduleId, record, isAdmin, onSave, onClose }) {
   const { accessToken } = useAuth();
   const initial = useMemo(() => formOf(record), [record]);
@@ -69,7 +74,7 @@ export default function EditQuittanceDialog({ moduleId, record, isAdmin, onSave,
     return () => { active = false; };
   }, [accessToken, number]);
 
-  const locked = (key) => !isAdmin && !['commission', 'observation'].includes(key);
+  const locked = (key) => !isAdmin && !['commission', 'observation', 'montant_a_payer'].includes(key);
   const set = (key, value) => setForm((current) => {
     const next = { ...current, [key]: value };
     if (key === 'type_quittance' && value === 'P' && !next.tc) next.tc = 'C';
@@ -84,6 +89,8 @@ export default function EditQuittanceDialog({ moduleId, record, isAdmin, onSave,
   async function submit(event) {
     event.preventDefault();
     if (form.debitee && (!form.periode_mois || !form.periode_annee)) { setState({ busy: false, error: 'Choisissez le mois et l’année de « Débitée le », ou décochez la case.' }); return; }
+    if (form.montant_a_payer !== '' && (Number.isNaN(Number(form.montant_a_payer)) || Number(form.montant_a_payer) < 0)) { setState({ busy: false, error: 'Le montant à payer doit être un montant positif.' }); return; }
+    if (form.montant_a_payer !== '' && solde !== '' && Number(form.montant_a_payer) > Number(solde) + 0.0005) { setState({ busy: false, error: `Le montant à payer ne peut pas dépasser le solde de la quittance (${Number(solde).toFixed(3)}).` }); return; }
     if (form.montant_quittance !== '' && Number(solde) < -0.0005) { setState({ busy: false, error: `${paid.toFixed(3)} DT sont déjà réglés sur cette quittance : le montant ne peut pas être inférieur.` }); return; }
     if (!Object.keys(changes).length) { onClose(); return; }
     setState({ busy: true, error: '' });
@@ -124,6 +131,7 @@ export default function EditQuittanceDialog({ moduleId, record, isAdmin, onSave,
           {amount('timbre', 'Timbre', { min: 0 })}
           {amount('montant_quittance', 'Mont. Quittance', { min: 0 })}
           <label className="module-links-field"><span>Solde</span><input type="number" value={solde} readOnly title={`Montant moins ce qui est déjà réglé (${paid.toFixed(3)})`} /></label>
+          {amount('montant_a_payer', 'Montant à payer', { min: 0, placeholder: 'Solde', title: 'Rempli : montant demandé au client sur le mémoire de règlement à la place du solde' })}
           <label className="module-links-field"><span>Type Quittance</span><select value={form.type_quittance} disabled={locked('type_quittance')} onChange={(event) => set('type_quittance', event.target.value)}>
             {QUITTANCE_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></label>
           <label className="module-links-field"><span>TC</span><select value={form.type_quittance === 'R' ? '' : form.tc} disabled={locked('tc') || form.type_quittance === 'R'} onChange={(event) => set('tc', event.target.value)} title={form.type_quittance === 'R' ? 'Une ristourne n’a pas de TC' : undefined}>

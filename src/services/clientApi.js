@@ -273,6 +273,10 @@ export function normalizeClientRecord(record) {
     officePhone2: record.tel_b2 || record.officePhone2 || '',
     officeFax: record.fax_b || record.officeFax || '',
     email: record.adresse_email || record.email || '',
+    // every email of the file, for display only (the domicile ones — email1… — then the bureau ones), placeholders (".")
+    // left out; nothing here is saved
+    emailsShown: [...new Set([...homeEmails, ...officeEmails].map((item) => String(item?.value ?? '').trim())
+      .filter((value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)))],
     correspondence: record.Correspondant === 'D' ? 'Domicile' : record.Correspondant === 'B' ? 'Bureau' : (record.correspondence || ''),
     clientType: type === 'S' ? 'Societe' : type === 'P' ? 'Particulier' : (record.clientType || type || ''),
     sendType: record.type_envoi || record.sendType || '',

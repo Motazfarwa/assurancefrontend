@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { getMemoireContacts, getMemoireSendings, sendMemoire } from '../../services/unpaidApi';
 import { getMessageType } from '../../services/fraisApi';
+import { forMemoire } from './memoireRows';
 import { DEFAULT_MEMOIRE_MESSAGE, DEFAULT_MEMOIRE_SUBJECT, IT_MEMOIRE_MESSAGE, IT_MEMOIRE_SUBJECT, fillMemoire, langOf } from '../../data/messageTemplates';
 
 const money = new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
@@ -10,7 +11,8 @@ const formatDate = (value) => (value ? String(value).slice(0, 10).split('-').rev
 const today = () => new Date().toISOString().slice(0, 10);
 // 09/12/2026 14:05
 const formatSent = (value) => { const at = value ? new Date(value) : null; return at && !Number.isNaN(at.getTime()) ? `${at.toLocaleDateString('fr-FR')} ${at.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : ''; };
-const valuesOf = (client) => ({ client: (client.nom_client || client.code_client || '').trim(), date: formatDate(today()), nombre: client.rows.length, total: money.format(total(client.rows)) });
+// the total of the mémoire: a quittance with a « Montant à payer » counts that amount (forMemoire)
+const valuesOf = (client) => ({ client: (client.nom_client || client.code_client || '').trim(), date: formatDate(today()), nombre: client.rows.length, total: money.format(total(forMemoire(client.rows))) });
 
 // Runs task(item) on every item, a few at a time.
 async function eachLimited(items, limit, task) {

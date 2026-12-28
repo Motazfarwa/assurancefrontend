@@ -77,3 +77,20 @@ test('a certificat typed: the montant brut fills the retenue (10 %), which stays
   // a line of the app (its retenue the 10 %) follows its brut corrected
   expect(rowWithBrut({ brut: '1.000,000', retenue: '100,000' }, '1.200,000')).toMatchObject({ retenue: '120,000' });
 });
+
+test('« Aperçu » and « Enregistrer » without the base: they say what is missing, beside the buttons, and show the base field', async () => {
+  getAcompteProvisionnel.mockResolvedValue({ annee: 2026, numero: 3, acompte: null, declarant: { declarant: 'JEMMALI WALID' },
+    certificats: [cert('a', 'BH ASSURANCE', 'COM FC BH DU 15/12/2026', 1308.25, 130.825)], autres: [] });
+  render(<AcompteProvisionnelModal moduleId="416" onClose={() => {}} />);
+  const base = await screen.findByLabelText('Base : impôt de l’année précédente');
+  expect(base).toHaveValue('');
+  await userEvent.click(screen.getByRole('button', { name: 'Aperçu' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Saisissez d’abord la base (impôt sur le revenu de 2025)');
+  expect(base).toHaveFocus();
+  await userEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+  expect(saveAcompteProvisionnel).not.toHaveBeenCalled();
+  await userEvent.type(base, '46730');
+  saveAcompteProvisionnel.mockResolvedValue({ enregistre: true });
+  await userEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+  expect(saveAcompteProvisionnel).toHaveBeenCalledWith('token', expect.objectContaining({ annee: 2026, numero: 3, base: 46730 }));
+});

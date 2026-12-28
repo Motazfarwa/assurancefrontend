@@ -51,6 +51,10 @@ export function computeDeclaration({ salaireBrut, irpp, css, lignes, autresRs = 
 const SALARY_FIELDS = [['salaire_brut', 'Salaire brut'], ['salaire_imposable', 'Salaire imposable'], ['irpp', 'IRPP'], ['css', 'Contribution Sociale de Solidarité']];
 // The other retenues à la source of the month, added to the IRPP (the service: with its objet, below).
 const RS_FIELDS = [['rs_loyer_tunis', 'Loyer Tunis'], ['rs_loyer_hammamet', 'Loyer Hammamet'], ['rs_placement', 'Revenus de placement']];
+// Each article has a case à cocher, checked by default: an article unchecked keeps its montant (saved, and the loyers kept
+// for the next month) but is left out of the IRPP and of the printed return.
+export const RS_KEYS = ['rs_loyer_tunis', 'rs_loyer_hammamet', 'rs_placement', 'rs_service'];
+export const countedRetenues = (rs, exclus = []) => ({ ...rs, ...Object.fromEntries(exclus.filter((key) => RS_KEYS.includes(key)).map((key) => [key, 0])) });
 // [label, amount] of the other retenues typed (those at 0 left out), for the screen and the printed return.
 export const otherRetenues = (rs) => [['Loyer Tunis', rs.rs_loyer_tunis], ['Loyer Hammamet', rs.rs_loyer_hammamet],
   [rs.rs_service_objet ? `Service : ${rs.rs_service_objet}` : 'Service', rs.rs_service], ['Revenus de placement', rs.rs_placement]]
@@ -203,6 +207,8 @@ export default function DeclarationImpotModal({ moduleId, onClose }) {
           // the loyers are kept from the latest month as the salaires; the service and the placements are the month's own
           ...Object.fromEntries(RS_FIELDS.map(([key]) => { const value = key === 'rs_placement' ? kept?.[key] : who[key]; return [key, Number(value) > 0 ? formatAmount(value) : '']; })),
           rs_service_objet: kept?.rs_service_objet || '', rs_service: Number(kept?.rs_service) > 0 ? formatAmount(kept.rs_service) : '',
+          // the cases unchecked of the month saved; a new month: all checked
+          rs_exclus: Array.isArray(kept?.rs_exclus) ? kept.rs_exclus.filter((key) => RS_KEYS.includes(key)) : [],
           lignes: kept?.lignes ? kept.lignes.map((line) => ({ libelle: line.libelle, montant: formatAmount(line.montant) })) : fromFeuilles(body.feuilles || []),
         });
         setState({ loading: false, saving: false, error: '', notice: '' });
@@ -223,13 +229,17 @@ export default function DeclarationImpotModal({ moduleId, onClose }) {
     const invalid = [...SALARY_FIELDS.filter(([key]) => Number.isNaN(salary[key]) || salary[key] < 0).map(([, label]) => label),
       ...rsFields.filter(([key]) => Number.isNaN(rs[key]) || rs[key] < 0).map(([, label]) => label),
       ...(lignes.some((line) => Number.isNaN(line.montant) || !line.libelle) ? ['une ligne du chiffre d’affaires'] : [])];
-    const autresRs = invalid.length ? 0 : rs.rs_loyer_tunis + rs.rs_loyer_hammamet + rs.rs_service + rs.rs_placement;
+    const counted = countedRetenues(rs, form.rs_exclus);
+    const autresRs = invalid.length ? 0 : counted.rs_loyer_tunis + counted.rs_loyer_hammamet + counted.rs_service + counted.rs_placement;
     const totals = invalid.length ? null : computeDeclaration({ salaireBrut: salary.salaire_brut, irpp: salary.irpp, css: salary.css, lignes, autresRs });
-    return { salary, rs, lignes, invalid, totals };
+    return { salary, rs, counted, lignes, invalid, totals };
   }, [form]);
 
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value });
   const tidy = (key) => () => { const value = parseAmount(form[key]); if (!Number.isNaN(value) && String(form[key]).trim()) setForm((current) => ({ ...current, [key]: formatAmount(value) })); };
+  const included = (key) => !form.rs_exclus.includes(key);
+  const toggle = (key) => (event) => setForm({ ...form, rs_exclus: event.target.checked ? form.rs_exclus.filter((one) => one !== key) : [...form.rs_exclus, key] });
+  const check = (key, label) => <input type="checkbox" className="dmi-rs-check" checked={included(key)} onChange={toggle(key)} aria-label={`Inclure ${label}`} title="Décochez pour ne pas déclarer cet article ce mois" />;
   const setLine = (index, key, value) => setForm({ ...form, lignes: form.lignes.map((line, at) => (at === index ? { ...line, [key]: value } : line)) });
   const fromSheets = JSON.stringify(fromFeuilles(feuilles)) === JSON.stringify(form?.lignes);
 
@@ -237,7 +247,7 @@ export default function DeclarationImpotModal({ moduleId, onClose }) {
     setState((previous) => ({ ...previous, saving: true, error: '', notice: '' }));
     try {
       await saveTaxDeclaration(accessToken, {
-        mois, declarant: form.declarant, matricule_fiscal: form.matricule_fiscal, adresse: form.adresse, ...numbers.salary, ...numbers.rs,
+        mois, declarant: form.declarant, matricule_fiscal: form.matricule_fiscal, adresse: form.adresse, ...numbers.salary, ...numbers.rs, rs_exclus: form.rs_exclus,
         lignes: fromSheets ? null : numbers.lignes,
       });
       setSaved({ mois });
@@ -249,7 +259,7 @@ export default function DeclarationImpotModal({ moduleId, onClose }) {
 
   function preview() {
     try {
-      setReport({ popup: openReportWindow(`Déclaration d'impôt ${mois}`), mois, header: { declarant: form.declarant.trim(), matricule_fiscal: form.matricule_fiscal.trim(), adresse: form.adresse.trim() }, ...numbers });
+      setReport({ popup: openReportWindow(`Déclaration d'impôt ${mois}`), mois, header: { declarant: form.declarant.trim(), matricule_fiscal: form.matricule_fiscal.trim(), adresse: form.adresse.trim() }, ...numbers, rs: numbers.counted });
     } catch (error) { setState((previous) => ({ ...previous, error: error.message })); }
   }
 
@@ -274,9 +284,15 @@ export default function DeclarationImpotModal({ moduleId, onClose }) {
             {SALARY_FIELDS.map(([key, label]) => <label key={key} className="acompte-field"><span>{label}</span><input value={form[key]} inputMode="decimal" placeholder="0,000" onChange={set(key)} onBlur={() => { const value = parseAmount(form[key]); if (!Number.isNaN(value)) setForm((current) => ({ ...current, [key]: formatAmount(value) })); }} /></label>)}
           </fieldset>
           <fieldset className="dmi-group"><legend>Autres retenues à la source (ajoutées à l&apos;IRPP)</legend>
-            {RS_FIELDS.map(([key, label]) => <label key={key} className="acompte-field"><span>{label}</span><input value={form[key]} inputMode="decimal" placeholder="0,000" onChange={set(key)} onBlur={tidy(key)} /></label>)}
-            <label className="acompte-field"><span>Service (objet)</span><input value={form.rs_service_objet} maxLength={100} placeholder="Ex : honoraires" onChange={set('rs_service_objet')} /></label>
-            {form.rs_service_objet.trim() && <label className="acompte-field"><span>Montant du service</span><input value={form.rs_service} inputMode="decimal" placeholder="0,000" onChange={set('rs_service')} onBlur={tidy('rs_service')} /></label>}
+            {RS_FIELDS.map(([key, label]) => <div key={key} className={`acompte-field dmi-rs${included(key) ? '' : ' dmi-rs-off'}`}>
+              <span className="dmi-rs-head">{check(key, label)}<label htmlFor={`dmi-${key}`}>{label}</label></span>
+              <input id={`dmi-${key}`} value={form[key]} inputMode="decimal" placeholder="0,000" disabled={!included(key)} onChange={set(key)} onBlur={tidy(key)} />
+            </div>)}
+            <div className={`acompte-field dmi-rs${included('rs_service') ? '' : ' dmi-rs-off'}`}>
+              <span className="dmi-rs-head">{check('rs_service', 'Service')}<label htmlFor="dmi-rs_service_objet">Service (objet)</label></span>
+              <input id="dmi-rs_service_objet" value={form.rs_service_objet} maxLength={100} placeholder="Ex : honoraires" disabled={!included('rs_service')} onChange={set('rs_service_objet')} />
+            </div>
+            {form.rs_service_objet.trim() && <label className={`acompte-field${included('rs_service') ? '' : ' dmi-rs-off'}`}><span>Montant du service</span><input value={form.rs_service} inputMode="decimal" placeholder="0,000" disabled={!included('rs_service')} onChange={set('rs_service')} onBlur={tidy('rs_service')} /></label>}
           </fieldset>
           <fieldset className="dmi-group dmi-lines"><legend>Chiffres d&apos;affaires (feuilles de caisse du mois)</legend>
             <table className="dmi-edit">

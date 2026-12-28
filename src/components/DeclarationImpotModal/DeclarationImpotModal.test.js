@@ -111,3 +111,28 @@ test('the month opened: the previous one until the 15th, the current one after',
   expect(defaultMonth(new Date(2027, 0, 10))).toBe('2026-12');
   expect(defaultMonth(new Date(2027, 0, 16))).toBe('2027-01');
 });
+
+test('each autre retenue has a case à cocher, checked by default: unchecked, its montant is kept but not added to the IRPP nor printed', async () => {
+  getTaxDeclaration.mockResolvedValue({ declaration: null, declarant: null, feuilles: [] });
+  saveTaxDeclaration.mockResolvedValue({ enregistre: true });
+  render(<DeclarationImpotModal moduleId="405" onClose={() => {}} />);
+  await userEvent.type(await screen.findByLabelText('IRPP'), '100');
+  ['Inclure Loyer Tunis', 'Inclure Loyer Hammamet', 'Inclure Revenus de placement', 'Inclure Service'].forEach((name) => expect(screen.getByRole('checkbox', { name })).toBeChecked());
+  await userEvent.type(screen.getByLabelText('Loyer Tunis'), '100');
+  await userEvent.type(screen.getByLabelText('Loyer Hammamet'), '50');
+  expect(screen.getByRole('row', { name: 'IRPP (salaires 100,000 + autres retenues 150,000) 250,000' })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Inclure Loyer Hammamet' }));
+  expect(screen.getByLabelText('Loyer Hammamet')).toBeDisabled();
+  expect(screen.getByRole('row', { name: 'IRPP (salaires 100,000 + autres retenues 100,000) 200,000' })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+  expect(saveTaxDeclaration).toHaveBeenCalledWith('token', expect.objectContaining({ rs_loyer_tunis: 100, rs_loyer_hammamet: 50, rs_exclus: ['rs_loyer_hammamet'] }));
+});
+
+test('a month saved keeps its cases unchecked', async () => {
+  getTaxDeclaration.mockResolvedValue({ declarant: null, feuilles: [], declaration: { mois: '2026-12', irpp: 100, salaire_brut: 0, salaire_imposable: 0, css: 0,
+    rs_loyer_tunis: 100, rs_loyer_hammamet: 50, rs_placement: 0, rs_service: 0, rs_exclus: ['rs_loyer_tunis'] } });
+  render(<DeclarationImpotModal moduleId="405" onClose={() => {}} />);
+  expect(await screen.findByRole('checkbox', { name: 'Inclure Loyer Tunis' })).not.toBeChecked();
+  expect(screen.getByRole('checkbox', { name: 'Inclure Loyer Hammamet' })).toBeChecked();
+  expect(screen.getByRole('row', { name: 'IRPP (salaires 100,000 + autres retenues 50,000) 150,000' })).toBeInTheDocument();
+});

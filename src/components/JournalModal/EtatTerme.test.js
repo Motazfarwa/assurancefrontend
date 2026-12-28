@@ -44,3 +44,10 @@ test('groups by branche name, policies without one last, and marks only CHAMEL a
   const isRed = (police) => screen.getByText(police).closest('tr').classList.contains('is-round-age');
   expect(['P1', 'P2', 'P3', 'P4', 'P5', 'P6'].map(isRed)).toEqual([false, false, true, false, false, false]);
 });
+
+test('« Agence »: Tunis, Hammamet or both; the agency chosen is sent and printed under the title', async () => {
+  getTermStatement.mockResolvedValue({ items: [] });
+  render(<TermeSheet params={{ mois: 1, code_compagnie: '', agence: 'hammamet' }} month="Janvier" companyName="" onClose={() => {}} />);
+  expect(await screen.findByText('Agence : Hammamet')).toBeInTheDocument();
+  expect(getTermStatement).toHaveBeenCalledWith(expect.anything(), { mois: 1, code_compagnie: '', agence: 'hammamet' });
+});

@@ -3,6 +3,11 @@
 .dmi-group { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 10px 12px 12px; border: 1px solid #d9e2e5; border-radius: 8px; }
 .dmi-group legend { padding: 0 6px; color: #1b7369; font-size: 11px; font-weight: 700; }
 .dmi-group .dmi-wide { flex-basis: 100%; }
+/* the autres retenues: a case à cocher before each article (unchecked: not declared this month, dimmed) */
+.dmi-rs-head { display: flex; align-items: center; gap: 6px; }
+.dmi-rs-head label { cursor: pointer; }
+.dmi-rs-check { width: 14px; height: 14px; margin: 0; accent-color: #1b7369; cursor: pointer; }
+.dmi-rs-off input:not(.dmi-rs-check) { background: #f2f5f6; color: #9aabb2; text-decoration: line-through; }
 .dmi-lines { display: block; }
 .dmi-edit { width: 100%; border-collapse: collapse; font-size: 11px; color: #294553; }
 .dmi-edit th, .dmi-edit td { padding: 3px 6px; border-bottom: 1px solid #eef2f3; text-align: left; }

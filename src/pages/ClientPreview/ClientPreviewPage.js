@@ -102,6 +102,45 @@ export function RecordsDialog({ kicker, title, subtitle, columns: fixedColumns, 
   </div>;
 }
 
+// « Terme / Comptant » of the quittances window: the TC of the quittance (a prime saved without one is comptant, as the
+// server reads it; a ristourne has none).
+export const RECEIPT_TC = [['', 'Tous'], ['T', 'Terme'], ['C', 'Comptant']];
+export const receiptTc = (receipt) => {
+  const tc = String(receipt.tc ?? '').trim().toUpperCase();
+  return tc || (String(receipt.type_quittance ?? '').trim().toUpperCase() === 'R' ? '' : 'C');
+};
+
+// « Détails » of a quittance: every field of the legacy form « GESTION DES QUITTANCES », read only.
+const money3 = (value) => (value == null || value === '' ? '—' : Number(value).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }));
+const field = (record, ...keys) => { for (const key of keys) { if (record[key] != null && record[key] !== '') return record[key]; if (record[key.toLowerCase()] != null && record[key.toLowerCase()] !== '') return record[key.toLowerCase()]; } return null; };
+const RECEIPT_DETAILS = [
+  ['N° quittance', (r) => field(r, 'num_quittance')], ['N° police', (r) => field(r, 'num_police', 'num_int')], ['Compagnie', (r) => field(r, 'nom_compagnie')],
+  ['Branche', (r) => field(r, 'branche', 'code_branche')], ['Client', (r) => [field(r, 'code_client'), field(r, 'nom_client')].filter(Boolean).join(' ')],
+  ['Type', (r) => (String(field(r, 'type_quittance') || '').trim() === 'R' ? 'Ristourne' : 'Prime')],
+  ['Terme / Comptant', (r) => ({ T: 'Terme', C: 'Comptant' })[receiptTc(r)] || '—'], ['Débitée le', (r) => field(r, 'Periode')],
+  ['Date saisie', (r) => formatValue(field(r, 'date_saisie'))], ['Effet', (r) => formatValue(field(r, 'echeance', 'date_emission'))], ['Date mouvement', (r) => formatValue(field(r, 'Date_M'))],
+  ['Prime nette', (r) => money3(field(r, 'prime_net'))], ['Coût de contrat', (r) => money3(field(r, 'frais_quit'))], ['Taxe', (r) => money3(field(r, 'Taxe'))],
+  ['Prime totale', (r) => money3(field(r, 'prime_total'))], ['FSSR', (r) => money3(field(r, 'cout_attestation'))], ['Timbre', (r) => money3(field(r, 'timbre'))],
+  ['Frais de transport', (r) => money3(field(r, 'transport'))], ['Commission', (r) => money3(field(r, 'commission'))], ['Montant quittance', (r) => money3(field(r, 'montant_quittance'))],
+  ['Solde', (r) => money3(field(r, 'solde_quittance'))], ['Montant à payer (mémoire)', (r) => (field(r, 'montant_a_payer') == null ? '— (le solde)' : money3(field(r, 'montant_a_payer')))],
+  ['Réglée le', (r) => formatValue(field(r, 'Date_Reglement'))], ['Feuille de caisse', (r) => field(r, 'feuille_caisse')], ['Retournée le', (r) => formatValue(field(r, 'Date_Retour'))],
+  ['Comptabilisée', (r) => (String(field(r, 'Comptabiliser') || '').trim().toUpperCase() === 'O' ? `Oui${field(r, 'Date_Comptabiliser') ? ` · ${formatValue(field(r, 'Date_Comptabiliser'))}` : ''}` : 'Non')],
+  ['N° attestation', (r) => field(r, 'Num_Attestation')], ['Observation', (r) => field(r, 'observation'), 'is-wide'], ['Informations supplémentaires', (r) => field(r, 'infoquittance'), 'is-wide'],
+];
+
+export function ReceiptDetailDialog({ receipt, onClose }) {
+  const number = String(field(receipt, 'num_quittance') || '').trim();
+  return <div className="client-records-backdrop is-nested" role="presentation">
+    <section className="client-records-dialog policy-detail-dialog" role="dialog" aria-modal="true" aria-label={`Quittance ${number}`}>
+      <header><div><span>MODULE 130 · DÉTAIL DE LA QUITTANCE</span><h2>Quittance {number}</h2></div><button type="button" onClick={onClose} aria-label="Fermer">×</button></header>
+      <dl className="policy-detail-grid">
+        {RECEIPT_DETAILS.map(([label, read, wide]) => { const value = read(receipt); return <div key={label} className={wide}><dt>{label}</dt><dd>{value == null || value === '' ? '—' : String(value)}</dd></div>; })}
+      </dl>
+      <footer><span /><button className="client-secondary-button" type="button" onClick={onClose}>Fermer</button></footer>
+    </section>
+  </div>;
+}
+
 // The details of one policy, with its actions (Modifier is here, not in the list).
 // The durée in the policy's Unité (TPolice.Unite): A = an(s), M = mois, J = jour(s); 1 A is one year, not one month.
 export function durationText(policy) {
@@ -208,6 +247,8 @@ export default function ClientPreviewPage() {
   const [policyFilters, setPolicyFilters] = useState(blankPolicyFilters);
   const [companies, setCompanies] = useState([]);
   const [detailPolicy, setDetailPolicy] = useState(null);
+  const [receiptTcFilter, setReceiptTcFilter] = useState(''); // « Terme / Comptant » of the quittances window
+  const [detailReceipt, setDetailReceipt] = useState(null);
   const [receiptFilters, setReceiptFilters] = useState({ code_client: '', nom_client: '', num_quittance: '', date_saisie: '' });
   const [receiptsScoped, setReceiptsScoped] = useState(true); // until a filter is edited, only the opened policy's receipts
   const [editing, setEditing] = useState(null);
@@ -368,7 +409,7 @@ export default function ClientPreviewPage() {
         {/* On a wide screen the sections sit side by side, so the whole fiche shows without scrolling */}
         <div className="preview-sections">
         <DetailSection title="Identité" className="preview-identity"><Detail label="Code client" value={client.clientCode} /><Detail label="Date de création" value={client.createdAt} /><Detail label="Nom" value={client.lastName} /><Detail label="Prénom" value={client.firstName} /><Detail label="Nationalité" value={nationalityLabel(client)} /><Detail label="Pays" value={client.country} /><Detail label="Date de naissance" value={client.birthDate} /><Detail label="Lieu de naissance" value={client.birthPlace} /><Detail label="Profession" value={client.profession} /><Detail label="Situation familiale" value={client.civilStatus} /><Detail label="N° de pièce d’identité" value={client.identityNumber} /><Detail label="Lieu de délivrance" value={client.identityPlace} /><Detail label="N° de permis" value={client.licenseNumber} /></DetailSection>
-        <DetailSection title="Coordonnées"><Detail label="Adresse du domicile" value={client.homeAddress} /><Detail label="Ville / code postal" value={[client.homeCity, client.homePostalCode].filter(Boolean).join(' · ')} /><Detail label="Téléphone domicile" value={client.homePhone} /><Detail label="Adresse du bureau" value={client.officeAddress} /><Detail label="Téléphone bureau" value={client.officePhone} /><Detail label="Email" value={client.email} /><Detail label="Adresse de correspondance" value={client.correspondence} /></DetailSection>
+        <DetailSection title="Coordonnées"><Detail label="Adresse du domicile" value={client.homeAddress} /><Detail label="Ville / code postal" value={[client.homeCity, client.homePostalCode].filter(Boolean).join(' · ')} /><Detail label="Téléphone domicile" value={client.homePhone} /><Detail label="Adresse du bureau" value={client.officeAddress} /><Detail label="Téléphone bureau" value={client.officePhone} /><Detail label="Email" value={(client.emailsShown || []).join(' · ') || client.email} /><Detail label="Adresse de correspondance" value={client.correspondence} /></DetailSection>
         {/* Shown only when the client has a contact code or a quérabilité: a name alone is legacy filler (CAFETIER, S, X…). */}
         <div className="preview-section-stack">
         {hasLien(client) && <DetailSection title="Lien"><Detail label="Code de contact" value={realValue(client.relatedCode)} /><Detail label="Nom du contact" value={realValue(client.relatedName)} /><Detail label="Quérabilité" value={realValue(client.relationship)} /></DetailSection>}
@@ -388,7 +429,11 @@ export default function ClientPreviewPage() {
       ]} onFilterChange={(key, value) => setPolicyFilters((current) => ({ ...current, [key]: value }))} statusTabs={{ options: POLICY_STATUSES, value: policyFilters.statut, onChange: (statut) => setPolicyFilters((current) => ({ ...current, statut })) }} onRowClick={setDetailPolicy} onClose={() => { setPoliciesOpen(false); setDetailPolicy(null); }} actions={(policy) => <><button type="button" onClick={() => showReceipts(policy)}>Quittances</button><button type="button" onClick={() => showClaims(policy)}>Sinistres</button></>} />}
       {detailPolicy && <PolicyDetailDialog policy={detailPolicy} onClose={() => setDetailPolicy(null)} />}
       {claimsPolicy && <RecordsDialog nested kicker={`POLICE ${claimsPolicy.num_police || claimsPolicy.num_int} · SINISTRES`} title="Sinistres de la police" columns={CLAIM_COLUMNS} {...claimsState} onClose={() => setClaimsPolicy(null)} />}
-      {receiptsPolicy && <RecordsDialog nested wide kicker="MODULE 130" title="Quittances de la police" subtitle={<>N° police : <b>{receiptsPolicy.num_police || receiptsPolicy.num_int}</b></>} columns={RECEIPT_COLUMNS} {...receiptsState} filters={[{ key: 'code_client', label: 'Code client', value: receiptFilters.code_client, placeholder: 'Tous', maxLength: 8 }, { key: 'nom_client', label: 'Nom client', value: receiptFilters.nom_client, placeholder: 'Nom ou prénom' }, { key: 'num_quittance', label: 'N° quittance', value: receiptFilters.num_quittance, placeholder: 'Ex : 2026…' }, { key: 'date_saisie', label: 'Date saisie', value: receiptFilters.date_saisie, type: 'date' }]} onFilterChange={(key, value) => { setReceiptsScoped(false); setReceiptFilters((current) => ({ ...current, [key]: value })); }} onClose={() => setReceiptsPolicy(null)} actions={(receipt) => canEdit(receipt) && <button type="button" onClick={() => setEditing({ kind: 'receipts', record: receipt })}>{user?.isAdmin ? 'Modifier' : 'Modifier la commission'}</button>} />}
+      {receiptsPolicy && <RecordsDialog nested wide kicker="MODULE 130" title="Quittances de la police" subtitle={<>N° police : <b>{receiptsPolicy.num_police || receiptsPolicy.num_int}</b></>} columns={RECEIPT_COLUMNS} {...receiptsState} records={receiptsState.records.filter((receipt) => !receiptTcFilter || receiptTc(receipt) === receiptTcFilter)}
+        filters={[{ key: 'code_client', label: 'Code client', value: receiptFilters.code_client, placeholder: 'Tous', maxLength: 8 }, { key: 'nom_client', label: 'Nom client', value: receiptFilters.nom_client, placeholder: 'Nom ou prénom' }, { key: 'num_quittance', label: 'N° quittance', value: receiptFilters.num_quittance, placeholder: 'Ex : 2026…' }, { key: 'date_saisie', label: 'Date saisie', value: receiptFilters.date_saisie, type: 'date' }, { key: 'tc', label: 'Terme / Comptant', value: receiptTcFilter, type: 'select', options: RECEIPT_TC }]}
+        onFilterChange={(key, value) => { if (key === 'tc') { setReceiptTcFilter(value); return; } setReceiptsScoped(false); setReceiptFilters((current) => ({ ...current, [key]: value })); }} onClose={() => { setReceiptsPolicy(null); setReceiptTcFilter(''); }}
+        actions={(receipt) => <><button type="button" onClick={() => setDetailReceipt(receipt)}>Détails</button>{canEdit(receipt) && <button type="button" onClick={() => setEditing({ kind: 'receipts', record: receipt })}>{user?.isAdmin ? 'Modifier' : 'Modifier la commission'}</button>}</>} />}
+      {detailReceipt && <ReceiptDetailDialog receipt={detailReceipt} onClose={() => setDetailReceipt(null)} />}
       {editing?.kind === 'receipts' && <EditQuittanceDialog key={editing.record.num_quittance} moduleId="130" record={editing.record} isAdmin={Boolean(user?.isAdmin)} onSave={saveEdit} onClose={() => setEditing(null)} />}
       {editing?.kind === 'policies' && <EditRecordDialog key={editing.record.num_int} kicker="MODULE 110" title={`Modifier la police ${editing.record.num_police || editing.record.num_int}`} fields={editFields(POLICY_FIELDS)} record={editing.record} onSave={saveEdit} onClose={() => setEditing(null)} />}
     </main>

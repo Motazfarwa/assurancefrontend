@@ -34,6 +34,8 @@ function groupByBranch(items) {
 }
 
 // The printable état: one line per policy; a temporary policy (with an expiration date) says so in Observation.
+const AGENCES = [['tous', 'Tunis et Hammamet'], ['tunis', 'Tunis'], ['hammamet', 'Hammamet']];
+
 export function TermeSheet({ params, month, companyName, onClose }) {
   const { accessToken } = useAuth();
   const [state, setState] = useState({ loading: true, error: '', items: [] });
@@ -54,7 +56,7 @@ export function TermeSheet({ params, month, companyName, onClose }) {
       <article className="jrn-sheet">
         <header className="jrn-sheet-head">
           <div className="jrn-agency">{AGENCY_PYRAMID.map((line) => <span key={line}>{line}</span>)}</div>
-          <div className="jrn-sheet-title"><h1>ETAT DE TERME DU MOIS {month}</h1>{companyName && <p>Compagnie : {companyName}</p>}</div>
+          <div className="jrn-sheet-title"><h1>ETAT DE TERME DU MOIS {month}</h1>{companyName && <p>Compagnie : {companyName}</p>}{params.agence && params.agence !== 'tous' && <p>Agence : {AGENCES.find(([key]) => key === params.agence)?.[1]}</p>}</div>
           <div className="jrn-agency jrn-printed"><span>Date : {formatDate(today())}</span></div>
         </header>
         {state.loading ? <p className="jrn-sheet-state">Chargement…</p> : state.error ? <p className="jrn-sheet-state" role="alert">{state.error}</p> : <table className="jrn-sheet-table jrn-terme-table">
@@ -81,6 +83,7 @@ export default function EtatTermeModal({ moduleId, onClose }) {
   const [month, setMonth] = useState(nextMonth);
   const [byCompany, setByCompany] = useState(false);
   const [company, setCompany] = useState('');
+  const [agence, setAgence] = useState('tous'); // the agency of the clients: Tunis, Hammamet or both
   const [companies, setCompanies] = useState([]);
   const [report, setReport] = useState(null); // { popup, params, month, companyName } of the open aperçu
   const [error, setError] = useState('');
@@ -105,7 +108,7 @@ export default function EtatTermeModal({ moduleId, onClose }) {
     const code = byCompany ? company : '';
     const companyName = code ? companies.find((item) => String(item.code_compagnie) === String(code))?.nom_compagnie || code : '';
     try {
-      setReport({ popup: openReportWindow('Etat du terme'), params: { mois: month, code_compagnie: code }, month: MONTHS[month - 1], companyName });
+      setReport({ popup: openReportWindow('Etat du terme'), params: { mois: month, code_compagnie: code, agence }, month: MONTHS[month - 1], companyName });
     } catch (openError) { setError(openError.message); }
   }
 
@@ -126,10 +129,15 @@ export default function EtatTermeModal({ moduleId, onClose }) {
               {MONTHS.map((label, index) => <option key={label} value={index + 1}>{label}</option>)}
             </select>
           </label>
+          <label className="acompte-field jrn-company"><span>Agence</span>
+            <select value={agence} onChange={(event) => setAgence(event.target.value)} aria-label="Agence">
+              {AGENCES.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </label>
           <button type="button" className="expert-submit jrn-open" onClick={preview} disabled={byCompany && !company}>Aperçu</button>
         </div>
         {error && <div className="expert-error unpaid-error" role="alert">{error}</div>}
-        <p className="jrn-hint">Polices en cours (état AN) dont l’échéance tombe dans le mois ; une police au mois (unité M) revient tous les « durée » mois. Une police avec une date d’expiration est notée « Temporaire » en observation. Les polices sont classées par branche ; une police CHAMEL dont l’échéance tombe dans le mois choisi est en rouge quand l’âge du client (année en cours moins année de naissance) se termine par 0 ou 5.</p>
+        <p className="jrn-hint">Polices en cours (état AN) dont l’échéance tombe dans le mois ; une police au mois (unité M) revient tous les « durée » mois. Une police avec une date d’expiration est notée « Temporaire » en observation. L’agence est celle du client (rattachement de sa fiche, sinon sa ville). Les polices sont classées par branche ; une police CHAMEL dont l’échéance tombe dans le mois choisi est en rouge quand l’âge du client (année en cours moins année de naissance) se termine par 0 ou 5.</p>
       </div>
     </section>
     {report && <NewWindow popup={report.popup} title="Etat du terme" onClose={() => setReport(null)}>
