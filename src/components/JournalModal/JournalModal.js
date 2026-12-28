@@ -362,7 +362,7 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
     {sheet && <div className="jrn-sheet-backdrop">
       <div className="jrn-sheet-frame">
         <div className="jrn-sheet-tools"><button type="button" className="expert-submit" onClick={() => window.print()}>Imprimer</button><button type="button" className="expert-cancel" onClick={() => setSheet(null)}>Fermer</button></div>
-        <article className="jrn-sheet">
+        <article className="jrn-sheet jrn-journal-sheet">
           <header className="jrn-sheet-head">
             <div className="jrn-agency">{AGENCY_PYRAMID.map((line) => <span key={line}>{line}</span>)}</div>
             <div className="jrn-sheet-title">
