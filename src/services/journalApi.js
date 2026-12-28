@@ -104,3 +104,5 @@ export const getCashValidation = (token, params) => request(`/api/journaux/feuil
 // The agency bank accounts of a company, offered when its feuille de caisse is validated: { items: [{ code_banque, nom_banque, num_compte }] }.
 export const getCompanyAccounts = (token, compagnie) => request(`/api/journaux/feuille/banques?${query({ compagnie })}`, token);
 export const validateCashSheet = (token, payload) => request('/api/journaux/feuille/valider', token, { method: 'POST', body: JSON.stringify(payload) });
+// The administrator takes back the validation of a feuille de caisse ({ compagnie, jour }), to validate it again: { validation: null }.
+export const unvalidateCashSheet = (token, payload) => request('/api/journaux/feuille/devalider', token, { method: 'POST', body: JSON.stringify(payload) });

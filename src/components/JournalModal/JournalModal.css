@@ -257,7 +257,8 @@
 .jrn-cash-lines h4 { display: flex; align-items: baseline; gap: 10px; margin: 14px 0 6px; color: #173247; font-size: 13px; }
 .jrn-cash-lines h4 small { color: #587079; font-size: 11px; font-weight: 600; }
 .jrn-cash-lines .unpaid-table-scroll { max-height: 34vh; }
-@media print { .jrn-cash-validate, .jrn-cash-error { display: none; } }
+.jrn-cash-unvalidate { align-self: center; min-height: 32px; padding: 0 12px; font-size: 11px; }
+@media print { .jrn-cash-validate, .jrn-cash-unvalidate, .jrn-cash-error { display: none; } }
 
 /* "Lister": one line per journal of the half months, each with "Détails" and "Valider" */
 .jrn-period-table td { vertical-align: middle; }

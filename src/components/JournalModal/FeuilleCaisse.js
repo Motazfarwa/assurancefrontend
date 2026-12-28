@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import {
-  getCashAdjustment, getCashPeriods, getCashSheet, getCashValidation, getCompanyAccounts, getExpensesJournal, getReceiptsJournal, listJournalCompanies, saveCashAdjustment, validateCashSheet,
+  getCashAdjustment, getCashPeriods, getCashSheet, getCashValidation, getCompanyAccounts, getExpensesJournal, getReceiptsJournal, listJournalCompanies, saveCashAdjustment, unvalidateCashSheet, validateCashSheet,
 } from '../../services/journalApi';
 import NewWindow, { openReportWindow } from '../NewWindow/NewWindow';
 import { pageDate } from './JournalPeriods';
@@ -213,9 +213,10 @@ const periodTitle = (debut, fin) => {
 // who validated it and when.
 // onState(validation): the validation of the feuille as it is read or made (null: not validated).
 export function CashValidation({ company, jour, selection, summary, onValidated, onState }) {
-  const { accessToken } = useAuth();
+  const { accessToken, user } = useAuth();
   const [validation, setValidation] = useState(undefined); // undefined: loading, null: not validated
   const [asking, setAsking] = useState(false);
+  const [undoing, setUndoing] = useState(false); // the administrator's « Annuler la validation » confirmation
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [accounts, setAccounts] = useState(undefined); // the company's bank accounts (undefined: loading)
@@ -264,10 +265,41 @@ export function CashValidation({ company, jour, selection, summary, onValidated,
     }
   }
 
+  // The administrator takes the validation back: the feuille is « Non validée » again and can be validated again.
+  async function unvalidate() {
+    setBusy(true); setError('');
+    try {
+      await unvalidateCashSheet(accessToken, { compagnie: company.code_compagnie, jour });
+      setValidation(null);
+      onState?.(null);
+      setUndoing(false);
+      onValidated?.(null);
+    } catch (requestError) {
+      setUndoing(false);
+      setError(requestError.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (validation) {
-    return <span className="jrn-cash-validated" role="status">✓ Feuille validée le {formatDate(validation.date_saisie)}{validation.utilisateur ? ` par ${validation.utilisateur}` : ''}
+    return <><span className="jrn-cash-validated" role="status">✓ Feuille validée le {formatDate(validation.date_saisie)}{validation.utilisateur ? ` par ${validation.utilisateur}` : ''}
       {(validation.num_cheque || validation.virement) && <small>{validation.num_cheque ? `Chèque${validation.num_cheque.includes(',') ? 's' : ''} N° ${validation.num_cheque}` : ''}{validation.num_cheque && validation.virement ? ' · ' : ''}{validation.virement ? 'Virement' : ''} · compte {validation.code_banque}</small>}
-      <small>{validation.quittances} encaissement{validation.quittances > 1 ? 's' : ''} ({fmt(validation.encaissements)}) · {validation.depenses} dépense{validation.depenses > 1 ? 's' : ''} ({fmt(validation.montant_depenses)})</small></span>;
+      <small>{validation.quittances} encaissement{validation.quittances > 1 ? 's' : ''} ({fmt(validation.encaissements)}) · {validation.depenses} dépense{validation.depenses > 1 ? 's' : ''} ({fmt(validation.montant_depenses)})</small></span>
+      {user?.isAdmin && <button type="button" className="expert-cancel jrn-cash-unvalidate" onClick={() => setUndoing(true)} disabled={busy}>Annuler la validation</button>}
+      {error && <span className="jrn-cash-error" role="alert">{error}</span>}
+      {undoing && <div className="jrn-confirm-backdrop" role="presentation">
+        <section className="jrn-confirm" role="alertdialog" aria-modal="true" aria-labelledby="jrn-cash-undo-title" aria-describedby="jrn-cash-undo-text">
+          <h3 id="jrn-cash-undo-title">Annuler la validation ?</h3>
+          <p id="jrn-cash-undo-text">La feuille de caisse de <strong>{company.nom_compagnie}</strong> du <strong>{formatDate(jour)}</strong> redeviendra « Non validée » et pourra être validée à nouveau (compte, chèques, virement).
+            {' Les encaissements et dépenses déclarés restent déclarés (leurs coches dans les journaux).'}</p>
+          <footer>
+            <button type="button" className="jrn-confirm-cancel" onClick={() => setUndoing(false)} disabled={busy}>Non</button>
+            <button type="button" className="jrn-confirm-ok" onClick={unvalidate} disabled={busy}>{busy ? 'Annulation…' : 'Oui, annuler la validation'}</button>
+          </footer>
+        </section>
+      </div>}
+    </>;
   }
   const chosen = selection?.quittances || selection?.depenses;
   return <>
@@ -280,7 +312,7 @@ export function CashValidation({ company, jour, selection, summary, onValidated,
           {/* the encaissements are the quittances cochées in the journal d'encaissement (its « Montant à déclarer ») */}
           {' Ses encaissements sont les quittances cochées dans le journal d’encaissement (son montant à déclarer).'}
           {selection?.depenses ? ` Les ${chosen.length} dépense${chosen.length > 1 ? 's' : ''} cochée${chosen.length > 1 ? 's' : ''} dans le journal de dépense seront déclarées à cette date.`
-            : ' Les dépenses encore à déclarer seront déclarées à cette date.'} La feuille ne pourra être validée qu’une fois.</p>
+            : ' Les dépenses encore à déclarer seront déclarées à cette date.'} La feuille ne pourra être validée qu’une fois (l’administrateur peut annuler la validation).</p>
         {summary && <dl>
           <div><dt>Encaissements de la feuille</dt><dd>{fmt(summary.encaissements)} TND</dd></div>
           <div><dt>Dépenses de la feuille</dt><dd>{fmt(summary.montant_depenses)} TND</dd></div>
