@@ -10,6 +10,15 @@ import { CashSheet, isJournalDay, journalDay } from './FeuilleCaisse';
 import './JournalModal.css';
 import { AGENCY_PYRAMID } from '../../data/agencyInfo';
 
+// The printed journal on one A4 landscape page: the more lines, the smaller the text (px; from the height left for the
+// table, about 148 mm, a margin kept for the fonts of tablets and phones), down to 5.5 px; past that (about 65 lines) it continues on a second page.
+export function journalPrintScale(lines) {
+  const rowPx = (148 * 3.78) / (Math.max(lines, 1) + 3.5);
+  const font = Math.min(10.5, Math.max(5.5, (rowPx - 2) / 1.3));
+  const pad = Math.min(3, Math.max(0.3, (rowPx - 1 - font * 1.15) / 2));
+  return { '--jeq-font': `${font.toFixed(2)}px`, '--jeq-pad': `${pad.toFixed(2)}px` };
+}
+
 export const CONFIRM_CHANGE = 'Êtes-vous sûr de vouloir confirmer votre modification ?';
 
 const money = new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
@@ -362,7 +371,7 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
     {sheet && <div className="jrn-sheet-backdrop">
       <div className="jrn-sheet-frame">
         <div className="jrn-sheet-tools"><button type="button" className="expert-submit" onClick={() => window.print()}>Imprimer</button><button type="button" className="expert-cancel" onClick={() => setSheet(null)}>Fermer</button></div>
-        <article className="jrn-sheet jrn-journal-sheet">
+        <article className="jrn-sheet jrn-journal-sheet" style={journalPrintScale(sheet.rows.length)}>
           <header className="jrn-sheet-head">
             <div className="jrn-agency">{AGENCY_PYRAMID.map((line) => <span key={line}>{line}</span>)}</div>
             <div className="jrn-sheet-title">

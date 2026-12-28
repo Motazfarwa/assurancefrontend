@@ -393,9 +393,9 @@
   .jrn-accounts-detail .jrn-account-client h2, .jrn-accounts-detail .jrn-account-lines th, .jrn-accounts-detail .jrn-account-sum td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
-/* Journal d'encaissement / de dépense printed (computer, tablet or phone): only the sheet is printed, on A4 portrait
-   landscape pages with the column titles repeated. The app behind is taken out of the page (not only hidden), so it neither clips
-   the table on the right nor adds blank pages; the table follows the page width, the assuré wrapping on two lines. */
+/* Journal d'encaissement / de dépense printed (computer, tablet or phone): only the sheet is printed, on one A4
+   landscape page (its text sized from the number of lines: journalPrintScale). The app behind is taken out of the page (not only hidden), so it neither clips
+   the table on the right nor adds blank pages; the table follows the page width, each line on one line. */
 @media print {
   /* margin 0: the browser then prints no header nor footer (date, page title, link); the white margins are the
      sheet's padding, repeated on every page (box-decoration-break) */
@@ -413,13 +413,15 @@
   .jrn-journal-sheet .jrn-agency span { white-space: nowrap; }
   .jrn-journal-sheet .jrn-sheet-title h1 { font-size: 16px; }
   .jrn-journal-sheet .jrn-agency { font-size: 10px; }
-  .jrn-journal-sheet .jrn-sheet-info { flex-wrap: wrap; gap: 6px 20px; margin: 12px 0 8px; }
+  .jrn-journal-sheet .jrn-sheet-info { flex-wrap: wrap; gap: 4px 20px; margin: 8px 0 6px; }
   .jrn-journal-sheet .jrn-sheet-info > div:last-child { gap: 18px; }
-  .jrn-journal-sheet .jrn-sheet-table { width: 100%; min-width: 0; table-layout: auto; font-size: 10.5px; }
-  .jrn-journal-sheet .jrn-sheet-table th, .jrn-journal-sheet .jrn-sheet-table td { padding: 3px 5px; }
+  .jrn-journal-sheet .jrn-sheet-table { width: 100%; min-width: 0; table-layout: auto; font-size: var(--jeq-font, 10.5px); line-height: 1.15; }
+  .jrn-journal-sheet .jrn-sheet-table th, .jrn-journal-sheet .jrn-sheet-table td { padding: var(--jeq-pad, 3px) 5px; }
+  .jrn-journal-sheet .jrn-sheet-table td { white-space: nowrap; }
   .jrn-journal-sheet .jrn-sheet-table thead { display: table-header-group; }
   .jrn-journal-sheet .jrn-sheet-table tfoot { display: table-row-group; }
   .jrn-journal-sheet .jrn-sheet-table tr { break-inside: avoid; }
+  .jrn-journal-sheet .jrn-grand-total { margin-top: 6px; }
   /* the assuré on one line as far as possible: the widest column */
   .jrn-journal-sheet .jrn-sheet-table thead tr:first-child th:last-child { width: 26%; }
 }
