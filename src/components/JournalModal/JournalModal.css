@@ -393,14 +393,14 @@
   .jrn-accounts-detail .jrn-account-client h2, .jrn-accounts-detail .jrn-account-lines th, .jrn-accounts-detail .jrn-account-sum td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
-/* Journal d'encaissement / de dépense printed (computer, tablet or phone): only the sheet is printed, on one A4
-   landscape page (its text sized from the number of lines: journalPrintScale). The app behind is taken out of the page (not only hidden), so it neither clips
-   the table on the right nor adds blank pages; the table follows the page width, each line on one line. */
+/* Journal d'encaissement / de dépense printed (computer, tablet or phone): only the sheet is printed, the same on
+   every device: A4 portrait at the size read without zooming, continued on the next pages with the column titles
+   repeated. The app behind is taken out of the page (not only hidden), so it neither clips the table nor repeats it on
+   each page; the zoom of the application is not printed. */
 @media print {
   /* margin 0: the browser then prints no header nor footer (date, page title, link); the white margins are the
      sheet's padding, repeated on every page (box-decoration-break) */
-  @page jrnJEQ { size: A4 landscape; margin: 0; }
-  /* zoom 1: the zoom of the application (« − 100 % + ») or of a window is not printed, the journal takes the page width */
+  @page jrnJEQ { size: A4 portrait; margin: 0; }
   html:has(.jrn-journal-sheet), body:has(.jrn-journal-sheet) { overflow: visible !important; height: auto !important; min-height: 0 !important; zoom: 1 !important; }
   body:has(.jrn-journal-sheet) *:not(:has(.jrn-journal-sheet)):not(.jrn-journal-sheet):not(.jrn-journal-sheet *) { display: none !important; }
   body:has(.jrn-journal-sheet) *:has(.jrn-journal-sheet) {
@@ -408,21 +408,20 @@
     width: auto !important; max-width: none !important; height: auto !important; max-height: none !important; min-height: 0 !important;
     margin: 0 !important; padding: 0 !important; overflow: visible !important; background: none !important; box-shadow: none !important; border: 0 !important; zoom: 1 !important;
   }
-  .jrn-sheet.jrn-journal-sheet { page: jrnJEQ; position: static !important; box-sizing: border-box; width: auto; max-width: none; padding: 8mm 8mm 8mm; zoom: 1 !important;
-    -webkit-box-decoration-break: clone; box-decoration-break: clone; font-size: 10px; }
-  .jrn-journal-sheet .jrn-sheet-head { grid-template-columns: auto 1fr auto; gap: 10px; }
-  .jrn-journal-sheet .jrn-agency span { white-space: nowrap; }
+  .jrn-sheet.jrn-journal-sheet { page: jrnJEQ; position: static !important; box-sizing: border-box; width: auto; max-width: none; padding: 12mm 12mm 12mm; zoom: 1 !important;
+    -webkit-box-decoration-break: clone; box-decoration-break: clone; font-size: 11px; }
+  .jrn-journal-sheet .jrn-sheet-head { grid-template-columns: auto 1fr auto; gap: 12px; }
   .jrn-journal-sheet .jrn-sheet-title h1 { font-size: 16px; }
   .jrn-journal-sheet .jrn-agency { font-size: 10px; }
-  .jrn-journal-sheet .jrn-sheet-info { flex-wrap: wrap; gap: 4px 20px; margin: 8px 0 6px; }
-  .jrn-journal-sheet .jrn-sheet-info > div:last-child { gap: 18px; }
-  .jrn-journal-sheet .jrn-sheet-table { width: 100%; min-width: 0; table-layout: auto; font-size: var(--jeq-font, 10.5px); line-height: 1.15; }
-  .jrn-journal-sheet .jrn-sheet-table th, .jrn-journal-sheet .jrn-sheet-table td { padding: var(--jeq-pad, 3px) 5px; }
+  .jrn-journal-sheet .jrn-sheet-info { flex-wrap: wrap; gap: 4px 20px; margin: 14px 0 10px; }
+  .jrn-journal-sheet .jrn-sheet-info > div:last-child { gap: 22px; }
+  .jrn-journal-sheet .jrn-sheet-table { width: 100%; min-width: 0; table-layout: auto; font-size: 10px; line-height: 1.2; }
+  .jrn-journal-sheet .jrn-sheet-table th, .jrn-journal-sheet .jrn-sheet-table td { padding: 4px 4px; }
   .jrn-journal-sheet .jrn-sheet-table td { white-space: nowrap; }
+  .jrn-journal-sheet .jrn-sheet-table td:last-child { white-space: normal; } /* a long assuré on two lines */
+  .jrn-journal-sheet .jrn-sheet-table thead tr:first-child th:last-child { width: 27%; } /* the assuré: the widest column */
   .jrn-journal-sheet .jrn-sheet-table thead { display: table-header-group; }
   .jrn-journal-sheet .jrn-sheet-table tfoot { display: table-row-group; }
   .jrn-journal-sheet .jrn-sheet-table tr { break-inside: avoid; }
-  .jrn-journal-sheet .jrn-grand-total { margin-top: 6px; }
-  /* the assuré on one line as far as possible: the widest column */
-  .jrn-journal-sheet .jrn-sheet-table thead tr:first-child th:last-child { width: 26%; }
+  .jrn-journal-sheet .jrn-grand-total { margin-top: 10px; }
 }
