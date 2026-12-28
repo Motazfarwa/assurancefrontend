@@ -5,7 +5,7 @@ import { getMemoireContacts, sendQuittance } from '../../services/unpaidApi';
 import { getMessageType } from '../../services/fraisApi';
 import { DEFAULT_QUITTANCE_MESSAGE, defaultsOf, fillTemplate, langOf, messageKind, templateKey } from '../../data/messageTemplates';
 import { formatAmount, parseAmount } from '../DeclarationImpotModal/DeclarationImpotModal';
-import { PAYMENT_MODES, amountsOf, loadQuittancePrint, paymentOf, quittancePdfBlob } from './quittancePdf';
+import { ALL_MODES, PAYMENT_MODES, amountsOf, loadQuittancePrint, paymentOf, quittancePdfBlob } from './quittancePdf';
 import './QuittancePrintPreview.css';
 
 const AMOUNTS = [['prime_nette', 'Prime nette'], ['accessoires', 'Accessoires'], ['taxe', 'Taxe'], ['prime_totale', 'Prime totale']];
@@ -246,8 +246,9 @@ export default function QuittancePrintPreview({ record, signature, onClose }) {
         <select value={payment.mode} onChange={(event) => setPayment((current) => ({ ...current, mode: event.target.value }))}>
           <option value="">—</option>
           {PAYMENT_MODES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+          <option value={ALL_MODES}>Tous les modes (à cocher)</option>
         </select></label>
-      {payment.mode && payment.mode !== 'E' && <label><span>{payment.mode === 'C' ? 'N° chèque' : 'N° / Réf.'}</span>
+      {payment.mode && payment.mode !== 'E' && payment.mode !== ALL_MODES && <label><span>{payment.mode === 'C' ? 'N° chèque' : 'N° / Réf.'}</span>
         <input value={payment.piece} maxLength={30} onChange={(event) => setPayment((current) => ({ ...current, piece: event.target.value }))} aria-label="N° de la pièce" /></label>}
       {AMOUNTS.map(([key, label]) => <label key={key}><span>{label}</span>
         <input className="qprint-amount" value={texts[key] ?? ''} inputMode="decimal" aria-label={label} onChange={(event) => setAmount(key, event.target.value)} onBlur={() => tidy(key)} /></label>)}

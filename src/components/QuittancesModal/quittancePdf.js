@@ -58,8 +58,11 @@ export function modeOfPiece(mode, piece) {
   }
   return PAYMENT_MODES.some(([known]) => known === code) ? code : '';
 }
+// By default: the mode of its last règlement; none, that of the last pièce entered for it (Saisir pièce de règlement,
+// en instance: chèque or traite); none either: no mode (none printed). ALL_MODES: every mode printed, to tick by hand.
+export const ALL_MODES = '*';
 export function paymentOf(data) {
-  const pay = data?.reglements?.[data.reglements.length - 1];
+  const pay = data?.reglements?.[data.reglements.length - 1] || data?.pieces?.[data.pieces.length - 1];
   const mode = pay ? modeOfPiece(pay.mode, pay.piece) : '';
   return { mode, piece: mode && mode !== 'E' ? String(pay.piece || '').trim() : '' };
 }
@@ -157,13 +160,14 @@ export function drawQuittance(data, images = {}, payment = paymentOf(data), edit
   const pay = data.reglements[data.reglements.length - 1];
   const paidOn = montants.solde <= 0.0005 ? (data.date_reglement || pay?.date) : null;
   // the mode chosen (« Payée par ») is the only one printed, ticked « X », with its N° / référence beside it (the bank of
-  // the cheque is not printed); no mode chosen: every mode, in two columns, none ticked (to tick by hand)
+  // the cheque is not printed); no mode: none printed; « Tous les modes »: every mode, in two columns, none ticked (to
+  // tick by hand)
   const check = (code, x, top) => { box(x, top, x + 20, top + 16); bold(payment.mode === code ? 'X' : '0', x + 10, top + 12, 11, 'center'); bold(PRINTED[code], x + 26, top + 12); };
   bold(`Quittance payée le : ${date(paidOn)}`, 62, 412);
   if (PRINTED[payment.mode]) {
     check(payment.mode, 245, 400);
     if (payment.mode !== 'E' && String(payment.piece || '').trim()) bold(`N° : ${String(payment.piece).trim()}`, 405, 412);
-  } else {
+  } else if (payment.mode === ALL_MODES) {
     ['E', 'C', 'V', 'T'].forEach((code, index) => check(code, 245, 362 + index * 22));
     ['P', 'B', 'R'].forEach((code, index) => check(code, 405, 362 + index * 22));
   }

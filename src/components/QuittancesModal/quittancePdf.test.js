@@ -1,4 +1,4 @@
-import { amountsOf, drawQuittance, paymentOf } from './quittancePdf';
+import { ALL_MODES, amountsOf, drawQuittance, paymentOf } from './quittancePdf';
 
 const DATA = {
   num_quittance: '20261001134371',
@@ -76,10 +76,20 @@ test('the payment printed: the mode of the règlement read from its N° pièce, 
   expect(card).toContain('(par Carte bancaire)');
   LABELS.filter((label) => label !== 'par Carte bancaire').forEach((label) => expect(card).not.toContain(`(${label})`));
   expect(card).not.toContain('006063');
-  // no mode chosen (« — »): every mode, none ticked, to tick by hand
+  // no mode (« — »): none printed, not the whole list
   const none = text(drawQuittance(DATA, {}, { mode: '', piece: '' }));
-  LABELS.forEach((label) => expect(none).toContain(`(${label})`));
-  expect(none).not.toContain('(X)');
+  LABELS.forEach((label) => expect(none).not.toContain(`(${label})`));
+  expect(none).toContain('Quittance pay');
+  // « Tous les modes (à cocher) »: every mode, none ticked, to tick by hand
+  const all = text(drawQuittance(DATA, {}, { mode: ALL_MODES, piece: '' }));
+  LABELS.forEach((label) => expect(all).toContain(`(${label})`));
+  expect(all).not.toContain('(X)');
+  // no règlement: the pièce entered for it (en instance) gives the mode and its N°; nothing at all: no mode
+  expect(paymentOf({ ...DATA, reglements: [], pieces: [{ mode: 'C', piece: 'AB8569902' }] })).toEqual({ mode: 'C', piece: 'AB8569902' });
+  expect(paymentOf({ ...DATA, reglements: [], pieces: [{ mode: 'C', piece: 'ESP STB 1012' }] })).toEqual({ mode: 'E', piece: '' });
+  expect(paymentOf({ ...DATA, reglements: [], pieces: [{ mode: 'T', piece: 'T001' }] })).toEqual({ mode: 'T', piece: 'T001' });
+  expect(paymentOf({ ...DATA, reglements: [], pieces: [] })).toEqual({ mode: '', piece: '' });
+  expect(paymentOf({ ...DATA, pieces: [{ mode: 'T', piece: 'T001' }] })).toEqual({ mode: 'C', piece: '006063' });
   expect(text(drawQuittance(DATA, {}, { mode: 'C', piece: '778899' }))).toContain('(N\xb0 : 778899)');
   // entered as « chèque » with the real mode in the N° pièce (as the agency does)
   const of = (mode, piece) => paymentOf({ ...DATA, reglements: [{ mode, piece }] });
