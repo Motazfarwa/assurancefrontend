@@ -151,10 +151,12 @@ test('a quittance not réglée (solde, no date de règlement, no feuille de cais
   const searches = searchRecords.mock.calls.length;
   fireEvent.click(screen.getByRole('button', { name: 'Fermer règlement' }));
   await waitFor(() => expect(searchRecords.mock.calls.length).toBeGreaterThan(searches)); // the list read again
-  // « Imprimer sans régler »: the PDF as before
+  // no « Imprimer sans régler »: Annuler closes, nothing printed
   fireEvent.click(await screen.findByRole('button', { name: 'Imprimer la quittance 4623.2026 en PDF' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Imprimer sans régler' }));
-  expect(screen.getByRole('dialog', { name: 'Aperçu PDF' })).toHaveTextContent('4623.2026');
+  expect(screen.queryByRole('button', { name: 'Imprimer sans régler' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Annuler' }));
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: 'Aperçu PDF' })).not.toBeInTheDocument();
 });
 
 test('a client searched with quittances not réglées: « régler ? » asked at once (once), Oui opens Saisir pièce de règlement on all of them', async () => {

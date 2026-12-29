@@ -172,7 +172,7 @@ export default function QuittancesModal({ moduleId, onClose, onNavigate, availab
     />
     {/* « Imprimer PDF »: the quittance shown at once in PDF, with the cachet of its compagnie (cachetOf) */}
     {printed && <QuittancePrintPreview record={printed.record} signature={printed.signature} onClose={() => setPrinted(null)} />}
-    {/* a quittance not réglée: régler it first (« Saisir pièce de règlement » opened on it), or print it as it is */}
+    {/* a quittance not réglée: régler it first (« Saisir pièce de règlement » opened on it); it is not printed before */}
     {/* above the list of the quittances (its window is at z-index 1000) */}
     {unpaid && <div className="jrn-confirm-backdrop" role="presentation" style={{ zIndex: 1100 }}>
       <section className="jrn-confirm" role="alertdialog" aria-modal="true" aria-labelledby="qtc-unpaid-title" aria-describedby="qtc-unpaid-text">
@@ -182,7 +182,6 @@ export default function QuittancesModal({ moduleId, onClose, onNavigate, availab
           : <p id="qtc-unpaid-text">{unpaid.rows.length} quittances du client {unpaid.code} {unpaid.nom} ne sont pas réglées (ni date de règlement ni feuille de caisse) : {unpaid.rows.map((row) => `${String(row.num_quittance).trim()} (solde ${row.solde_quittance})`).join(', ')}. Voulez-vous les régler ?</p>}
         <footer>
           <button type="button" className="jrn-confirm-cancel" onClick={() => setUnpaid(null)}>{unpaid.print ? 'Annuler' : 'Non'}</button>
-          {unpaid.print && <button type="button" className="jrn-confirm-cancel" onClick={() => { const record = unpaid.print; setUnpaid(null); print(record); }}>Imprimer sans régler</button>}
           <button type="button" className="jrn-confirm-ok" onClick={() => { setPaying(unpaid); setUnpaid(null); }}>Oui, régler</button>
         </footer>
       </section>
