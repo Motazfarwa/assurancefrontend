@@ -146,16 +146,15 @@ test('a tick comptabilises the quittance at once on the journal date, an untick 
   expect(await screen.findByText('Quittance 02026000002 retirée du journal du 15/11/2026 : à déclarer.')).toBeInTheDocument();
 });
 
-test('a tick is confirmed first: « Annuler » leaves the quittance as it was', async () => {
+test('a tick is applied at once, without confirmation', async () => {
   window.confirm.mockReturnValue(false);
   render(<JournalModal kind="encaissement" moduleId="580" onClose={() => {}} />);
   await openDetails();
   fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-11-15' } });
   const pending = await screen.findByLabelText('Choisir 02026017527');
   fireEvent.click(pending);
-  expect(window.confirm).toHaveBeenCalledWith('Êtes-vous sûr de vouloir confirmer votre modification ?');
-  expect(tickReceipts).not.toHaveBeenCalled();
-  expect(pending).not.toBeChecked();
+  expect(window.confirm).not.toHaveBeenCalled();
+  await waitFor(() => expect(tickReceipts).toHaveBeenLastCalledWith('t', '2026-11-15', [{ num_quittance: '02026017527', coche: true }]));
 });
 
 test('"Lister": one line per journal of the half months, without "Valider" (validated with the feuille de caisse)', async () => {
@@ -215,4 +214,21 @@ test('encaissement: the total is the montant à déclarer, the sum of the lines 
   expect(total).toHaveTextContent('Total à déclarer (2 lignes choisies)');
   expect(total).toHaveTextContent(/Total général : 5\s743,760/);
   expect(total).toHaveTextContent(/808,250/); // the commissions of the lines ticked
+});
+
+test('« Imprimer le journal »: only the quittances ticked (comptabilisées), the same total as the « Montant à déclarer »', async () => {
+  render(<JournalModal kind="encaissement" moduleId="580" onClose={() => {}} />);
+  await openDetails();
+  await screen.findByRole('option', { name: 'CARTE' });
+  fireEvent.change(screen.getByLabelText('Compagnie'), { target: { value: '4' } });
+  fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-11-15' } });
+  await waitFor(() => expect(getReceiptsJournal).toHaveBeenLastCalledWith('t', expect.objectContaining({ compagnie: '4', date: '2026-11-15' })));
+  await screen.findByText('02026017527');
+  expect(screen.getByLabelText('Montant à déclarer')).toHaveTextContent('200,000 TND');
+  fireEvent.click(screen.getByRole('button', { name: 'Imprimer le journal' }));
+  const sheet = await screen.findByRole('article');
+  expect(within(sheet).getByText('02026000001')).toBeInTheDocument();
+  expect(within(sheet).getByText('02026000002')).toBeInTheDocument();
+  expect(within(sheet).queryByText('02026017527')).not.toBeInTheDocument();
+  expect(sheet).toHaveTextContent('Total général : 200,000');
 });

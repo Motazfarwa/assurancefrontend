@@ -217,10 +217,9 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
       setListedFor((current) => (current ? { ...current, at: Date.now() } : current));
     }
   }
-  // Every change of the « Choix » ticks is confirmed first.
+  // A « Choix » tick is applied at once (no confirmation).
   const toggle = (row) => {
     if (ticking) return;
-    if (!window.confirm(CONFIRM_CHANGE)) return;
     const ticked = !chosen.has(config.key(row));
     if (config.tick) { setChosen((current) => { const next = new Set(current); if (ticked) next.add(config.key(row)); else next.delete(config.key(row)); return next; }); tick([row], ticked); return; }
     setChosen((current) => {
@@ -234,13 +233,10 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
     if (config.tick) {
       const rows = pending.filter((row) => chosen.has(config.key(row)) !== ticked);
       if (!rows.length || ticking) return;
-      const noun = config.noun[rows.length > 1 ? 1 : 0];
-      const question = ticked ? `Comptabiliser ${rows.length} ${noun} au ${formatDate(listedFor.date)} ?` : `Retirer ${rows.length} ${noun} du journal du ${formatDate(listedFor.date)} ?`;
-      if (!window.confirm(question)) return;
       tick(rows, ticked);
       return;
     }
-    if (!pending.length || !window.confirm(CONFIRM_CHANGE)) return;
+    if (!pending.length) return;
     setChosen((current) => {
       const next = new Set(current);
       pending.forEach((row) => (ticked ? next.add(config.key(row)) : next.delete(config.key(row))));
@@ -287,7 +283,9 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
   // The feuille: what is comptabilisé on the date, or else a preview of the chosen lines.
   function openSheet() {
     // Encaissement: the whole journal, as the legacy JEQ (not validated while some lines are still to declare).
-    if (config.tick && !config.anyDay) { const rows = state.items.filter((row) => !row.hors_journal); setSheet({ rows, preview: rows.some((row) => !row.comptabilise) }); }
+    // Encaissement: the quittances comptabilisées (ticked) on the date only, so its total is the « Montant à déclarer » shown
+    // (the same lines as it: in the journal and ticked; a search typed does not cut the printout)
+    if (config.tick && !config.anyDay) setSheet({ rows: state.items.filter((row) => !row.hors_journal && isTicked(row)), preview: false });
     else if (showDone && done.length) setSheet({ rows: done, preview: false });
     else setSheet({ rows: selected, preview: true });
   }
@@ -323,7 +321,7 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
                 ? <div className="unpaid-total" aria-label="Montant à déclarer"><small>Montant à déclarer ({declaredRows.length} choisie{declaredRows.length > 1 ? 's' : ''})</small><strong>{fmt(sum(declaredRows, 'montant'))} TND</strong>
                   <small>sur {fmt(sum(journalRows, 'montant'))} listés ({journalRows.length} ligne{journalRows.length > 1 ? 's' : ''})</small></div>
                 : <div className="unpaid-total"><small>Total choisi</small><strong>{fmt(sum(ticked, config.amount))} TND</strong></div>}
-              <button type="button" className="expert-cancel" onClick={openSheet} disabled={!listed || !listedFor.compagnie || (config.tick ? !state.items.length : !selected.length && !(showDone && done.length))} title={listed && listedFor.compagnie ? undefined : 'Choisissez une compagnie puis « Lister »'}>Imprimer le journal</button>
+              <button type="button" className="expert-cancel" onClick={openSheet} disabled={!listed || !listedFor.compagnie || (config.tick ? !(config.anyDay ? state.items.length : state.items.some((row) => !row.hors_journal && isTicked(row))) : !selected.length && !(showDone && done.length))} title={listed && listedFor.compagnie ? undefined : 'Choisissez une compagnie puis « Lister »'}>Imprimer le journal</button>
               <button type="button" className="expert-cancel" onClick={() => setCashSheet(true)} disabled={!company} title={company ? undefined : 'Choisissez une compagnie'}>Feuille de caisse</button>
               {!config.readOnly && <button type="button" className="expert-submit" onClick={comptabiliser} disabled={saving || !selected.length}>{saving ? 'Comptabilisation…' : 'Comptabiliser'}</button>}
             </div>
