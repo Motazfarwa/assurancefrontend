@@ -47,6 +47,9 @@ test('the journal days: the 15th and the last day of the month', () => {
   expect(journalDay(new Date(2026, 1, 16))).toBe('2026-02-28');
   expect(isJournalDay('2026-11-30')).toBe(true);
   expect(isJournalDay('2026-11-11')).toBe(false);
+  // the 30th of a month of 31 days is a journal day too, as the 31st; February: its last day (28 / 29)
+  ['2026-12-15', '2026-12-30', '2026-12-31', '2026-02-28', '2028-02-29'].forEach((day) => expect(isJournalDay(day)).toBe(true));
+  ['2026-12-29', '2026-12-16', '2026-02-27'].forEach((day) => expect(isJournalDay(day)).toBe(false));
 });
 
 test('encaissement: listed as it opens, on the journal day (the 15th, or the last day of the month after the 15th)', async () => {
@@ -79,7 +82,7 @@ test('encaissement: the quittances comptabilisées in the journal ticked, those 
   await waitFor(() => expect(screen.getByText('02026017527').closest('tr')).toHaveClass('is-offday'));
   // not a journal day: nothing can be ticked (comptabilised) on it
   expect(screen.getByLabelText('Choisir 02026017527')).toBeDisabled();
-  expect(screen.getByText(/n’est ni le 15 ni le dernier jour du mois : choisissez la date d’un journal/)).toBeInTheDocument();
+  expect(screen.getByText(/n’est ni le 15, ni le 30, ni le dernier jour du mois : choisissez la date d’un journal/)).toBeInTheDocument();
   // "Lister": the window of the journals of the half months, over the table
   expect(getJournalPeriods).not.toHaveBeenCalled();
   fireEvent.click(await screen.findByRole('button', { name: 'Lister' }));

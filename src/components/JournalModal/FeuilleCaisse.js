@@ -32,10 +32,11 @@ export const journalDay = (now = new Date()) => {
   const month = now.getMonth() + 1;
   return iso(year, month, now.getDate() <= 15 ? 15 : lastDay(year, month));
 };
+// A journal day: the 15th, the 30th (also in a month of 31 days) or the last day of the month.
 export const isJournalDay = (value) => {
   if (!value) return false;
   const [year, month, day] = String(value).slice(0, 10).split('-').map(Number);
-  return day === 15 || day === lastDay(year, month);
+  return day === 15 || day === 30 || day === lastDay(year, month);
 };
 
 // Lines of the feuille de caisse of a company over a period, from the client settlements (TRegCli): for each day what the
@@ -335,7 +336,7 @@ export function CashValidation({ company, jour, selection, summary, onValidated,
           <label className="jrn-cash-virement"><input type="checkbox" checked={payment.virement} onChange={(event) => setPayment({ ...payment, virement: event.target.checked })} disabled={busy} /> Virement</label>
           {accounts && !accounts.length && <p className="jrn-cash-warn">Aucun compte bancaire n’est rattaché à {company.nom_compagnie} : ajoutez-le dans « Gestion des banques » (module 740).</p>}
         </div>
-        {!isJournalDay(jour) && <p className="jrn-cash-warn">Attention : le {formatDate(jour)} n’est ni le 15 ni le dernier jour du mois.</p>}
+        {!isJournalDay(jour) && <p className="jrn-cash-warn">Attention : le {formatDate(jour)} n’est ni le 15, ni le 30, ni le dernier jour du mois.</p>}
         <footer>
           <button type="button" className="jrn-confirm-cancel" onClick={() => setAsking(false)} disabled={busy}>Annuler</button>
           <button type="button" className="jrn-confirm-ok" onClick={validate} disabled={busy || !payment.code_banque || (!cheques.length && !payment.virement)}>{busy ? 'Validation…' : 'Oui, valider'}</button>
@@ -565,7 +566,7 @@ export default function FeuilleCaisseModal({ moduleId, onClose }) {
           <button type="button" className="expert-submit jrn-open" onClick={() => setOpen(true)} disabled={!company || !jour}>Aperçu</button>
         </div>
         {error && <div className="expert-error unpaid-error" role="alert">{error}</div>}
-        {jour && !isJournalDay(jour) && <p className="jrn-cash-warn">Le {formatDate(jour)} n’est ni le 15 ni le dernier jour du mois.</p>}
+        {jour && !isJournalDay(jour) && <p className="jrn-cash-warn">Le {formatDate(jour)} n’est ni le 15, ni le 30, ni le dernier jour du mois.</p>}
         {lines && <CashLines lines={lines} />}
         <p className="jrn-hint">La feuille reprend ce qui est déclaré à cette date dans le journal d’encaissement (montants réglés par les clients, commission des quittances soldées) et dans le journal de dépense (sinistres et ristournes), quel que soit le jour du paiement. « Lister » affiche les feuilles de caisse de la compagnie sur plusieurs mois ; « Détails » d’une feuille en montre les lignes. Dans l’aperçu, « Détails » ouvre la page A4, où le solde et le montant à déclarer peuvent être arrondis de 1 DT au plus.</p>
       </div>

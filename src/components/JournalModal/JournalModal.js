@@ -326,8 +326,8 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
               {!config.readOnly && <button type="button" className="expert-submit" onClick={comptabiliser} disabled={saving || !selected.length}>{saving ? 'Comptabilisation…' : 'Comptabiliser'}</button>}
             </div>
           </div>
-          {config.tick && !config.anyDay && listed && !isJournalDay(listedFor.date) && <p className="jrn-offday-legend">Le {formatDate(listedFor.date)} n’est ni le 15 ni le dernier jour du mois : choisissez la date d’un journal pour cocher (comptabiliser) une quittance.</p>}
-          {kind === 'encaissement' && listed && shown.some((row) => offDay(row, listedFor.date)) && <p className="jrn-offday-legend"><i aria-hidden="true" /> En rouge : quittance déclarée (ou à déclarer) un autre jour que le 15 ou le dernier jour du mois.</p>}
+          {config.tick && !config.anyDay && listed && !isJournalDay(listedFor.date) && <p className="jrn-offday-legend">Le {formatDate(listedFor.date)} n’est ni le 15, ni le 30, ni le dernier jour du mois : choisissez la date d’un journal pour cocher (comptabiliser) une quittance.</p>}
+          {kind === 'encaissement' && listed && shown.some((row) => offDay(row, listedFor.date)) && <p className="jrn-offday-legend"><i aria-hidden="true" /> En rouge : quittance déclarée (ou à déclarer) un autre jour que le 15, le 30 ou le dernier jour du mois.</p>}
           {listed && !state.loading && shown.length === 0 ? <div className="unpaid-empty">{kind === 'depense' ? `Aucune dépense à déclarer ${allListed ? '' : 'pour cette compagnie '}à cette date.` : `Aucune quittance déclarée ou à déclarer au ${formatDate(listedFor.date)}${allListed ? '' : ' pour cette compagnie'}.`}</div>
             : listed && <div className="unpaid-table-scroll cqi-scroll jrn-scroll"><table className="unpaid-table jrn-table">
               <thead><tr>
