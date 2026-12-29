@@ -99,3 +99,26 @@ test('the other legacy fields are sent; « Débitée le » is unticked at first,
   await waitFor(() => expect(onSaved).toHaveBeenCalled());
   expect(posted[0]).toMatchObject({ periode: '12/2026', echeance: '2026-12-15T18:26:00', date_saisie: '2026-12-14T00:00:00', date_emission: '2026-12-14T00:00:00', type_quittance: 'R', num_attestation: 'A12', observation: 'note', tne: true, re: true, avenant: true });
 });
+
+test('« Montant à payer »: sent with the quittance (for the mémoire de règlement), refused above the solde, not sent when empty', async () => {
+  const posted = [];
+  global.fetch = jest.fn((url, options = {}) => {
+    if (String(url).includes('/api/polices/client/')) return ok([{ num_int: '2026011000123', num_police: '2026011000123', nom_compagnie: 'GAT', etat: 'AN', expiration: null }]);
+    if (String(url).includes('/api/records/receipts')) return ok({ items: posted.map((body, index) => ({ num_quittance: `Q${index + 1}`, num_int: body.num_int })) });
+    if (options.method !== 'POST') return ok({ candidates: [] });
+    posted.push(JSON.parse(options.body));
+    return ok({ num_quittance: `Q${posted.length}` });
+  });
+  const onSaved = jest.fn();
+  render(<NewQuittanceDialog moduleId="120" initialClient={{ code: '2973', nom: 'JEMMALI WALID' }} initialPolice={{ num_int: '2026011000123', effet: '2026-12-02' }} onSaved={onSaved} onClose={() => {}} />);
+  expect(await screen.findByDisplayValue(/2026011000123/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Prime Net *'), { target: { value: '100' } });
+  fireEvent.change(screen.getByLabelText('Montant à payer'), { target: { value: '150' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer la quittance' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('ne peut pas dépasser le solde (100.000)');
+  expect(posted).toHaveLength(0);
+  fireEvent.change(screen.getByLabelText('Montant à payer'), { target: { value: '40' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer la quittance' }));
+  await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  expect(posted[0]).toMatchObject({ solde_quittance: 100, montant_a_payer: 40 });
+});

@@ -11,7 +11,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const num = (value) => (value === '' || value == null ? null : Number(value));
 const at = (day) => (!day ? null : day.length > 10 ? `${day.slice(0, 16)}:00` : `${day}T00:00:00`);
 // echeance: the « Effet » of the legacy form; cout_attestation: its FSSR; frais_quit: its Coût de contrat
-const blankRow = (effet) => ({ num_quittance: '', echeance: withNow(String(effet).slice(0, 10)), date_saisie: today(), tc: 'C', type_quittance: 'P', debitee: false, tne: false, re: false, avenant: false, num_attestation: '', observation: '', infoquittance: '', periode_mois: '', periode_annee: '', prime_net: '', frais_quit: '', taxe: '', prime_total: '', timbre: '', cout_attestation: '', transport: '', montant_quittance: '', solde_quittance: '', commission: '' });
+const blankRow = (effet) => ({ num_quittance: '', echeance: withNow(String(effet).slice(0, 10)), date_saisie: today(), tc: 'C', type_quittance: 'P', debitee: false, tne: false, re: false, avenant: false, num_attestation: '', observation: '', infoquittance: '', periode_mois: '', periode_annee: '', prime_net: '', frais_quit: '', taxe: '', prime_total: '', timbre: '', cout_attestation: '', transport: '', montant_quittance: '', solde_quittance: '', commission: '', montant_a_payer: '' });
 const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
 // The years offered for « Débitée le »: around this year and the year of the effet.
 const periodYears = (echeance) => {
@@ -115,6 +115,9 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
     if (missing >= 0) { setState({ busy: false, error: rows.length > 1 ? `Le Prime Net de la quittance ${missing + 1} est obligatoire.` : 'Le Prime Net est obligatoire.' }); return; }
     const halfPeriod = rows.findIndex((row) => row.debitee && !(row.periode_mois && row.periode_annee));
     if (halfPeriod >= 0) { setState({ busy: false, error: `Choisissez le mois et l’année de « Débitée le »${rows.length > 1 ? ` de la quittance ${halfPeriod + 1}` : ''}, ou décochez la case.` }); return; }
+    // « Montant à payer »: positive and not more than the solde of the quittance
+    const tooMuch = rows.findIndex((row) => num(row.montant_a_payer) != null && (num(row.montant_a_payer) < 0 || num(row.montant_a_payer) > (num(quittanceTotals(row).solde_quittance) ?? 0) + 0.0005));
+    if (tooMuch >= 0) { setState({ busy: false, error: `Le montant à payer${rows.length > 1 ? ` de la quittance ${tooMuch + 1}` : ''} doit être positif et ne peut pas dépasser le solde (${Number(quittanceTotals(rows[tooMuch]).solde_quittance || 0).toFixed(3)}).` }); return; }
     setState({ busy: true, error: '' });
     const stored = [];
     let pending = rows;
@@ -132,6 +135,7 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
           prime_net: num(row.prime_net), frais_quit: num(row.frais_quit), taxe: num(row.taxe), prime_total: num(totals.prime_total),
           timbre: num(row.timbre), cout_attestation: num(row.cout_attestation), transport: num(row.transport),
           commission: num(row.commission), montant_quittance: num(totals.montant_quittance), solde_quittance: num(totals.solde_quittance),
+          ...(num(row.montant_a_payer) ? { montant_a_payer: num(row.montant_a_payer) } : {}),
         });
         stored.push(result.num_quittance);
         pending = pending.slice(1);
@@ -208,6 +212,8 @@ export default function NewQuittanceDialog({ moduleId, onSaved, onClose, initial
                   </div>
                   <div className="module-links-checks">{tick('tne', 'T.N.E.')}{tick('re', 'RE')}</div>
                   {amount('transport', 'Frais de transport')}
+                  {/* filled: the mémoire de règlement asks this amount for the quittance instead of its solde (only the mémoire) */}
+                  {amount('montant_a_payer', 'Montant à payer', { placeholder: 'Solde', title: 'Rempli : montant demandé au client sur le mémoire de règlement à la place du solde' })}
                   {text('num_attestation', 'N° Attestation', { maxLength: 50 })}
                   <div className="module-links-checks is-states">{tick('avenant', 'AVENANT')}
                     {LATER_STATES.map((title) => <label key={title} className="module-links-check is-off" title="Renseigné ensuite par l’application"><input type="checkbox" checked={false} disabled readOnly />{title}</label>)}</div>
