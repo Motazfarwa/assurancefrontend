@@ -89,15 +89,20 @@ const virementLine = (jour) => {
   return year ? <p className="jrn-detail-virement"><b>Virement</b><span>{Number(day)}</span><span>/</span><span>{MOIS[Number(month) - 1]}</span><span>/</span><span>{year}</span></p> : null;
 };
 
-// adjusted: the solde / montant à déclarer kept by the user (within 1 DT of the computed ones) and the remarque.
+// adjusted: the solde / montant à déclarer / RS / commissions kept by the user and the remarque (the RS changes the
+// total of the encaissements, the RS nette and the commission nette shown).
 // The montant à verser to the company (its solde; for MAGHREBIA and BH less the RS, transferred apart) and the
 // retenue à la source nette (RS / commissions − RS / comm / ristournes), each paid by virement on the day of the feuille.
 export function CashDetails({ company, title, jour, summary: s, adjusted }) {
-  const solde = adjusted ? Number(adjusted.solde) : s.solde;
-  const aDeclarer = adjusted ? Number(adjusted.a_declarer) : s.aDeclarer;
-  const rsNette = round3(s.rsCommissions - s.rsCommRistourne);
+  const kept = (key, fallback) => { const value = adjusted?.[key] == null ? NaN : amountOf(adjusted[key]); return Number.isNaN(value) ? fallback : value; };
+  const solde = kept('solde', s.solde);
+  const aDeclarer = kept('a_declarer', s.aDeclarer);
+  const rsCommissions = kept('rs', s.rsCommissions);
+  const encaissements = round3(s.encaissements - s.rsCommissions + rsCommissions);
+  const commissionNette = round3(s.commissionNette + s.rsCommissions - rsCommissions);
+  const rsNette = round3(rsCommissions - s.rsCommRistourne);
   const aVerser = round3(solde - (rsApartOf(company.code_compagnie) ? rsNette : 0));
-  const left = [['PRIMES ENCAISSÉES', s.primes], ['RS / COMMISSIONS', s.rsCommissions], ['COMM / RISTOURNE', s.commRistourne]];
+  const left = [['PRIMES ENCAISSÉES', s.primes], ['RS / COMMISSIONS', rsCommissions], ['COMM / RISTOURNE', s.commRistourne]];
   const right = [['COMMISSIONS', s.commissionBrute], ['SINISTRES', s.sinistres], ['RISTOURNES', s.ristournes], ['RS / COMM / RIST', s.rsCommRistourne]];
   const steps = (rows) => <table className="jrn-detail-steps"><tbody>{rows.map(([sign, label, value]) => <tr key={label}><td>{sign} {label}</td><td>:</td><td className="num">{fmt(value)}</td></tr>)}</tbody></table>;
   return <div className="jrn-details">
@@ -109,28 +114,28 @@ export function CashDetails({ company, title, jour, summary: s, adjusted }) {
       </tr>)}
         <tr><td /><td /><td><b>SOLDE {company.nom_compagnie}</b></td><td className="num"><b>{fmt(solde)}</b></td></tr>
       </tbody>
-      <tfoot><tr><td>TOTAL</td><td className="num">{fmt(s.encaissements)}</td><td>TOTAL</td><td className="num">{fmt(s.encaissements)}</td></tr></tfoot>
+      <tfoot><tr><td>TOTAL</td><td className="num">{fmt(encaissements)}</td><td>TOTAL</td><td className="num">{fmt(encaissements)}</td></tr></tfoot>
     </table>
-    {steps([['+', 'PRIMES ENCAISSÉES', s.primes], ['+', 'RS / COMMISSIONS', s.rsCommissions], ['+', 'COMM / RISTOURNES', s.commRistourne], ['+', 'COÛT DE MISE EN DEMEURE', s.miseEnDemeure],
+    {steps([['+', 'PRIMES ENCAISSÉES', s.primes], ['+', 'RS / COMMISSIONS', rsCommissions], ['+', 'COMM / RISTOURNES', s.commRistourne], ['+', 'COÛT DE MISE EN DEMEURE', s.miseEnDemeure],
       ['-', 'COMMISSION BRUTE', s.commissionBrute], ['-', 'SINISTRES', s.sinistres], ['-', 'RISTOURNES', s.ristournes], ['-', 'RS / COMM / RISTOURNES', s.rsCommRistourne]])}
     <p className="jrn-detail-result"><b>SOLDE {company.nom_compagnie}</b><b className="num">{fmt(solde)}</b></p>
     <p className="jrn-detail-result"><b>MONTANT À VERSER À {company.nom_compagnie}</b><b className="num">{fmt(aVerser)}</b></p>
     {virementLine(jour)}
     <h4>MONTANT DE LA RETENUE À LA SOURCE :</h4>
-    {steps([['+', 'RS / COMMISSIONS', s.rsCommissions], ['-', 'RS / COMM / RISTOURNES', s.rsCommRistourne]])}
+    {steps([['+', 'RS / COMMISSIONS', rsCommissions], ['-', 'RS / COMM / RISTOURNES', s.rsCommRistourne]])}
     <p className="jrn-detail-result"><b>RETENUE À LA SOURCE NETTE</b><b className="num">{fmt(rsNette)}</b></p>
     {virementLine(jour)}
     <h4>MONTANT DE LA COMMISSION NETTE :</h4>
-    {steps([['+', 'COMMISSION BRUTE', s.commissionBrute], ['+', 'RS / COMM / RISTOURNES', s.rsCommRistourne], ['-', 'COMM / RISTOURNES', s.commRistourne], ['-', 'RS / COMMISSIONS', s.rsCommissions]])}
-    <p className="jrn-detail-result"><b>COMMISSION NETTE</b><b className="num">{fmt(s.commissionNette)}</b></p>
+    {steps([['+', 'COMMISSION BRUTE', s.commissionBrute], ['+', 'RS / COMM / RISTOURNES', s.rsCommRistourne], ['-', 'COMM / RISTOURNES', s.commRistourne], ['-', 'RS / COMMISSIONS', rsCommissions]])}
+    <p className="jrn-detail-result"><b>COMMISSION NETTE</b><b className="num">{fmt(commissionNette)}</b></p>
     <p className="jrn-detail-result"><b>MONTANT À DÉCLARER</b><b className="num jrn-detail-box">{fmt(aDeclarer)}</b></p>
     {adjusted && <p className="jrn-detail-remark"><b>Remarque :</b> {adjusted.remarque}
-      <small>Montants calculés : solde {fmt(adjusted.solde_calcule)} · à déclarer {fmt(adjusted.a_declarer_calcule)}</small></p>}
+      <small>Montants calculés : solde {fmt(adjusted.solde_calcule)} · à déclarer {fmt(adjusted.a_declarer_calcule)}{adjusted.rs_calcule != null ? ` · RS / commissions ${fmt(adjusted.rs_calcule)}` : ''}</small></p>}
   </div>;
 }
 
 const round3 = (value) => Math.round(Number(value) * 1000) / 1000;
-// The solde and montant à déclarer can be modified freely (no limit around the computed value), with a remarque.
+// The solde, montant à déclarer and RS / commissions can be modified freely (no limit around the computed value), with a remarque.
 // "12 327,165", "12327,165" or "12327.165" -> 12327.165 (NaN when not a number).
 const amountOf = (text) => { const value = String(text ?? '').replace(/\s/g, ''); return value === '' ? NaN : Number(value.includes(',') ? value.replace(/\./g, '').replace(',', '.') : value); };
 
@@ -141,7 +146,7 @@ function CashDetailsPage({ company, jour, title, summary, onClose }) {
   const [adjusted, setAdjusted] = useState(null);
   const [form, setForm] = useState(null); // { solde, a_declarer, remarque } while modifying
   const [state, setState] = useState({ loading: Boolean(jour), saving: false, error: '' });
-  const computed = { solde: round3(summary.solde), a_declarer: round3(summary.aDeclarer) };
+  const computed = { solde: round3(summary.solde), a_declarer: round3(summary.aDeclarer), rs: round3(summary.rsCommissions) };
 
   useEffect(() => {
     if (!jour) return undefined;
@@ -153,23 +158,27 @@ function CashDetailsPage({ company, jour, title, summary, onClose }) {
   }, [accessToken, company.code_compagnie, jour]);
 
   // An adjustment made on other figures (the day was comptabilisé again since) no longer applies.
-  const current = adjusted && round3(adjusted.solde_calcule) === computed.solde && round3(adjusted.a_declarer_calcule) === computed.a_declarer ? adjusted : null;
+  const current = adjusted && round3(adjusted.solde_calcule) === computed.solde && round3(adjusted.a_declarer_calcule) === computed.a_declarer
+    && (adjusted.rs_calcule == null || round3(adjusted.rs_calcule) === computed.rs) ? adjusted : null;
+  const KEYS = ['solde', 'a_declarer', 'rs'];
   const outside = (key) => form && Number.isNaN(amountOf(form[key]));
-  const changed = form && (round3(amountOf(form.solde)) !== computed.solde || round3(amountOf(form.a_declarer)) !== computed.a_declarer);
+  const changed = form && KEYS.some((key) => round3(amountOf(form[key])) !== computed[key]);
 
   function edit() {
     setState((previous) => ({ ...previous, error: '' }));
-    setForm({ solde: String(current ? round3(current.solde) : computed.solde), a_declarer: String(current ? round3(current.a_declarer) : computed.a_declarer), remarque: current?.remarque || '' });
+    const start = (key) => String(current?.[key] != null ? round3(current[key]) : computed[key]);
+    setForm({ solde: start('solde'), a_declarer: start('a_declarer'), rs: start('rs'), remarque: current?.remarque || '' });
   }
 
   async function save() {
-    if (outside('solde') || outside('a_declarer')) { setState((previous) => ({ ...previous, error: 'Saisissez un montant valide (ex : 12327,165).' })); return; }
+    if (KEYS.some(outside)) { setState((previous) => ({ ...previous, error: 'Saisissez un montant valide (ex : 12327,165).' })); return; }
     if (changed && !form.remarque.trim()) { setState((previous) => ({ ...previous, error: 'Indiquez une remarque pour expliquer la modification.' })); return; }
     setState((previous) => ({ ...previous, saving: true, error: '' }));
     try {
       const body = await saveCashAdjustment(accessToken, {
         compagnie: company.code_compagnie, jour, solde_calcule: computed.solde, solde: round3(amountOf(form.solde)),
-        a_declarer_calcule: computed.a_declarer, a_declarer: round3(amountOf(form.a_declarer)), remarque: form.remarque.trim() || null,
+        a_declarer_calcule: computed.a_declarer, a_declarer: round3(amountOf(form.a_declarer)),
+        rs_calcule: computed.rs, rs: round3(amountOf(form.rs)), remarque: form.remarque.trim() || null,
       });
       setAdjusted(body.ajustement);
       setForm(null);
@@ -192,13 +201,14 @@ function CashDetailsPage({ company, jour, title, summary, onClose }) {
     {form && <div className="jrn-a4-edit">
       {field('solde', `Solde ${company.nom_compagnie}`)}
       {field('a_declarer', 'Montant à déclarer')}
+      {field('rs', 'RS / Commissions')}
       <label className="acompte-field jrn-a4-remark"><span>Remarque {changed ? '(obligatoire)' : ''}</span><input value={form.remarque} maxLength={200} onChange={(event) => setForm({ ...form, remarque: event.target.value })} placeholder="Ex : arrondi au dinar" /></label>
       <div className="jrn-a4-edit-actions"><button type="button" className="expert-cancel" onClick={() => setForm(null)} disabled={state.saving}>Annuler</button><button type="button" className="expert-submit" onClick={save} disabled={state.saving}>{state.saving ? 'Enregistrement…' : 'Enregistrer'}</button></div>
     </div>}
     {state.error && <p className="expert-error jrn-a4-error" role="alert">{state.error}</p>}
     {adjusted && !current && !form && <p className="jrn-a4-note">Une modification avait été enregistrée sur d’autres montants calculés : elle n’est plus appliquée.</p>}
     <article className="jrn-sheet jrn-a4">
-      <CashDetails company={company} title={title} jour={jour} summary={summary} adjusted={form ? { ...form, solde_calcule: computed.solde, a_declarer_calcule: computed.a_declarer } : current} />
+      <CashDetails company={company} title={title} jour={jour} summary={summary} adjusted={form ? { ...form, solde_calcule: computed.solde, a_declarer_calcule: computed.a_declarer, rs_calcule: computed.rs } : current} />
     </article>
   </div>;
 }

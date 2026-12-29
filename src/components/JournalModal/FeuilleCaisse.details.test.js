@@ -22,3 +22,12 @@ test('another compagnie: the montant à verser is its solde (the RS stays in it)
   render(<CashDetails company={{ code_compagnie: 9, nom_compagnie: 'GAT', code_agent: '144' }} title="LE 15/12/2026" jour="2026-12-15" summary={summary} adjusted={null} />);
   expect(line('MONTANT À VERSER À GAT')).toMatch(/10 594,335/);
 });
+
+test('a modified RS / commissions: shown in the sheet, with the RS nette, the commission nette and the total following it', () => {
+  const adjusted = { solde: 10594.335, solde_calcule: 10594.335, a_declarer: 1308.25, a_declarer_calcule: 1308.25, rs: 131, rs_calcule: 130.825, remarque: 'arrondi' };
+  render(<CashDetails company={{ code_compagnie: 9, nom_compagnie: 'GAT', code_agent: '144' }} title="LE 15/12/2026" jour="2026-12-15" summary={summary} adjusted={adjusted} />);
+  expect(line('RETENUE À LA SOURCE NETTE')).toMatch(/131,000/);
+  expect(line('COMMISSION NETTE')).toMatch(/1 177,250/);
+  expect(line('Remarque')).toMatch(/RS \/ commissions 130,825/);
+  expect(screen.getAllByText((_, el) => el?.tagName === 'TD' && text(el.textContent) === '11 772,760')).toHaveLength(2);
+});
