@@ -27,23 +27,29 @@ export default function FleetPicker({ codeClient = '', onPick, onClose }) {
   const text = search.trim().toLocaleLowerCase();
   const shown = text ? state.items.filter((item) => `${item.num_police} ${item.code_client} ${item.nom_client} ${item.nom_compagnie}`.toLocaleLowerCase().includes(text)) : state.items;
 
+  const inForce = (etat) => ['AN', 'RV'].includes(String(etat || '').trim().toUpperCase());
+
   return createPortal(<div className="client-records-backdrop is-nested flt-nested" role="presentation">
-    <section className="client-records-dialog flt-form" role="dialog" aria-modal="true" aria-label="Polices flotte">
+    <section className="client-records-dialog flt-form fp-dialog" role="dialog" aria-modal="true" aria-label="Polices flotte">
       <header><div><span>GESTION DES POLICES</span><h2>Polices flotte</h2></div><button type="button" onClick={onClose} aria-label="Fermer">×</button></header>
-      <div className="flt-form-body">
-        <div className="flt-grid">
-          <label><span>Code client</span><input value={client} maxLength={8} placeholder="Tous" onChange={(event) => setClient(event.target.value)} /></label>
-          <label className="is-wide"><span>Rechercher</span><input value={search} placeholder="N° police, souscripteur, compagnie…" onChange={(event) => setSearch(event.target.value)} /></label>
-        </div>
+      <div className="fp-filters">
+        <label className="fp-client"><span>Code client</span><input value={client} maxLength={8} placeholder="Tous" onChange={(event) => setClient(event.target.value)} /></label>
+        <label className="fp-search"><span>Rechercher</span><input type="search" value={search} placeholder="N° police, souscripteur, compagnie…" onChange={(event) => setSearch(event.target.value)} /></label>
+      </div>
+      <div className="fp-body">
         {state.error && <p className="client-records-message is-error" role="alert">{state.error}</p>}
-        {state.loading ? <p className="flt-hint">Chargement…</p> : shown.length === 0 ? <p className="flt-hint">Aucune police flotte{client ? ` pour le client ${client}` : ''}.</p>
-          : <div className="pf-receipts-wrap"><table className="pf-receipts">
-            <thead><tr><th>N° Police</th><th>Souscripteur</th><th>Compagnie</th><th>Etat</th><th>Effet</th><th>Expiration</th><th className="is-number">Véhicules</th><th /></tr></thead>
+        {!state.loading && !state.error && <p className="fp-count">{shown.length} police{shown.length > 1 ? 's' : ''} flotte{client ? ` · client ${client}` : ''}</p>}
+        {state.loading ? <p className="fp-empty">Chargement…</p> : shown.length === 0 ? <p className="fp-empty">Aucune police flotte{client ? ` pour le client ${client}` : ''}.</p>
+          : <div className="fp-table-wrap"><table className="fp-table">
+            <thead><tr><th>N° Police</th><th>Souscripteur</th><th>Compagnie</th><th>Etat</th><th>Effet</th><th>Expiration</th><th className="is-number">Véhicules</th><th aria-label="Action" /></tr></thead>
             <tbody>{shown.map((item) => <tr key={item.num_int}>
-              <td><b>{item.num_police}</b></td><td>{item.code_client} {item.nom_client}</td><td>{item.nom_compagnie}</td><td>{item.etat}</td>
-              <td>{formatDate(item.effet)}</td><td>{formatDate(item.expiration)}</td>
-              <td className="is-number" title="Dans la flotte / en tout">{item.vehicules_actifs} / {item.vehicules}</td>
-              <td><button type="button" className="pf-link-button" onClick={() => onPick(item)} aria-label={`Consulter la police flotte ${item.num_police}`}>Consulter</button></td>
+              <td className="fp-num">{item.num_police}</td>
+              <td><span className="fp-client-name">{item.code_client} {item.nom_client}</span></td>
+              <td>{item.nom_compagnie}</td>
+              <td><span className={`fp-etat ${inForce(item.etat) ? 'is-active' : 'is-other'}`}>{item.etat || '—'}</span></td>
+              <td className="fp-date">{formatDate(item.effet)}</td><td className="fp-date">{formatDate(item.expiration)}</td>
+              <td className="is-number"><span className="fp-vehicles" title="Véhicules dans la flotte / en tout">{item.vehicules_actifs} / {item.vehicules}</span></td>
+              <td className="fp-action"><button type="button" className="fp-open" onClick={() => onPick(item)} aria-label={`Consulter la police flotte ${item.num_police}`}>Consulter</button></td>
             </tr>)}</tbody>
           </table></div>}
       </div>
