@@ -35,6 +35,10 @@ test('a police flotte numbered prefix + year + counter is accepted as it is', ()
   const base = { code_compagnie: '9', date_creation: '2026-11-17', effet: '2026-11-17', heure_effet: '00:00', echeance: '17/11', expiration: '2027-11-17', etat: 'AN' };
   expect(policeErrors({ ...base, num_police: '555202600046', flotte_auto: true }).num_police).toBeUndefined();
   expect(policeErrors({ ...base, num_police: '555202600046' }).num_police).toBeDefined();
+  // typed by hand: any number of at most 15 characters
+  expect(policeErrors({ ...base, num_police: '999202601256455', flotte_auto: true }).num_police).toBeUndefined();
+  expect(policeErrors({ ...base, num_police: 'PNT-12', flotte_auto: true }).num_police).toBeUndefined();
+  expect(policeErrors({ ...base, num_police: '9992026012564551', flotte_auto: true }).num_police).toBe('15 caractères au maximum.');
 });
 
 test('a sinistre règlement goes in the feuille de caisse of the 15th or of the end of the month', () => {

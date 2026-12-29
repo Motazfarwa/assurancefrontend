@@ -604,7 +604,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
     const branch = companyCandidates.find(item => storedBranch && item.code_branche === storedBranch)
         || companyCandidates.find(item => item.forme === "annee")
         || (loadedExisting ? companyCandidates[0] : null)
-        || (flotteAuto ? companyCandidates.find(item => item.code_branche === flottePrefix) || null : null)
+        || (flotteAuto || values.flotte ? companyCandidates.find(item => item.code_branche === flottePrefix) || null : null)
         || null;
     const tauxComm = branch?.taux_comm == null ? null : Number(branch.taux_comm); // commission rate (0.1 = 10 %)
     const nomBrancheShown = branch?.nom_branche || (loadedExisting ? nomBranche : "");
@@ -737,7 +737,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
 
     // The input errors of the step (shown once its "Suivant" was clicked); the code branche is the one read from the number.
     const stepErrors = !isCreate ? {} : step === 1
-        ? policeErrors({ ...values, flotte_auto: flotteAuto, code_branche: branch?.code_branche || "", echeance: echeanceText(values.echeance) }, DC_GUARANTEES.map(([key]) => key), branchLength)
+        ? policeErrors({ ...values, flotte_auto: flotteAuto || Boolean(values.flotte), code_branche: branch?.code_branche || "", echeance: echeanceText(values.echeance) }, DC_GUARANTEES.map(([key]) => key), branchLength)
         : quittanceErrors(values);
     const errorCount = triedSteps[step] ? Object.keys(stepErrors).length : 0;
 
@@ -815,7 +815,8 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
         const revalorisation = values.revalorisation
             ? { date_revalorisation: values.date_revalorisation || null, date_envoi: values.date_envoi || null }
             : null;
-        police.code_branche = branch?.code_branche || null;
+        // a police flotte keeps its prefix as code branche (as the legacy ones), whatever its typed number
+        police.code_branche = branch?.code_branche || (values.flotte ? flottePrefix : null);
         if (values.effet) police.heure_effet = `${values.effet}T${values.heure_effet}:00`;
         quittance.observation = values.observation || "";
         if (!values.with_periode) quittance.periode = null;
