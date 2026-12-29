@@ -124,3 +124,19 @@ test('a refused vehicle keeps its stored client, so a retry does not create it t
   await waitFor(() => storeDraft('token', 'P1', failure.draft));
   expect(saveClient).toHaveBeenCalledTimes(1);
 });
+
+test('« Saisir police » shows the identification of the police mère, the quittance is charged to its souscripteur', async () => {
+  checkPlate.mockResolvedValue({ flotte: null, police: null });
+  const mere = { ...contract, code_client: '1251', nom_client: 'AMICALE PNT .', num_police: '999202600031', nom_compagnie: 'GAT', nom_branche: 'AUTOMOBILE', duree: '1 année', echeance: '30/12', etat: 'AN' };
+  render(<PoliceFictiveWizard contract={mere} onSubmit={() => {}} onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('radio', { name: /Souscripteur/ }));
+  next();
+  const identification = await screen.findByRole('region', { name: 'Identification de la police' });
+  [['Compagnie', 'GAT'], ['N° Police (police mère)', '999202600031'], ['Nom branche', 'AUTOMOBILE'], ['Souscripteur (payeur)', '1251 AMICALE PNT .'], ['Durée', '1 année'], ['Echéance', '30/12'], ['Etat', 'AN']]
+    .forEach(([label, value]) => expect(screen.getByLabelText(label)).toHaveValue(value));
+  expect(identification).toBeInTheDocument();
+  type('Immatriculation *', 'DVS');
+  next();
+  await screen.findByLabelText('Date émission *');
+  expect(screen.getByText(/à la charge du souscripteur de la police mère/)).toHaveTextContent('1251 AMICALE PNT .');
+});

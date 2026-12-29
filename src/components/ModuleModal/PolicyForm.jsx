@@ -878,11 +878,12 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
     async function storeFleet(numInt, drafts) {
         const refused = [];
         const remaining = [];
-        const pieces = []; // the vehicles whose règlement is entered after the save (step 5 of the police fictive)
+        const pieces = []; // the règlement entered after the save (step 5 of the police fictive): on the souscripteur, once
         for (const draft of drafts) {
             try {
-                const code = await storeDraft(accessToken, numInt, draft);
-                if (draft.form.withPiece) pieces.push({ num_imat: draft.num_imat, code_client: code, nom_client: draft.nom_client });
+                await storeDraft(accessToken, numInt, draft);
+                // the quittances of the polices fictives are charged to the souscripteur of the police mère: its règlement
+                if (draft.form.withPiece && !pieces.length) pieces.push({ num_imat: draft.num_imat, code_client: String(values.code_client || "").trim(), nom_client: clientName || nomClient });
             } catch (fleetError) {
                 refused.push({ num_imat: draft.num_imat, message: fleetError.message });
                 remaining.push(fleetError.draft || draft);
@@ -1167,6 +1168,11 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                         title="Toutes les polices de ce client" onClick={() => setShowClientPolices(true)}>
                         <span className="pf-tool-icon" aria-hidden="true">☰</span>Polices du client
                     </button>
+                    {/* a police flotte saved: its polices fictives (vehicles), each with its own client, charged to this client */}
+                    {values.flotte && (fleetNumInt || (loadedExisting && loadedRef.current.numInt)) && <button type="button" className="pf-view-client-button pf-tool-button" disabled={Boolean(editing)}
+                        title="Les polices fictives (véhicules) de cette police flotte, chacune avec son client" onClick={() => { setFleetNumInt(loadedExisting && loadedRef.current.numInt ? loadedRef.current.numInt : fleetNumInt); setFleetOpen(true); }}>
+                        <span className="pf-tool-icon" aria-hidden="true">🚗</span>Consulter police flotte
+                    </button>}
                     {canModify && !editing && <button type="button" className="pf-view-client-button pf-modify-button pf-tool-button" title="Modifier cette police" onClick={startEditing}>
                         <span className="pf-tool-icon" aria-hidden="true">✎</span>Modifier
                     </button>}
@@ -1773,7 +1779,10 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
 
     {fleetEditor && (
       <PoliceFictiveWizard
-        contract={{ code_client: values.code_client, nom_client: clientName || nomClient, num_police: values.num_police, effet: values.effet, expiration: values.expiration }}
+        contract={{ code_client: values.code_client, nom_client: clientName || nomClient, num_police: values.num_police, effet: values.effet, expiration: values.expiration,
+          // shown on « Saisir police » of the police fictive, as the identification of the police mère
+          nom_compagnie: compagnies.find(item => String(item.code_compagnie) === String(values.code_compagnie))?.nom_compagnie || "",
+          nom_branche: nomBrancheShown, duree: TERMS.find(item => item.value === values.duree)?.label || values.duree, echeance: values.echeance, etat: values.etat }}
         draft={fleetEditor.index < 0 ? null : fleetDrafts[fleetEditor.index]}
         otherPlates={fleetDrafts.filter((_, position) => position !== fleetEditor.index).map(item => item.num_imat)}
         onSubmit={storeFleetDraft}

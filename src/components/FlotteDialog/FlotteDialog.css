@@ -82,3 +82,7 @@
 .flt-client-form { padding: 0; }
 .flt-client-form .client-fields { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 .flt-form-body .client-field-error { display: block; margin-top: 3px; }
+/* « Saisir police » of a police fictive: the identification of the police mère (read only), then the vehicle */
+.flt-police-mere h3 { margin: 4px 0 8px; color: #1b7369; font-size: 13px; }
+.flt-police-mere .flt-grid { margin-bottom: 12px; }
+.flt-police-mere input[readonly] { background: #f3f6f7; color: #3a4f5c; }
