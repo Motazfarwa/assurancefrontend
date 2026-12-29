@@ -73,6 +73,8 @@ const KINDS = {
     // Comptabiliser O, Date_Comptabiliser = that date; an untick takes it back out (to declare again).
     tick: tickReceipts,
     tickItem: (row, coche) => ({ num_quittance: row.num_quittance, coche }),
+    // every day is a journal day: a quittance can be ticked on any date, no line shown in red for its date
+    tickAnyDay: true,
     noun: ['quittance', 'quittances'],
   },
   depense: {
@@ -118,7 +120,7 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
   const settledParams = () => (config.settled ? { regles: true, periode: true, journal: true } : config.journal ? { journal: true } : {});
   // A line that can be ticked / unticked: every line of the journal d'encaissement of a journal day (15th, end of month),
   // the dépenses not comptabilisées.
-  const editable = (row) => (config.tick ? config.anyDay || isJournalDay(listedFor?.date) : !row.comptabilise);
+  const editable = (row) => (config.tick ? config.anyDay || config.tickAnyDay || isJournalDay(listedFor?.date) : !row.comptabilise);
   const [nature, setNature] = useState(''); // dépense: '' | S | R
   const [showDone, setShowDone] = useState(Boolean(config.showDone));
   const [search, setSearch] = useState('');
@@ -326,8 +328,8 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
               {!config.readOnly && <button type="button" className="expert-submit" onClick={comptabiliser} disabled={saving || !selected.length}>{saving ? 'Comptabilisation…' : 'Comptabiliser'}</button>}
             </div>
           </div>
-          {config.tick && !config.anyDay && listed && !isJournalDay(listedFor.date) && <p className="jrn-offday-legend">Le {formatDate(listedFor.date)} n’est ni le 15, ni le 30, ni le dernier jour du mois : choisissez la date d’un journal pour cocher (comptabiliser) une quittance.</p>}
-          {kind === 'encaissement' && listed && shown.some((row) => offDay(row, listedFor.date)) && <p className="jrn-offday-legend"><i aria-hidden="true" /> En rouge : quittance déclarée (ou à déclarer) un autre jour que le 15, le 30 ou le dernier jour du mois.</p>}
+          {config.tick && !config.anyDay && !config.tickAnyDay && listed && !isJournalDay(listedFor.date) && <p className="jrn-offday-legend">Le {formatDate(listedFor.date)} n’est ni le 15, ni le 30, ni le dernier jour du mois : choisissez la date d’un journal pour cocher (comptabiliser) une quittance.</p>}
+          {kind === 'encaissement' && !config.tickAnyDay && listed && shown.some((row) => offDay(row, listedFor.date)) && <p className="jrn-offday-legend"><i aria-hidden="true" /> En rouge : quittance déclarée (ou à déclarer) un autre jour que le 15, le 30 ou le dernier jour du mois.</p>}
           {listed && !state.loading && shown.length === 0 ? <div className="unpaid-empty">{kind === 'depense' ? `Aucune dépense à déclarer ${allListed ? '' : 'pour cette compagnie '}à cette date.` : `Aucune quittance déclarée ou à déclarer au ${formatDate(listedFor.date)}${allListed ? '' : ' pour cette compagnie'}.`}</div>
             : listed && <div className="unpaid-table-scroll cqi-scroll jrn-scroll"><table className="unpaid-table jrn-table">
               <thead><tr>
@@ -339,7 +341,7 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
               <tbody>{shown.map((row) => {
                 const key = config.key(row);
                 const on = editable(row) ? chosen.has(key) : row.comptabilise;
-                const red = kind === 'encaissement' && offDay(row, listedFor.date);
+                const red = kind === 'encaissement' && !config.tickAnyDay && offDay(row, listedFor.date);
                 const status = kind === 'encaissement' ? receiptStatus(row) : null;
                 return <tr key={key} className={`${!editable(row) ? 'is-done' : on ? 'is-chosen' : ''}${red ? ' is-offday' : ''}${row.hors_journal ? ' is-outside' : ''}`} onClick={() => { if (editable(row)) toggle(row); }}
                   title={status ? `${status[0]} : ${status[1]}${row.comptabilise && row.date_comptabilise ? ` Déclarée le ${formatDate(row.date_comptabilise)}.` : ''}` : undefined}>
@@ -348,7 +350,8 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
                     ? <>{allListed && <td>{row.nom_compagnie}</td>}<td>{row.tc}</td><td><strong>{row.num_quittance}</strong></td><td>{formatDate(row.echeance)}</td><td>{row.num_police}</td><td>{row.code_agence || '00'}</td>
                       <td className="cqi-number">{fmt(row.prime_cout)}</td><td className="cqi-number">{fmt(row.a_s === 'S' ? row.montant : 0)}</td><td className="cqi-number">{fmt(row.a_s === 'A' ? row.montant : 0)}</td><td className="cqi-number">{fmt(row.frais)}</td><td className="cqi-number">{fmt(row.timbre)}</td>
                       <td className="cqi-number">{fmt(row.comm)}</td><td>{row.assure}{row.hors_journal && <small className="jrn-outside-tag" title="Acompte encore à déclarer : comme dans l’ancien logiciel, il n’entre dans le journal qu’une fois déclaré (cochez-le pour le déclarer).">acompte hors journal</small>}</td>
-                      <td className="cqi-number" title={row.pieces_reglement ? `Pièce(s) : ${row.pieces_reglement}` : undefined}>{fmt(row.regle)}</td><td>{formatDate(row.date_reglement)}</td></>
+                      {/* « Réglé »: the prime totale of the quittance; what the client paid in its title */}
+                      <td className="cqi-number" title={`Payé par le client : ${fmt(row.regle)}${row.pieces_reglement ? ` · pièce(s) : ${row.pieces_reglement}` : ''}`}>{fmt(row.prime_total ?? row.regle)}</td><td>{formatDate(row.date_reglement)}</td></>
                     : <>{allListed && <td>{row.nom_compagnie}</td>}<td><strong>{row.numero}</strong></td><td>{row.nature === 'R' ? 'Ristourne' : 'Sinistre'}</td><td>{formatDate(row.date_dep)}</td><td>{row.num_police}</td><td>{row.num_imat}</td>
                       <td className="cqi-number">{fmt(row.montant)}</td><td>{row.assure}</td><td>{row.num_cheq}</td></>}
                 </tr>;

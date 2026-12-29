@@ -33,7 +33,7 @@ beforeEach(() => {
     date, comptabilisees: items.filter((item) => item.coche).map((item) => item.num_quittance), retirees: items.filter((item) => !item.coche).map((item) => item.num_quittance),
   }));
   getReceiptsJournal.mockResolvedValue({ items: [
-    line('02026017527'),
+    line('02026017527', { prime_total: 120 }),
     line('02026000001', { comptabilise: true, date_comptabilise: '2026-11-11' }),
     line('02026000002', { comptabilise: true, date_comptabilise: '2026-11-15' }),
   ] });
@@ -62,7 +62,7 @@ test('encaissement: listed as it opens, on the journal day (the 15th, or the las
   expect(getReceiptsJournal.mock.lastCall[1]).not.toHaveProperty('debut');
 });
 
-test('encaissement: the quittances comptabilisées in the journal ticked, those to declare unticked, no validation column, red when declared off the 15th / end of month', async () => {
+test('encaissement: the quittances comptabilisées in the journal ticked, those to declare unticked, no validation column; every day is a journal day (nothing red); Réglé shows the prime totale', async () => {
   render(<JournalModal kind="encaissement" moduleId="580" onClose={() => {}} />);
   await openDetails();
   fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-11-15' } });
@@ -73,16 +73,20 @@ test('encaissement: the quittances comptabilisées in the journal ticked, those 
   expect(within(row).getByRole('checkbox')).not.toBeChecked();
   expect(screen.getByLabelText('Choisir 02026000002')).toBeChecked();
   expect(row).not.toHaveClass('is-offday');
-  expect(screen.getByText('02026000001').closest('tr')).toHaveClass('is-offday');
+  expect(screen.getByText('02026000001').closest('tr')).not.toHaveClass('is-offday');
   expect(screen.getByText('02026000002').closest('tr')).not.toHaveClass('is-offday');
+  expect(screen.queryByText(/En rouge/)).not.toBeInTheDocument();
+  // « Réglé »: the prime totale (what the client paid in its title)
+  const cell = within(row).getByTitle(/Payé par le client : 100,000/);
+  expect(cell).toHaveTextContent('120,000');
 
   // another date: listed again for that date
   fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-11-12' } });
   await waitFor(() => expect(getReceiptsJournal).toHaveBeenLastCalledWith('t', expect.objectContaining({ date: '2026-11-12' })));
-  await waitFor(() => expect(screen.getByText('02026017527').closest('tr')).toHaveClass('is-offday'));
-  // not a journal day: nothing can be ticked (comptabilised) on it
-  expect(screen.getByLabelText('Choisir 02026017527')).toBeDisabled();
-  expect(screen.getByText(/n’est ni le 15, ni le 30, ni le dernier jour du mois : choisissez la date d’un journal/)).toBeInTheDocument();
+  // any day: its lines can be ticked (declared on it), not shown in red, no warning
+  await waitFor(() => expect(screen.getByLabelText('Choisir 02026017527')).not.toBeDisabled());
+  expect(screen.getByText('02026017527').closest('tr')).not.toHaveClass('is-offday');
+  expect(screen.queryByText(/n’est ni le 15/)).not.toBeInTheDocument();
   // "Lister": the window of the journals of the half months, over the table
   expect(getJournalPeriods).not.toHaveBeenCalled();
   fireEvent.click(await screen.findByRole('button', { name: 'Lister' }));
