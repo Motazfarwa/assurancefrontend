@@ -9,6 +9,7 @@ import { listClients, normalizeClientRecord, rankClients } from "../../services/
 import FlotteDialog from "../FlotteDialog/FlotteDialog";
 import { setFleet } from "../../services/flotteApi";
 import PoliceFictiveWizard, { storeDraft } from "../FlotteDialog/PoliceFictiveWizard";
+import FleetPicker from "../FlotteDialog/FleetPicker";
 import { policeErrors, quittanceErrors, REQUIRED_POLICY_FIELDS } from "./policyValidation";
 import CarteVerteDialog, { CarteVerteSummary } from "../CarteVerteDialog/CarteVerteDialog";
 import NewQuittanceDialog from "../QuittancesModal/NewQuittanceDialog";
@@ -302,6 +303,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
     const [saved, setSaved] = useState(false);
     const [fleetNumInt, setFleetNumInt] = useState(""); // fleet contract saved
     const [fleetOpen, setFleetOpen] = useState(false); // its "Véhicules de la flotte" window
+    const [fleetPicking, setFleetPicking] = useState(false); // « Consulter police flotte » with no police flotte shown: the list
     const [fleetDrafts, setFleetDrafts] = useState([]); // polices fictives entered with the police flotte, stored just after it
     const storedNumInt = useRef(""); // the police flotte once stored
     const [fleetEditor, setFleetEditor] = useState(null); // their window: { index } (-1: a new one)
@@ -1168,11 +1170,16 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                         title="Toutes les polices de ce client" onClick={() => setShowClientPolices(true)}>
                         <span className="pf-tool-icon" aria-hidden="true">☰</span>Polices du client
                     </button>
-                    {/* a police flotte saved: its polices fictives (vehicles), each with its own client, charged to this client */}
-                    {values.flotte && (fleetNumInt || (loadedExisting && loadedRef.current.numInt)) && <button type="button" className="pf-view-client-button pf-tool-button" disabled={Boolean(editing)}
-                        title="Les polices fictives (véhicules) de cette police flotte, chacune avec son client" onClick={() => { setFleetNumInt(loadedExisting && loadedRef.current.numInt ? loadedRef.current.numInt : fleetNumInt); setFleetOpen(true); }}>
+                    {/* always shown: a police flotte saved and shown opens its polices fictives (vehicles, each with its own
+                        client, charged to this client); otherwise the list of the polices flotte (of the client typed) */}
+                    <button type="button" className="pf-view-client-button pf-tool-button" disabled={Boolean(editing)}
+                        title="Les polices fictives (véhicules) d’une police flotte, chacune avec son client"
+                        onClick={() => {
+                            const shownFleet = values.flotte && (loadedExisting && loadedRef.current.numInt ? loadedRef.current.numInt : fleetNumInt);
+                            if (shownFleet) { setFleetNumInt(shownFleet); setFleetOpen(true); } else setFleetPicking(true);
+                        }}>
                         <span className="pf-tool-icon" aria-hidden="true">🚗</span>Consulter police flotte
-                    </button>}
+                    </button>
                     {canModify && !editing && <button type="button" className="pf-view-client-button pf-modify-button pf-tool-button" title="Modifier cette police" onClick={startEditing}>
                         <span className="pf-tool-icon" aria-hidden="true">✎</span>Modifier
                     </button>}
@@ -1738,6 +1745,8 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                 onClose={() => setQuittanceFor(null)}
                 onSaved={(number, client, numbers = [number]) => { setQuittanceFor(null); setCreatedPolice(null); setMessage(current => `${current} ${numbers.length > 1 ? `Quittances ${number} enregistrées` : `Quittance ${number} enregistrée`}.`); }} />}
             {fleetNumInt && fleetOpen && <FlotteDialog key={fleetNumInt} numInt={fleetNumInt} onClose={() => setFleetOpen(false)} />}
+            {fleetPicking && <FleetPicker codeClient={values.code_client} onClose={() => setFleetPicking(false)}
+                onPick={item => { setFleetPicking(false); setFleetNumInt(item.num_int); setFleetOpen(true); }} />}
 
             {loading && <div className="pf-success">Recherche en cours…</div>}
             {isCreate && !saved && loadedExisting && step === 1 && (

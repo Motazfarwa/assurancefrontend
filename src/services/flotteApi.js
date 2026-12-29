@@ -33,6 +33,8 @@ const base = (numInt) => `/api/flotte/${encodeURIComponent(String(numInt).trim()
 
 // The fleet contract, its vehicles (in the fleet or gone) and the totals of those in the fleet.
 export const getFleet = (token, numInt) => request(base(numInt), token);
+// The polices flotte (those of a client when given), with their vehicles in the fleet / in all.
+export const listFleets = (token, codeClient = '') => request(`/api/flotte?${new URLSearchParams({ code_client: String(codeClient || '').trim() })}`, token);
 export const setFleet = (token, numInt, flotte) => request(base(numInt), token, { method: 'PUT', body: JSON.stringify({ flotte }) });
 export const addVehicle = (token, numInt, vehicle) => request(`${base(numInt)}/vehicules`, token, { method: 'POST', body: JSON.stringify(vehicle) });
 export const updateVehicle = (token, numInt, ordre, vehicle) => request(`${base(numInt)}/vehicules/${encodeURIComponent(ordre)}`, token, { method: 'PUT', body: JSON.stringify(vehicle) });
