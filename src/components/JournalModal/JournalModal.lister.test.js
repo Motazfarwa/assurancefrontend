@@ -232,3 +232,28 @@ test('« Imprimer le journal »: only the quittances ticked (comptabilisées), t
   expect(within(sheet).queryByText('02026017527')).not.toBeInTheDocument();
   expect(sheet).toHaveTextContent('Total général : 200,000');
 });
+
+test('ticks are fast: each box changes at once, the server is told in order, the journal is read again once at the end; a refused tick goes back', async () => {
+  const answers = [];
+  tickReceipts.mockImplementation((token, date, items) => new Promise((resolve, reject) => answers.push({ items, resolve, reject })));
+  render(<JournalModal kind="encaissement" moduleId="580" onClose={() => {}} />);
+  await openDetails();
+  fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-11-15' } });
+  const first = await screen.findByLabelText('Choisir 02026017527');
+  const reads = getReceiptsJournal.mock.calls.length;
+  fireEvent.click(first); // tick
+  expect(first).toBeChecked();
+  expect(first).not.toBeDisabled();
+  fireEvent.click(screen.getByLabelText('Choisir 02026000002')); // untick, before the first answer
+  expect(screen.getByLabelText('Choisir 02026000002')).not.toBeChecked();
+  await waitFor(() => expect(answers).toHaveLength(1)); // one at a time, in the order of the clicks
+  answers[0].resolve({ comptabilisees: ['02026017527'], retirees: [] });
+  await waitFor(() => expect(answers).toHaveLength(2));
+  expect(answers[1].items).toEqual([{ num_quittance: '02026000002', coche: false }]);
+  answers[1].reject(new Error('Refusé par le serveur.'));
+  // the refused untick goes back, with the error
+  await waitFor(() => expect(screen.getByLabelText('Choisir 02026000002')).toBeChecked());
+  expect(await screen.findByText('Refusé par le serveur.')).toBeInTheDocument();
+  // read again once, after the last answer
+  await waitFor(() => expect(getReceiptsJournal.mock.calls.length).toBe(reads + 1), { timeout: 3000 });
+});

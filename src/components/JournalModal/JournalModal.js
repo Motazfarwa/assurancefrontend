@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import JournalPeriods from './JournalPeriods';
 import { getExpensesJournal, getReceiptsJournal, listJournalCompanies, postExpenses, postReceipts, tickExpenses, tickReceipts } from '../../services/journalApi';
@@ -135,7 +135,12 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
   const [periodsKey, setPeriodsKey] = useState(0);
   // The lines listed: { compagnie, date, nature }. They are read when the journal opens and when a filter changes.
   const [listedFor, setListedFor] = useState(null);
-  const [ticking, setTicking] = useState(false);
+  // The ticks sent to the server, one after the other in the order of the clicks; the journal is read again once they
+  // are all done (not after each one: ticking stays fast)
+  const tickQueue = useRef(Promise.resolve());
+  const ticksPending = useRef(0);
+  const reloadTimer = useRef(null);
+  useEffect(() => () => clearTimeout(reloadTimer.current), []);
 
   useEffect(() => {
     let active = true;
@@ -150,15 +155,18 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
   useEffect(() => {
     if (!listedFor) { setState({ loading: false, error: '', items: [] }); setChosen(new Set()); return undefined; }
     let active = true;
-    setState((current) => ({ ...current, loading: true, error: '' }));
+    // read again after ticks (quiet): the lines stay shown, no « Chargement… »
+    if (!listedFor.quiet) setState((current) => ({ ...current, loading: true, error: '' }));
     Promise.all([
       config.load(accessToken, { compagnie: listedFor.compagnie, date: listedFor.date, nature: listedFor.nature, comptabilises: showDone, ...settledParams(listedFor.date) }),
     ])
       .then(([body]) => {
         if (!active) return;
         const items = body.items || [];
-        setState({ loading: false, error: '', items });
-        setChosen(new Set(items.filter((row) => config.preselect(row)).map(config.key)));
+        // read again after ticks: an error of a tick stays shown
+        setState((current) => ({ loading: false, error: listedFor.quiet ? current.error : '', items }));
+        // ticks clicked while it was read: kept as they are (the journal is read again once they are saved)
+        if (!ticksPending.current) setChosen(new Set(items.filter((row) => config.preselect(row)).map(config.key)));
       })
       .catch((requestError) => { if (active) setState({ loading: false, error: requestError.message, items: [] }); });
     return () => { active = false; };
@@ -199,29 +207,45 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
   const solde = (rows) => sum(rows.filter((row) => row.a_s === 'S'), 'montant');
   const acompte = (rows) => sum(rows.filter((row) => row.a_s === 'A'), 'montant');
 
-  // Encaissement: a tick comptabilises the quittances on the journal date, an untick takes them back out; then the
-  // journal is read again.
-  async function tick(rows, ticked) {
+  // Encaissement: a tick comptabilises the quittances on the journal date, an untick takes them back out. The box and the
+  // totals change at once; the server is told in the background (in the order of the clicks), and the journal is read
+  // again once every tick is done. A tick refused is put back, with the error.
+  const setTicked = (rows, ticked) => setChosen((current) => {
+    const next = new Set(current);
+    rows.forEach((row) => (ticked ? next.add(config.key(row)) : next.delete(config.key(row))));
+    return next;
+  });
+  function tick(rows, ticked) {
     if (!config.tick || !listedFor || !rows.length) return;
-    setTicking(true); setNotice('');
-    try {
-      const body = await config.tick(accessToken, listedFor.date, rows.map((row) => config.tickItem(row, ticked)));
-      const done = ticked ? body.comptabilisees || [] : body.retirees || [];
-      const [one, many] = config.noun;
-      const what = done.length === 1 ? `${one[0].toUpperCase()}${one.slice(1)} ${done[0]}` : `${done.length} ${many}`;
-      setNotice(ticked ? `${what} comptabilisée${done.length > 1 ? 's' : ''} au ${formatDate(listedFor.date)}.` : `${what} retirée${done.length > 1 ? 's' : ''} du journal du ${formatDate(listedFor.date)} : à déclarer.`);
-    } catch (requestError) {
-      setState((current) => ({ ...current, error: requestError.message }));
-    } finally {
-      setTicking(false);
-      setListedFor((current) => (current ? { ...current, at: Date.now() } : current));
-    }
+    const jour = listedFor.date;
+    setTicked(rows, ticked);
+    setNotice('');
+    clearTimeout(reloadTimer.current);
+    ticksPending.current += 1;
+    tickQueue.current = tickQueue.current.then(async () => {
+      try {
+        const body = await config.tick(accessToken, jour, rows.map((row) => config.tickItem(row, ticked)));
+        const done = ticked ? body.comptabilisees || [] : body.retirees || [];
+        const [one, many] = config.noun;
+        const what = done.length === 1 ? `${one[0].toUpperCase()}${one.slice(1)} ${done[0]}` : `${done.length} ${many}`;
+        setNotice(ticked ? `${what} comptabilisée${done.length > 1 ? 's' : ''} au ${formatDate(jour)}.` : `${what} retirée${done.length > 1 ? 's' : ''} du journal du ${formatDate(jour)} : à déclarer.`);
+      } catch (requestError) {
+        setTicked(rows, !ticked);
+        setState((current) => ({ ...current, error: requestError.message }));
+      } finally {
+        ticksPending.current -= 1;
+        if (ticksPending.current === 0) {
+          reloadTimer.current = setTimeout(() => {
+            if (ticksPending.current === 0) setListedFor((current) => (current ? { ...current, at: Date.now(), quiet: true } : current));
+          }, 700);
+        }
+      }
+    });
   }
   // A « Choix » tick is applied at once (no confirmation).
   const toggle = (row) => {
-    if (ticking) return;
     const ticked = !chosen.has(config.key(row));
-    if (config.tick) { setChosen((current) => { const next = new Set(current); if (ticked) next.add(config.key(row)); else next.delete(config.key(row)); return next; }); tick([row], ticked); return; }
+    if (config.tick) { tick([row], ticked); return; }
     setChosen((current) => {
       const next = new Set(current);
       if (ticked) next.add(config.key(row)); else next.delete(config.key(row));
@@ -232,7 +256,7 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
     const ticked = !allChosen;
     if (config.tick) {
       const rows = pending.filter((row) => chosen.has(config.key(row)) !== ticked);
-      if (!rows.length || ticking) return;
+      if (!rows.length) return;
       tick(rows, ticked);
       return;
     }
@@ -278,7 +302,7 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
   // The feuille de caisse validates the lines ticked here (once listed); otherwise every line still to declare.
   const cashSelection = listed && config.selection && !config.tick ? config.selection(selected.filter((row) => !row.comptabilise).map(config.number || config.key)) : undefined;
   // After its validation the journal is read again: the lines declared stay listed, ticked.
-  const afterCashValidation = () => { if (listed) setListedFor((current) => ({ ...current, at: Date.now() })); };
+  const afterCashValidation = () => { if (listed) setListedFor((current) => ({ ...current, at: Date.now(), quiet: false })); };
 
   // The feuille: what is comptabilisé on the date, or else a preview of the chosen lines.
   function openSheet() {
@@ -343,7 +367,7 @@ export default function JournalModal({ kind = 'encaissement', moduleId, onClose 
                 const status = kind === 'encaissement' ? receiptStatus(row) : null;
                 return <tr key={key} className={`${!editable(row) ? 'is-done' : on ? 'is-chosen' : ''}${red ? ' is-offday' : ''}${row.hors_journal ? ' is-outside' : ''}`} onClick={() => { if (editable(row)) toggle(row); }}
                   title={status ? `${status[0]} : ${status[1]}${row.comptabilise && row.date_comptabilise ? ` Déclarée le ${formatDate(row.date_comptabilise)}.` : ''}` : undefined}>
-                  <td className="cqi-verser"><input type="checkbox" checked={on} disabled={!editable(row) || ticking} onChange={() => toggle(row)} onClick={(event) => event.stopPropagation()} aria-label={`Choisir ${key}`} /></td>
+                  <td className="cqi-verser"><input type="checkbox" checked={on} disabled={!editable(row)} onChange={() => toggle(row)} onClick={(event) => event.stopPropagation()} aria-label={`Choisir ${key}`} /></td>
                   {kind === 'encaissement'
                     ? <>{allListed && <td>{row.nom_compagnie}</td>}<td>{row.tc}</td><td><strong>{row.num_quittance}</strong></td><td>{formatDate(row.echeance)}</td><td>{row.num_police}</td><td>{row.code_agence || '00'}</td>
                       <td className="cqi-number">{fmt(row.prime_cout)}</td><td className="cqi-number">{fmt(row.a_s === 'S' ? row.montant : 0)}</td><td className="cqi-number">{fmt(row.a_s === 'A' ? row.montant : 0)}</td><td className="cqi-number">{fmt(row.frais)}</td><td className="cqi-number">{fmt(row.timbre)}</td>
