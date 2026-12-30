@@ -883,12 +883,12 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
     async function storeFleet(numInt, drafts) {
         const refused = [];
         const remaining = [];
-        const pieces = []; // the règlement entered after the save (step 5 of the police fictive): on the souscripteur, once
+        const pieces = []; // the règlement entered after the save (step 5 of the police fictive): on each vehicle's own client
         for (const draft of drafts) {
             try {
-                await storeDraft(accessToken, numInt, draft);
-                // the quittances of the polices fictives are charged to the souscripteur of the police mère: its règlement
-                if (draft.form.withPiece && !pieces.length) pieces.push({ num_imat: draft.num_imat, code_client: String(values.code_client || "").trim(), nom_client: clientName || nomClient });
+                // each police fictive's quittance is charged to its own client (a new client gets its code here)
+                const code = await storeDraft(accessToken, numInt, draft);
+                if (draft.form.withPiece) pieces.push({ num_imat: draft.num_imat, code_client: code, nom_client: draft.nom_client });
             } catch (fleetError) {
                 refused.push({ num_imat: draft.num_imat, message: fleetError.message });
                 remaining.push(fleetError.draft || draft);

@@ -442,7 +442,7 @@ export default function FlotteDialog({ numInt, onClose, onChanged }) {
           </table>
         </div>}
 
-      <footer><span>{data ? (tab === 'avenants' ? 'Quittances d’avenant et ristournes sont établies au nom du souscripteur, au prorata des jours restants' : `${vehicles.length} véhicule(s) affiché(s) · un véhicule retiré reste dans l’historique`) : ''}</span><button className="client-secondary-button" type="button" onClick={onClose}>Fermer</button></footer>
+      <footer><span>{data ? (tab === 'avenants' ? 'Quittances d’avenant et ristournes : au nom du client du véhicule (du souscripteur pour la police entière), au prorata des jours restants' : `${vehicles.length} véhicule(s) affiché(s) · un véhicule retiré reste dans l’historique`) : ''}</span><button className="client-secondary-button" type="button" onClick={onClose}>Fermer</button></footer>
     </section>
 
     {editing && contract && <VehicleForm contract={contract} vehicle={editing.vehicle} mode={editing.mode} onClose={() => setEditing(null)}

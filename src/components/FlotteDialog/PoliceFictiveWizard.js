@@ -239,7 +239,7 @@ export default function PoliceFictiveWizard({ contract, draft, otherPlates = [],
           <h3>Identification de la police</h3>
           <div className="flt-grid">
             {[['Compagnie', contract.nom_compagnie], ['N° Police (police mère)', contract.num_police], ['Nom branche', contract.nom_branche],
-              ['Souscripteur (payeur)', [contract.code_client, contract.nom_client].filter(Boolean).join(' ')], ['Durée', contract.duree],
+              ['Souscripteur (police mère)', [contract.code_client, contract.nom_client].filter(Boolean).join(' ')], ['Durée', contract.duree],
               ['Echéance', contract.echeance], ['Date effet', contract.effet ? String(contract.effet).slice(0, 10).split('-').reverse().join('/') : ''],
               ['Expiration', contract.expiration ? String(contract.expiration).slice(0, 10).split('-').reverse().join('/') : ''], ['Etat', contract.etat]]
               .map(([label, value]) => <label key={label}><span>{label}</span><input value={value || '—'} readOnly tabIndex={-1} /></label>)}
@@ -256,7 +256,7 @@ export default function PoliceFictiveWizard({ contract, draft, otherPlates = [],
           </label>)}
         </div>}
         {step === 4 && <>
-          <p className="flt-hint">Cette quittance est à la charge du souscripteur de la police mère : <b>{[contract.code_client, contract.nom_client].filter(Boolean).join(' ')}</b> (elle figure dans ses quittances). Client du véhicule : {mode === 'souscripteur' ? contract.nom_client || contract.code_client : clientLabel(client) || 'nouveau client'}.</p>
+          <p className="flt-hint">Cette quittance est à la charge du client du véhicule : <b>{mode === 'souscripteur' ? [contract.code_client, contract.nom_client].filter(Boolean).join(' ') : clientLabel(client) || 'nouveau client'}</b> (elle figure dans ses quittances). Elle reste liée à la police mère du souscripteur {[contract.code_client, contract.nom_client].filter(Boolean).join(' ')}.</p>
           <div className="flt-grid">
             {QUITTANCE_FIELDS.map(([key, label, type]) => <label key={key}>
               <span>{label}</span>
@@ -272,7 +272,7 @@ export default function PoliceFictiveWizard({ contract, draft, otherPlates = [],
         </>}
         {step === 5 && <>
           <label className="flt-check"><input type="checkbox" checked={form.withPiece} onChange={(event) => patch({ withPiece: event.target.checked })} /> Saisir la pièce de règlement de cette quittance</label>
-          <p className="flt-hint">La quittance doit d’abord être enregistrée : « Saisir les pièces de règlement » s’ouvrira après l’enregistrement de la police flotte, sur le souscripteur ({[contract.code_client, contract.nom_client].filter(Boolean).join(' ')}), avec la quittance à régler.</p>
+          <p className="flt-hint">La quittance doit d’abord être enregistrée : « Saisir les pièces de règlement » s’ouvrira après l’enregistrement de la police flotte, sur le client du véhicule ({mode === 'souscripteur' ? [contract.code_client, contract.nom_client].filter(Boolean).join(' ') : clientLabel(client) || 'nouveau client'}), avec sa quittance à régler.</p>
         </>}
         {error && <p className="client-records-message is-error flt-error" role="alert">{error}</p>}
       </div>
