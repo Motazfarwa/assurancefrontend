@@ -10,12 +10,31 @@ import { listCompanies } from '../../services/companyApi';
 import { downloadClientExcel } from '../../services/clientExcelExport';
 import '../ClientManagement/ClientManagementPage.css';
 
-function Detail({ label, value }) {
-  return <div className="client-detail"><span>{label}</span><strong>{value || 'Non renseigné'}</strong></div>;
+// Fiche client: a value is shown when it holds a letter or a digit (the legacy "." / "-" fillers are empty).
+const shown = (value) => { const text = String(value ?? '').trim(); return /[\p{L}\p{N}]/u.test(text) ? text : ''; };
+const frDate = (value) => { const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || '')); return match ? `${match[3]}/${match[2]}/${match[1]}` : ''; };
+
+function Field({ label, value, wide = false }) {
+  const text = shown(value);
+  return <div className={`fc-field${wide ? ' is-wide' : ''}`}><span>{label}</span><strong className={text ? '' : 'is-empty'}>{text || '—'}</strong></div>;
 }
 
-function DetailSection({ title, children, className = '' }) {
-  return <section className={`client-detail-section${className ? ` ${className}` : ''}`}><h2>{title}</h2><div className="client-detail-grid">{children}</div></section>;
+function FicheCard({ title, className = '', children }) {
+  return <section className={`fc-card${className ? ` ${className}` : ''}`}><h2>{title}</h2><div className="fc-fields">{children}</div></section>;
+}
+
+// One address of the client (Domicile / Bureau): address, ville · code postal and its phones; the one used for correspondence is marked.
+function AddressBlock({ side, client, correspondence }) {
+  const home = side === 'Domicile';
+  const phones = [...new Set([...(client[home ? 'homePhones' : 'officePhones'] || []).map((item) => shown(item?.value)),
+    shown(client[home ? 'homePhone' : 'officePhone']), home ? '' : shown(client.officePhone2)].filter(Boolean))];
+  const city = [client[home ? 'homeCity' : 'officeCity'], client[home ? 'homePostalCode' : 'officePostalCode']].map(shown).filter(Boolean).join(' · ');
+  const address = shown(client[home ? 'homeAddress' : 'officeAddress']);
+  return <div className={`fc-address is-wide${correspondence ? ' is-correspondence' : ''}`}>
+    <div className="fc-address-head"><b>{side}</b>{correspondence && <small>Adresse de correspondance</small>}</div>
+    <p className={address || city ? '' : 'is-empty'}>{[address, city].filter(Boolean).join(' — ') || 'Adresse non renseignée'}</p>
+    <p className="fc-address-phone"><span>Tél.</span>{phones.length ? phones.join(' · ') : <em>—</em>}</p>
+  </div>;
 }
 
 const POLICY_COLUMNS = [['num_police', 'N° police'], ['nom_compagnie', 'Compagnie'], ['risque', 'Risque'], ['effet', 'Date effet'], ['echeance', 'Échéance'], ['expiration', 'Expiration'], ['prime_total_affiche', 'Prime totale'], ['obser', 'Observation'], ['commission_affiche', 'Commission']];
@@ -255,6 +274,9 @@ export default function ClientPreviewPage() {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
   const fullName = [client.lastName, client.firstName].filter(Boolean).join(' ') || 'Nouveau client';
+  const isCompany = client.clientType === 'Societe';
+  // a société: its raison sociale (the whole name of the file: the legacy names are split over Nom and Prénom)
+  const displayName = [client.lastName, client.firstName].map(shown).filter(Boolean).join(' ') || 'Nouveau client';
 
   // Policies matching the filters (the client's own code is pre-filled; clear it to search every client).
   async function loadPolicies(filters = policyFilters) {
@@ -404,17 +426,67 @@ export default function ClientPreviewPage() {
           <div className="preview-document-brand">GESTION ASSURANCES<small>Assurance Jemmali · Siège</small></div>
           <div className="preview-document-meta"><div>FICHE CLIENT</div><div>Module Production · 100</div><div>Code client : {client.clientCode || '—'}</div></div>
         </header>
-        <div className="preview-document-title"><span>DOSSIER CLIENT</span><h1>Informations du client</h1><p>Fiche de renseignements</p></div>
-        <section className="client-profile-card"><span className="client-profile-avatar">{fullName.charAt(0).toUpperCase()}</span><div><span className="client-profile-label">CLIENT</span><h2>{fullName}</h2><p>{client.profession || 'Profession non renseignée'} · {client.clientType || 'Particulier'}</p></div><span className="client-status-pill">Dossier client</span></section>
-        {/* On a wide screen the sections sit side by side, so the whole fiche shows without scrolling */}
-        <div className="preview-sections">
-        <DetailSection title="Identité" className="preview-identity"><Detail label="Code client" value={client.clientCode} /><Detail label="Date de création" value={client.createdAt} /><Detail label="Nom" value={client.lastName} /><Detail label="Prénom" value={client.firstName} /><Detail label="Nationalité" value={nationalityLabel(client)} /><Detail label="Pays" value={client.country} /><Detail label="Date de naissance" value={client.birthDate} /><Detail label="Lieu de naissance" value={client.birthPlace} /><Detail label="Profession" value={client.profession} /><Detail label="Situation familiale" value={client.civilStatus} /><Detail label="N° de pièce d’identité" value={client.identityNumber} /><Detail label="Lieu de délivrance" value={client.identityPlace} /><Detail label="N° de permis" value={client.licenseNumber} /></DetailSection>
-        <DetailSection title="Coordonnées"><Detail label="Adresse du domicile" value={client.homeAddress} /><Detail label="Ville / code postal" value={[client.homeCity, client.homePostalCode].filter(Boolean).join(' · ')} /><Detail label="Téléphone domicile" value={client.homePhone} /><Detail label="Adresse du bureau" value={client.officeAddress} /><Detail label="Téléphone bureau" value={client.officePhone} /><Detail label="Email" value={(client.emailsShown || []).join(' · ') || client.email} /><Detail label="Adresse de correspondance" value={client.correspondence} /></DetailSection>
-        {/* Shown only when the client has a contact code or a quérabilité: a name alone is legacy filler (CAFETIER, S, X…). */}
-        <div className="preview-section-stack">
-        {hasLien(client) && <DetailSection title="Lien"><Detail label="Code de contact" value={realValue(client.relatedCode)} /><Detail label="Nom du contact" value={realValue(client.relatedName)} /><Detail label="Quérabilité" value={realValue(client.relationship)} /></DetailSection>}
-        <DetailSection title="Informations du dossier"><Detail label="Type client" value={client.clientType} /><Detail label="Client rattaché à l’agence" value={agenceLabel(agenceOfClient(client))} /><Detail label="Exonéré" value={client.taxExempt ? 'Oui' : 'Non'} /><Detail label="Observation" value={client.notes} /></DetailSection>
-        </div>
+        {/* Fiche client: the client (Société: raison sociale, secteur, matricule fiscale; Particulier: nom, prénom, C.I.N.…),
+            its coordonnées (Bureau first for a société), its lien and its dossier, on one screen. */}
+        <section className="fc-hero">
+          <span className="fc-avatar">{displayName.charAt(0).toUpperCase()}</span>
+          <div className="fc-hero-main">
+            <span className="fc-kicker">FICHE CLIENT · {isCompany ? 'SOCIÉTÉ' : 'PARTICULIER'}</span>
+            <h1>{displayName}</h1>
+            <p>{shown(client.profession) || (isCompany ? 'Secteur non renseigné' : 'Profession non renseignée')}</p>
+          </div>
+          <dl className="fc-hero-facts">
+            <div><dt>Code client</dt><dd>{client.clientCode || '—'}</dd></div>
+            <div><dt>Date de création</dt><dd>{frDate(client.createdAt) || '—'}</dd></div>
+            <div><dt>Agence</dt><dd>{agenceLabel(agenceOfClient(client)) || '—'}</dd></div>
+          </dl>
+        </section>
+        <div className="fc-grid">
+          <div className="fc-stack fc-main">
+          {isCompany
+            ? <FicheCard title="Société" className="fc-identity">
+              <Field label="Raison sociale" value={displayName} wide />
+              <Field label="Secteur" value={client.profession} />
+              <Field label="Matricule fiscale" value={client.identityNumber} />
+              <Field label="Titre" value={client.title} />
+              <Field label="Nationalité" value={nationalityLabel(client)} />
+              <Field label="Pays" value={client.country} />
+              <Field label="Date de naissance" value={frDate(client.birthDate)} />
+              <Field label="Pays de naissance" value={client.birthPlace} />
+            </FicheCard>
+            : <FicheCard title="Identité" className="fc-identity">
+              <Field label="Nom" value={client.lastName} />
+              <Field label="Prénom" value={client.firstName} />
+              <Field label="Titre" value={client.title} />
+              <Field label="Date de naissance" value={frDate(client.birthDate)} />
+              <Field label="Pays de naissance" value={client.birthPlace} />
+              <Field label="Nationalité" value={nationalityLabel(client)} />
+              <Field label="Pays" value={client.country} />
+              <Field label="Profession" value={client.profession} />
+              <Field label="Situation familiale" value={client.civilStatus} />
+              <Field label="N° C.I.N." value={client.identityNumber} />
+              <Field label="Date C.I.N." value={frDate(client.identityDate)} />
+              <Field label="Lieu C.I.N." value={client.identityPlace} />
+              <Field label="N° permis" value={client.licenseNumber} />
+              <Field label="Date permis" value={frDate(client.licenseDate)} />
+              <Field label="Lieu permis" value={client.licensePlace} />
+            </FicheCard>}
+            <FicheCard title="Observation" className="fc-notes"><p className={shown(client.notes) ? '' : 'is-empty'}>{shown(client.notes) || 'Aucune observation'}</p></FicheCard>
+          </div>
+          <FicheCard title="Coordonnées" className="fc-contact">
+            {(isCompany ? ['Bureau', 'Domicile'] : ['Domicile', 'Bureau']).map((side) => <AddressBlock key={side} side={side} client={client} correspondence={client.correspondence === side} />)}
+            <Field label="Email" value={(client.emailsShown || []).join(' · ') || client.email} wide />
+          </FicheCard>
+          <div className="fc-stack">
+            {/* Shown only when the client has a contact code or a quérabilité: a name alone is legacy filler (CAFETIER, S, X…). */}
+            {hasLien(client) && <FicheCard title="Lien"><Field label="Code de contact" value={realValue(client.relatedCode)} /><Field label="Nom du contact" value={realValue(client.relatedName)} /><Field label="Quérabilité" value={realValue(client.relationship)} wide /></FicheCard>}
+            <FicheCard title="Dossier">
+              <Field label="Type client" value={isCompany ? 'Société' : client.clientType} />
+              <Field label="Exonéré" value={client.taxExempt ? 'Oui' : 'Non'} />
+              <Field label="Correspondance" value={client.correspondence} />
+              <Field label="Type d’envoi" value={({ whatsapp: 'WhatsApp', email: 'Email' })[client.sendType] || ''} />
+            </FicheCard>
+          </div>
         </div>
       </article>
       {policiesOpen && <RecordsDialog kicker="DOSSIER CLIENT · MODULE 110" title="Polices du client" className="is-policies" columns={POLICY_COLUMNS} {...policiesState} filters={[
