@@ -242,3 +242,20 @@ test('« Immatriculation » in Gestion des polices: typed, it shows the police o
   expect(screen.getByLabelText('Code client')).toHaveValue('2973');
   expect(screen.getByLabelText('Immatriculation')).toHaveValue('6691 TU 123');
 });
+
+test('a police flotte of the list opens its polices fictives (« Véhicules de la flotte »)', async () => {
+  const base = global.fetch;
+  global.fetch = (url, options) => {
+    const u = String(url);
+    if (u.includes('/api/polices/client/')) return ok([{ ...polices[0], est_flotte: true, risque: 'FLOTTE AUTO' }, ...polices.slice(1)]);
+    if (u.includes('/api/flotte/A1')) return ok({ contrat: { num_int: 'A1', num_police: '053202535665', code_client: '2973', nom_client: 'JEMMALI WALID', effet: '2025-11-01', flotte: true }, vehicules: [], avenants: [], nb_actifs: 0, prime_nette: 0, prime_totale: 0 });
+    return base(url, options);
+  };
+  render(<div className="policy-modal-expanded"><PolicyForm initialClient="2973" /></div>);
+  const table = await policesTable();
+  expect(await within(table).findByRole('button', { name: 'Polices fictives de la police 053202535665' })).toBeInTheDocument();
+  expect(within(table).queryByRole('button', { name: 'Polices fictives de la police 011202324153' })).toBeNull();
+  fireEvent.click(within(table).getByText('053202535665'));
+  expect(await screen.findByRole('dialog', { name: 'Véhicules de la flotte' })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'N° Police' })).toHaveValue('053202535665'));
+});

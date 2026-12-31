@@ -1717,16 +1717,20 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                                 <tr><td colSpan={POLICE_COLUMNS.length + 1} className="pf-receipts-empty">Aucune police en vigueur pour ce client</td></tr>
                             ) : shownPolices.map(item => {
                                 const current = loadedExisting && String(item.num_int || "").trim() === loadedRef.current.numInt;
-                                const open = () => { showPolice(item); }; // while modifying: that police opens in « Modifier »
+                                // a police flotte: shown in the form and its polices fictives (véhicules) in their window
+                                const openFleet = () => { setFleetNumInt(String(item.num_int || "").trim()); setFleetFromList(false); setFleetOpen(true); };
+                                const open = () => { if (showPolice(item) !== false && item.est_flotte && item.num_int) openFleet(); }; // while modifying: that police opens in « Modifier »
                                 return (
                                     // a click shows that police and its quittances (by its internal number: two clients may share a N° police)
-                                    <tr key={item.num_int || item.num_police} tabIndex={0} title="Afficher les quittances de cette police" className={current ? "is-current" : undefined} aria-selected={current}
+                                    <tr key={item.num_int || item.num_police} tabIndex={0} title={item.est_flotte ? "Police flotte : afficher ses polices fictives" : "Afficher les quittances de cette police"} className={current ? "is-current" : undefined} aria-selected={current}
                                         onClick={open} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); open(); } }}>
                                         {POLICE_COLUMNS.map(([key, , kind]) => (
                                             <td key={key} className={kind === "money" ? "is-number" : undefined}>{formatCell(typeof item[key] === "string" ? item[key].trim() : item[key], kind)}</td>
                                         ))}
                                         {/* its quittances in a window (the police is shown in the form too) */}
-                                        <td className="pf-row-action"><button type="button" className="pf-link-button"
+                                        <td className="pf-row-action">{item.est_flotte && <><button type="button" className="pf-link-button"
+                                            aria-label={`Polices fictives de la police ${String(item.num_police || "").trim()}`}
+                                            onClick={e => { e.stopPropagation(); openFleet(); }} onKeyDown={e => e.stopPropagation()}>Polices fictives</button>{" · "}</>}<button type="button" className="pf-link-button"
                                             aria-label={`Quittances de la police ${String(item.num_police || "").trim()}`}
                                             onClick={e => { e.stopPropagation(); if (showPolice(item)) setReceiptsFor(item); }} onKeyDown={e => e.stopPropagation()}>Quittances</button></td>
                                     </tr>

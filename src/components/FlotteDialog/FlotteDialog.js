@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../../auth/AuthContext';
-import { getClientByCode } from '../../services/clientApi';
+import { getClientByCode, searchClients } from '../../services/clientApi';
 import {
   addVehicle, cancelExit, ConfirmationNeeded, getFleet, getVehicleClaims, importVehicles, removeVehicle, replaceVehicle, updateVehicle,
 } from '../../services/flotteApi';
@@ -229,20 +229,53 @@ function ExitForm({ contract, vehicle, onSubmit, onClose }) {
 }
 
 // The vehicles read in a list (Excel / PDF / photo): checked, then added at once; the refused ones keep their reason.
-function ImportPreview({ contract, file, vehicles, onImport, onClose }) {
-  const [rows, setRows] = useState(() => vehicles.map((vehicle, index) => ({ ...vehicle, key: index, chosen: true })));
+// A name compared letters only (spaces, dots and case ignored): « BEN YOUNES  SOFIENE » = « BEN YOUNES SOFIENE ».
+const nameKey = (value) => String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z]/g, '');
+
+// The client of a name read in the file: the only client whose name is exactly that one (nom_client, or Nom + Prénom);
+// none or several: left to the user (nothing is guessed).
+export async function clientOfName(accessToken, name) {
+  const key = nameKey(name);
+  if (!key) return { status: 'absent' };
+  const found = await searchClients(accessToken, String(name).replace(/\s+/g, ' ').trim(), 20);
+  const same = found.filter((client) => [client.nom_client, `${client.lastName} ${client.firstName}`, client.lastName].some((value) => nameKey(value) === key));
+  const codes = [...new Set(same.map((client) => String(client.clientCode).trim()))];
+  return codes.length === 1 ? { status: 'trouve', code: codes[0] } : { status: codes.length ? 'plusieurs' : 'inconnu' };
+}
+
+export function ImportPreview({ contract, file, vehicles, onImport, onClose }) {
+  const { accessToken } = useAuth();
+  const [rows, setRows] = useState(() => vehicles.map((vehicle, index) => ({ ...vehicle, key: index, chosen: true, lookup: vehicle.nom_client && !vehicle.code_client ? 'recherche' : '' })));
   const [entry, setEntry] = useState(() => entryDate(contract));
   const [results, setResults] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [forcer, setForcer] = useState(false); // vehicles already insured by another police en vigueur (their police fictive)
+  const [billEntry, setBillEntry] = useState(true); // entering after the contract's start: incorporation avenant
   const chosen = rows.filter((row) => row.chosen);
   const later = Boolean(day(contract.effet) && entry > day(contract.effet));
+  const missingClient = chosen.filter((row) => row.nom_client && !String(row.code_client || '').trim());
+
+  // Each name of the file -> its client code (exact name, one client only).
+  useEffect(() => {
+    let active = true;
+    vehicles.forEach((vehicle, index) => {
+      if (!vehicle.nom_client || vehicle.code_client) return;
+      clientOfName(accessToken, vehicle.nom_client)
+        .catch(() => ({ status: 'inconnu' }))
+        .then((result) => { if (active) setRows((current) => current.map((row) => (row.key === index ? { ...row, code_client: result.code || '', lookup: result.status } : row))); });
+    });
+    return () => { active = false; };
+  }, [accessToken, vehicles]);
 
   async function submit() {
+    if (missingClient.length) { setError(`Client à choisir pour : ${missingClient.map((row) => row.nom_client).join(', ')} (saisissez son code ou décochez la ligne).`); return; }
     setSaving(true);
     setError('');
     try {
-      const payload = chosen.map(({ key, chosen: _chosen, ...vehicle }) => ({ ...vehicle, effet: vehicle.effet || entry }));
+      const payload = chosen.map(({ key, chosen: _chosen, lookup: _lookup, nom_client: _nom, taxe: _taxe, ...vehicle }) => ({
+        ...vehicle, code_client: String(vehicle.code_client || '').trim() || null, effet: vehicle.effet || entry, forcer, ...(later && !billEntry ? { avenant: false } : {}),
+      }));
       setResults(await onImport(payload));
     } catch (importError) {
       setError(importError.message);
@@ -260,14 +293,24 @@ function ImportPreview({ contract, file, vehicles, onImport, onClose }) {
       </table></div> : <>
         <div className="flt-toolbar">
           <label className="flt-inline"><span>Date d’entrée (si absente du fichier)</span><input type="date" value={entry} min={day(contract.effet) || undefined} max={day(contract.expiration) || undefined} onChange={(event) => setEntry(event.target.value)} /></label>
-          <p className="flt-hint">{later ? 'Entrée après le début du contrat : chaque véhicule fait un avenant d’incorporation (quittance au prorata).' : 'Composition initiale : pas d’avenant.'} Vérifiez les lignes ; les valeurs absentes restent vides.</p>
+          <p className="flt-hint">{later ? (billEntry ? 'Entrée après le début du contrat : chaque véhicule fait un avenant d’incorporation (quittance au prorata).' : 'Entrée après le début du contrat, sans avenant : aucune quittance n’est créée.') : 'Composition initiale : pas d’avenant.'} Vérifiez les lignes ; les valeurs absentes restent vides.</p>
+          {later && <label className="flt-check"><input type="checkbox" checked={billEntry} onChange={(event) => setBillEntry(event.target.checked)} /> Facturer l’entrée (avenant d’incorporation au prorata)</label>}
+          <label className="flt-check"><input type="checkbox" checked={forcer} onChange={(event) => setForcer(event.target.checked)} /> Rattacher aussi les véhicules déjà assurés par une autre police en vigueur (leur police fictive)</label>
         </div>
         <div className="client-records-table-wrap flt-table">
           <table>
             <thead><tr><th><input type="checkbox" aria-label="Tout choisir" checked={chosen.length === rows.length} onChange={(event) => setRows((current) => current.map((row) => ({ ...row, chosen: event.target.checked })))} /></th><th>Immatriculation</th><th>Marque</th><th>Puissance</th><th>Client</th><th>Entrée</th><th className="is-number">Prime totale</th></tr></thead>
             <tbody>{rows.map((row) => <tr key={row.key} className={row.chosen ? undefined : 'is-exited'}>
               <td><input type="checkbox" checked={row.chosen} aria-label={`Importer ${row.num_imat}`} onChange={(event) => setRows((current) => current.map((item) => (item.key === row.key ? { ...item, chosen: event.target.checked } : item)))} /></td>
-              <td><b>{row.num_imat}</b></td><td>{row.marque || '—'}</td><td>{row.puissance ?? '—'}</td><td>{row.code_client || <small>souscripteur</small>}</td>
+              <td><b>{row.num_imat}</b></td><td>{row.marque || '—'}</td><td>{row.puissance ?? '—'}</td><td>{row.nom_client ? <div className="flt-import-client">
+                <span>{row.nom_client}</span>
+                {row.lookup === 'recherche' ? <small>recherche…</small>
+                  : <input value={row.code_client || ''} placeholder="Code client" aria-label={`Code client de ${row.nom_client}`} maxLength={8}
+                    className={row.code_client ? undefined : 'is-missing'}
+                    onChange={(event) => setRows((current) => current.map((item) => (item.key === row.key ? { ...item, code_client: event.target.value, lookup: 'saisi' } : item)))} />}
+                {row.lookup === 'inconnu' && <small className="is-missing">aucun client à ce nom</small>}
+                {row.lookup === 'plusieurs' && <small className="is-missing">plusieurs clients à ce nom</small>}
+              </div> : row.code_client || <small>souscripteur</small>}</td>
               <td>{formatDate(row.effet || entry)}</td><td className="is-number">{fmt(row.prime_total)}</td>
             </tr>)}</tbody>
           </table>

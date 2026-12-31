@@ -117,3 +117,10 @@
   .fp-filters { grid-template-columns: 1fr; padding: 12px; }
   .fp-body { padding: 10px 12px 14px; }
 }
+
+/* Import: the insured's name read in the file and its client code (found by name, or typed) */
+.flt-import-client { display: grid; gap: 3px; min-width: 150px; }
+.flt-import-client span { color: #294553; font-weight: 600; }
+.flt-import-client input { width: 96px; height: 28px; padding: 0 8px; border: 1px solid #d9e2e5; border-radius: 6px; font: inherit; font-size: 12px; }
+.flt-import-client input.is-missing { border-color: #d39a8f; background: #fff7f5; }
+.flt-import-client small.is-missing { color: #a04439; }

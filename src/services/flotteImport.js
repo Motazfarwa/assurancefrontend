@@ -8,7 +8,7 @@ const normalize = (value) => String(value ?? '').normalize('NFD').replace(/[̀-�
 
 // [field, kind, titles (normalized)]: exact title first, then a title containing one of the longer ones.
 const COLUMNS = [
-  ['num_imat', 'text', ['immatriculation', 'immat', 'imat', 'matricule', 'nimmatriculation', 'numimmatriculation', 'plaque', 'numimat']],
+  ['num_imat', 'text', ['immatriculation', 'immat', 'imat', 'matricule', 'nimmatriculation', 'numimmatriculation', 'plaque', 'numimat', 'numimm', 'numimmat']],
   ['marque', 'text', ['marque', 'modele', 'marquemodele', 'marquetype', 'vehicule', 'typevehicule', 'type']],
   ['serie', 'text', ['chassis', 'nchassis', 'numchassis', 'serie', 'nserie', 'vin', 'numerodeserie']],
   ['puissance', 'int', ['puissance', 'cv', 'pf', 'puissancefiscale', 'chevaux']],
@@ -20,9 +20,12 @@ const COLUMNS = [
   ['garantie', 'text', ['garanties', 'garantie']],
   ['venale', 'number', ['valeurvenale', 'venale']],
   ['neuf', 'number', ['valeuraneuf', 'valeurneuve', 'valeurneuf', 'neuf']],
-  ['prime_net', 'number', ['primenette', 'primenet', 'pnette']],
+  ['prime_net', 'number', ['primenette', 'primenet', 'pnette', 'prmnetann', 'prmnet', 'primenetteannuelle']],
+  ['taxe', 'number', ['taxann', 'taxe', 'taxes', 'tax', 'taxeannuelle']],
   ['commission', 'number', ['commission', 'com']],
   ['prime_total', 'number', ['primetotale', 'primettc', 'primetotal', 'ttc', 'prime']],
+  // the insured's name (the old software's list: NomPrnAssure): its client is found by name before the import
+  ['nom_client', 'text', ['nomprnassure', 'nomassure', 'assure', 'nomclient', 'nomprenom', 'nometprenom', 'nomprenomassure']],
   ['code_client', 'text', ['codeclient', 'client', 'cclient']],
 ];
 
@@ -43,11 +46,11 @@ function mapHeaders(row) {
 
 const cleanPlate = (value) => {
   const text = String(value ?? '').toUpperCase().replace(/تونس/g, 'TU').trim();
-  const match = text.match(/(\d{1,3})\s*(TU|TN|RS)\s*(\d{1,4})/);
+  const match = text.match(/(?<!\d)(\d{1,4})\s*(TU|TN|RS)\s*(\d{1,4})/);
   return match ? `${match[1]} ${match[2] === 'TN' ? 'TU' : match[2]} ${match[3]}` : text.replace(/\s+/g, ' ');
 };
 
-function fromTable(rows) {
+export function fromTable(rows) {
   let headerRow = -1;
   let best = 0;
   rows.slice(0, 25).forEach((row, index) => {
@@ -69,6 +72,11 @@ function fromTable(rows) {
       else vehicle[field] = String(raw).trim();
     });
     if (vehicle.num_imat) vehicle.num_imat = cleanPlate(vehicle.num_imat);
+    if (vehicle.nom_client) vehicle.nom_client = vehicle.nom_client.replace(/\s+/g, ' ');
+    // no total in the file: prime nette + taxe (both read in it), to the millime
+    if (vehicle.prime_total == null && Number.isFinite(vehicle.prime_net) && Number.isFinite(vehicle.taxe)) {
+      vehicle.prime_total = Math.round((vehicle.prime_net + vehicle.taxe) * 1000) / 1000;
+    }
     return vehicle;
   }).filter((vehicle) => vehicle.num_imat && /\d/.test(vehicle.num_imat));
 }
@@ -79,7 +87,7 @@ function fromText(text) {
   const seen = new Set();
   return text.split(/\r?\n/).map((line) => {
     const upper = line.toUpperCase().replace(/تونس/g, 'TU');
-    const match = upper.match(/(\d{1,3})\s*(TU|TN|RS)\s*(\d{1,4})/);
+    const match = upper.match(/(?<!\d)(\d{1,4})\s*(TU|TN|RS)\s*(\d{1,4})/);
     if (!match) return null;
     const vehicle = { num_imat: cleanPlate(match[0]) };
     const rest = upper.replace(match[0], ' ');
