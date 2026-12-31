@@ -629,6 +629,8 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
             return undefined;
         }
         if (loadedExisting && !flotteAuto) return undefined; // an existing police of the client is shown: left as it is
+        // a N° typed before ticking « Police flotte » is kept as it is (a police flotte takes any N°)
+        if (!flotteAuto && String(values.num_police || "").trim()) return undefined;
         const controller = new AbortController();
         fetch(`${API_URL}/api/polices/numero-flotte?${new URLSearchParams({ prefixe: flottePrefix })}`, { credentials: "include", signal: controller.signal })
             .then(response => response.json().then(body => (response.ok ? body : null)))

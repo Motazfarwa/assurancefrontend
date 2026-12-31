@@ -45,8 +45,8 @@ export function policeErrors(values, dcKeys = [], branchLength = 3) {
   if (number.length > 15) errors.num_police = '15 caractères au maximum.';
   // a police flotte: its N° is free (the automatic one, prefix + year + counter, or any number typed by the user)
   else if (values.flotte_auto) { /* valid as given */ }
-  else if (number && !/^\d{4}/.test(number)) errors.num_police = 'Le numéro commence par l’année (4 chiffres).';
-  else if (number && text(values.code_compagnie) && !branch) errors.num_police = `Après l’année, le code d’une branche de cette compagnie (${branchLength} caractères), puis des chiffres.`;
+  else if (number && !/^\d{4}/.test(number)) errors.num_police = 'Le numéro commence par l’année (4 chiffres). Pour une police flotte, cochez « Police flotte » : le N° est alors libre.';
+  else if (number && text(values.code_compagnie) && !branch) errors.num_police = `Après l’année, le code d’une branche de cette compagnie (${branchLength} caractères), puis des chiffres. Pour une police flotte, cochez « Police flotte » : le N° est alors libre.`;
   else if (number && branch && number.slice(4, 4 + branch.length) !== branch) errors.num_police = `Après l’année vient le code branche (${branch}).`;
   else if (number && branch && !/^\d+$/.test(number.slice(4 + branch.length))) errors.num_police = 'Après le code branche, saisissez au moins un chiffre.';
   if (text(values.echeance) && !validEcheance(values.echeance)) errors.echeance = 'Échéance invalide : un jour et un mois (jj/mm).';
