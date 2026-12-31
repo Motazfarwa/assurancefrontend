@@ -171,7 +171,7 @@ export function durationText(policy) {
   return unit ? `${duree} ${unit}` : String(duree);
 }
 
-function PolicyDetailDialog({ policy, onClose }) {
+export function PolicyDetailDialog({ policy, onClose, actions = null, loading = false }) {
   const value = (key) => {
     if (key === 'etat') return [String(policy.etat || '').trim(), policyStatus(policy)].filter(Boolean).join(' · ') || '—';
     if (key === 'duree') return durationText(policy);
@@ -182,10 +182,11 @@ function PolicyDetailDialog({ policy, onClose }) {
   return <div className="client-records-backdrop is-nested" role="presentation">
     <section className="client-records-dialog policy-detail-dialog" role="dialog" aria-modal="true" aria-label={`Police ${policy.num_police || policy.num_int}`}>
       <header><div><span>MODULE 110 · DÉTAIL DE LA POLICE</span><h2>Police {policy.num_police || policy.num_int}</h2>{policyStatus(policy) && <p className="client-records-subtitle">{policyStatus(policy)}</p>}</div><button type="button" onClick={onClose} aria-label="Fermer">×</button></header>
+      {loading && <p className="client-records-message">Chargement du détail…</p>}
       <dl className="policy-detail-grid">
         {POLICY_DETAILS.map(([key, label]) => <div key={key} className={key === 'risque' || key === 'obser' ? 'is-wide' : undefined}><dt>{label}</dt><dd>{value(key)}</dd></div>)}
       </dl>
-      <footer><div className="client-row-actions policy-detail-actions" /><button className="client-secondary-button" type="button" onClick={onClose}>Fermer</button></footer>
+      <footer><div className="client-row-actions policy-detail-actions">{actions}</div><button className="client-secondary-button" type="button" onClick={onClose}>Fermer</button></footer>
     </section>
   </div>;
 }

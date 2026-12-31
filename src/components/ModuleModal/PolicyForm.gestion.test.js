@@ -220,3 +220,25 @@ test('« Police flotte » can be ticked in « Modifier »: saved by the flotte r
   expect(puts[0].body).toEqual({ flotte: true });
   expect(await screen.findByText('Police 053202535665 modifiée.')).toBeInTheDocument();
 });
+
+test('« Immatriculation » in Gestion des polices: typed, it shows the police of that vehicle and its client', async () => {
+  const base = global.fetch;
+  const asked = [];
+  global.fetch = (url, options) => {
+    const u = String(url);
+    if (u.includes('/api/polices/detail') && u.includes('num_imat=')) {
+      asked.push(new URL(u).searchParams.get('num_imat'));
+      const found = detail('011202324153');
+      return ok({ ...found, police: { ...found.police, num_imat: '6691 TU 123' } });
+    }
+    return base(url, options);
+  };
+  render(<div className="policy-modal-expanded"><PolicyForm /></div>);
+  const plate = screen.getByLabelText('Immatriculation');
+  expect(plate).toHaveValue('');
+  fireEvent.change(plate, { target: { value: '6691 tu 123' } });
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'N° Police' })).toHaveValue('011202324153'), { timeout: 3000 });
+  expect(asked).toEqual(['6691TU123']); // spaces and case ignored
+  expect(screen.getByLabelText('Code client')).toHaveValue('2973');
+  expect(screen.getByLabelText('Immatriculation')).toHaveValue('6691 TU 123');
+});

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "../../auth/AuthContext";
 import { searchClients } from "../../services/clientApi";
+import { listClientRecords } from "../../services/clientRecordsApi";
+import { PolicyDetailDialog } from "../../pages/ClientPreview/ClientPreviewPage";
 import { SendDialog } from "../QuittancesModal/QuittancePrintPreview";
 import "../QuittancesModal/QuittancePrintPreview.css";
 import { drawClientPolices } from "./clientPolicesPdf";
@@ -99,6 +101,9 @@ export default function ClientPolicesModal({ codeClient, onClose, onSelect }) {
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [selected, setSelected] = useState(null);
+  const [detail, setDetail] = useState(null); // { policy, loading } the « Détail de la police » of the row clicked
+  const detailOpen = useRef(false);
+  detailOpen.current = Boolean(detail);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [searched, setSearched] = useState(false);
@@ -155,7 +160,8 @@ export default function ClientPolicesModal({ codeClient, onClose, onSelect }) {
     const handleEscape = (event) => {
       if (event.key === "Escape") {
         event.stopImmediatePropagation();
-        onClose();
+        if (detailOpen.current) setDetail(null); // the « Détail de la police » first, then this window
+        else onClose();
       }
     };
     window.addEventListener("keydown", handleEscape, true);
@@ -260,6 +266,25 @@ export default function ClientPolicesModal({ codeClient, onClose, onSelect }) {
 
   const current = STATUTS.find((item) => item.value === statut);
 
+  // A click on a police: its details, as in the fiche client (compagnie, primes, last quittance…, read from the
+  // client's polices); the row's own data is shown meanwhile, and kept if that reading fails.
+  async function openDetail(police) {
+    setSelected(police);
+    const numInt = String(police.num_int || "").trim();
+    const client = String(police.code_client || code || "").trim();
+    const base = { ...police, obser: police.observation, nom_client: police.nom_client || (client === code.trim() ? nomClient : "") };
+    setDetail({ policy: base, loading: Boolean(client) });
+    if (!client) return;
+    try {
+      const items = await listClientRecords(accessToken, "policies", client);
+      const found = items.find((item) => String(item.num_int || "").trim() === numInt);
+      setDetail((shown) => (shown && String(shown.policy.num_int || "").trim() === numInt
+        ? { policy: found ? { ...base, ...found } : base, loading: false } : shown));
+    } catch {
+      setDetail((shown) => (shown && String(shown.policy.num_int || "").trim() === numInt ? { ...shown, loading: false } : shown));
+    }
+  }
+
   return createPortal(
     <div
       className="client-polices-overlay"
@@ -349,8 +374,8 @@ export default function ClientPolicesModal({ codeClient, onClose, onSelect }) {
                       <tr
                         key={police.num_int}
                         className={selected?.num_int === police.num_int ? "is-selected" : undefined}
-                        onClick={() => setSelected(police)}
-                        onDoubleClick={() => onSelect?.(police)}
+                        onClick={() => openDetail(police)}
+                        title="Voir le détail de la police"
                       >
                         <td><strong>{police.num_police || ""}</strong></td>
                         <td>{formatDate(police.effet)}</td>
@@ -422,6 +447,8 @@ export default function ClientPolicesModal({ codeClient, onClose, onSelect }) {
           </div>
         </footer>
       </section>
+      {detail && <PolicyDetailDialog policy={detail.policy} loading={detail.loading} onClose={() => setDetail(null)}
+        actions={onSelect && <button type="button" className="client-primary-button" onClick={() => { const chosen = selected; setDetail(null); if (chosen) onSelect(chosen); }}>Sélectionner</button>} />}
       {printing && <PolicesPrint client={printing.client} titre={printing.titre} polices={printing.polices}
         sendFirst={printing.send} onClose={() => setPrinting(null)} />}
     </div>,

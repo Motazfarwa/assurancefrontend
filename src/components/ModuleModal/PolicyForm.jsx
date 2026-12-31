@@ -1066,6 +1066,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
     useEffect(() => {
         const plate = plateKey(values.num_imat);
         if (plate.length < 6 || plate === loadedRef.current.plate) return undefined;
+        if (editing) return undefined; // « Modifier »: the immatriculation of the police being changed, not a search
         if (values.num_police && values.num_police !== loadedRef.current.num) return undefined;
         const controller = new AbortController();
         const timer = setTimeout(() => lookup({ num_imat: plate }, controller.signal), 600);
@@ -1300,7 +1301,21 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
 
                     {/* a client's polices are listed below: the N° police only comes with the police chosen */}
                     {!isCreate && !choosingPolice && numPoliceField}
-                    {isAuto && field("Immatriculation", "num_imat")}
+                    {/* Gestion des polices: the immatriculation of the police shown, and a search (typed: the police of that
+                        vehicle, the one in force first, with its client); while « Modifier », only an auto police's own field */}
+                    {!isCreate ? (
+                    <label className="pf-field pf-field-narrow pf-imat-search">
+                        <span>Immatriculation</span>
+                        <input
+                            value={values.num_imat}
+                            readOnly={Boolean(editing) && !isAuto}
+                            onChange={e => update("num_imat", e.target.value.toUpperCase())}
+                            placeholder="Ex. 6691 TU 123"
+                            maxLength={12}
+                            autoComplete="off"
+                        />
+                    </label>
+                    ) : isAuto && field("Immatriculation", "num_imat")}
                 </div>
             </section>
             )}
