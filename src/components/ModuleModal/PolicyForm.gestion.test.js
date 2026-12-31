@@ -45,29 +45,31 @@ const openClient = async (numero = '053202535665') => {
 
 test('a client typed lists its polices instead of the quittances, without N° police; a click shows the police, « Quittances » its quittances', async () => {
   const base = global.fetch;
-  global.fetch = (url, options) => (String(url).includes('num_int=C1') ? ok({ ...detail('6320200013'), quittances: [quittance] }) : base(url, options));
+  global.fetch = (url, options) => (String(url).includes('num_int=A1') ? ok({ ...detail('053202535665'), quittances: [quittance] }) : base(url, options));
   render(<div className="policy-modal-expanded"><PolicyForm /></div>);
   expect(screen.getByRole('textbox', { name: 'N° Police' })).toBeInTheDocument(); // no client: a number can be typed
   fireEvent.change(screen.getByLabelText('Code client'), { target: { value: '2973' } });
   const table = await policesTable();
-  await within(table).findByText('6320200013');
-  expect(within(table).getAllByRole('row')).toHaveLength(5); // the ones out of force too
-  expect(within(table).getByRole('heading', { name: 'Visualisation des polices (4, dont 2 en vigueur)' })).toBeInTheDocument();
+  await within(table).findByText('053202535665');
+  expect(within(table).getAllByRole('row')).toHaveLength(3); // only the polices en vigueur
+  expect(within(table).queryByText('6320200013')).toBeNull(); // suspendue
+  expect(within(table).queryByText('074202336918')).toBeNull(); // expirée
+  expect(within(table).getByRole('heading', { name: 'Visualisation des polices en vigueur (2 sur 4)' })).toBeInTheDocument();
   expect(screen.queryByRole('textbox', { name: 'N° Police' })).toBeNull();
   expect(screen.queryByRole('region', { name: 'Visualisation des quittances' })).toBeNull();
 
   // a click: the police in the form (no window), the list still there; « Quittances » opens its quittances
-  fireEvent.click(within(table).getByText('6320200013'));
-  await waitFor(() => expect(screen.getByRole('textbox', { name: 'N° Police' })).toHaveValue('6320200013'));
+  fireEvent.click(within(table).getByText('053202535665'));
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'N° Police' })).toHaveValue('053202535665'));
   expect(screen.queryByRole('dialog')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Quittances de la police 6320200013' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Quittances de la police 053202535665' }));
   const receipts = await screen.findByRole('dialog', { name: /Visualisation des quittances/ });
   expect(await within(receipts).findByText('Q1')).toBeInTheDocument();
-  expect(within(receipts).getByText('POLICE N° 6320200013 · CARTE')).toBeInTheDocument();
-  expect(screen.getByRole('textbox', { name: 'N° Police' })).toHaveValue('6320200013');
+  expect(within(receipts).getByText('POLICE N° 053202535665 · GAT')).toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'N° Police' })).toHaveValue('053202535665');
   fireEvent.keyDown(window, { key: 'Escape' });
   expect(screen.queryByRole('dialog')).toBeNull();
-  expect(within(table).getAllByRole('row')[3]).toHaveAttribute('aria-selected', 'true');
+  expect(within(table).getAllByRole('row')[1]).toHaveAttribute('aria-selected', 'true');
 
   // another police: its own quittances only
   // the button of another row: that police in the form and its own quittances
@@ -196,9 +198,9 @@ test('while modifying, a click on another police opens it in « Modifier » with
 test('« Rechercher un N° police » keeps only the polices whose number contains it', async () => {
   render(<div className="policy-modal-expanded"><PolicyForm initialClient="2973" /></div>);
   const table = await policesTable();
-  await within(table).findByText('6320200013');
-  fireEvent.change(within(table).getByRole('searchbox', { name: 'Rechercher un N° police' }), { target: { value: '2023 36' } });
-  expect(within(table).getByText('074202336918')).toBeInTheDocument();
+  await within(table).findByText('053202535665');
+  fireEvent.change(within(table).getByRole('searchbox', { name: 'Rechercher un N° police' }), { target: { value: '2023 24' } });
+  expect(within(table).getByText('011202324153')).toBeInTheDocument();
   expect(within(table).queryByText('053202535665')).toBeNull();
   expect(within(table).getAllByRole('row')).toHaveLength(2); // the header and the police found
   fireEvent.change(within(table).getByRole('searchbox', { name: 'Rechercher un N° police' }), { target: { value: '999' } });

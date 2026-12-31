@@ -703,9 +703,10 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
     // "Gestion des polices": a client typed shows the list of its polices, without N° police until one is clicked (or its
     // number was typed): that police is then shown in the form; the « Quittances » button of its row also opens its
     // quittances in a window over the list.
-    // the polices listed: those whose N° police contains what is typed (spaces ignored)
+    // the polices listed: only those en vigueur (AN / RV, not expired), whose N° police contains what is typed (spaces ignored)
     const policeKey = (value) => String(value || "").replace(/\s/g, "").toUpperCase();
-    const shownPolices = (clientPolices || []).filter(item => policeKey(item.num_police).includes(policeKey(policeSearch)));
+    const inForcePolices = (clientPolices || []).filter(isInForce);
+    const shownPolices = inForcePolices.filter(item => policeKey(item.num_police).includes(policeKey(policeSearch)));
     const choosingPolice = !isCreate && Boolean(values.code_client.trim()) && !loadedExisting;
     const showPolice = (item) => {
         const same = loadedExisting && String(item.num_int || "").trim() === loadedRef.current.numInt;
@@ -1682,10 +1683,10 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
 
             {!isCreate && values.code_client.trim() && (
             <section className="pf-section pf-quittance-info pf-span-full" aria-label="Visualisation des polices">
-                <h3>Visualisation des polices{clientPolices?.length ? ` (${clientPolices.length}, dont ${clientPolices.filter(isInForce).length} en vigueur)` : ""}</h3>
-                {clientPolices?.length > 0 && <div className="pf-police-search">
+                <h3>Visualisation des polices en vigueur{clientPolices?.length ? ` (${inForcePolices.length} sur ${clientPolices.length})` : ""}</h3>
+                {inForcePolices.length > 0 && <div className="pf-police-search">
                     <input type="search" value={policeSearch} placeholder="Rechercher un N° police…" aria-label="Rechercher un N° police" onChange={e => setPoliceSearch(e.target.value)} />
-                    {policeSearch.trim() && <small>{shownPolices.length} / {clientPolices.length}</small>}
+                    {policeSearch.trim() && <small>{shownPolices.length} / {inForcePolices.length}</small>}
                 </div>}
                 <div className="pf-receipts-wrap">
                     <table className="pf-receipts pf-client-polices">
@@ -1693,10 +1694,12 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                         <tbody>
                             {clientPolices === null ? (
                                 <tr><td colSpan={POLICE_COLUMNS.length + 1} className="pf-receipts-empty">Chargement des polices…</td></tr>
-                            ) : clientPolices.length > 0 && shownPolices.length === 0 ? (
+                            ) : inForcePolices.length > 0 && shownPolices.length === 0 ? (
                                 <tr><td colSpan={POLICE_COLUMNS.length + 1} className="pf-receipts-empty">Aucune police ne correspond à « {policeSearch.trim()} »</td></tr>
                             ) : clientPolices.length === 0 ? (
                                 <tr><td colSpan={POLICE_COLUMNS.length + 1} className="pf-receipts-empty">Aucune police pour ce client</td></tr>
+                            ) : inForcePolices.length === 0 ? (
+                                <tr><td colSpan={POLICE_COLUMNS.length + 1} className="pf-receipts-empty">Aucune police en vigueur pour ce client</td></tr>
                             ) : shownPolices.map(item => {
                                 const current = loadedExisting && String(item.num_int || "").trim() === loadedRef.current.numInt;
                                 const open = () => { showPolice(item); }; // while modifying: that police opens in « Modifier »

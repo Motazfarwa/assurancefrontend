@@ -17,7 +17,7 @@ const TABLE_COUNT = (tables) => Object.entries(tables || {}).map(([table, count]
 function RenameDialog({ initialPolice, onDone, onClose }) {
   const { accessToken } = useAuth();
   const [values, setValues] = useState({ police: [initialPolice || '', ''], quittance: ['', ''], attestation: ['', ''] });
-  const [saving, setSaving] = useState('');
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState({ error: '', notice: '' });
 
   useEffect(() => {
@@ -28,19 +28,29 @@ function RenameDialog({ initialPolice, onDone, onClose }) {
 
   const set = (kind, index, value) => setValues((current) => ({ ...current, [kind]: index ? [current[kind][0], value] : [value, current[kind][1]] }));
 
-  async function apply(kind, label) {
-    const [ancien, nouveau] = values[kind].map((value) => value.trim());
-    if (!window.confirm(`Remplacer le N° ${label.toLowerCase()} ${ancien} par ${nouveau} partout où il est utilisé ?`)) return;
-    setSaving(kind); setMessage({ error: '', notice: '' });
+  // The pairs filled in (ancien and nouveau), applied one after the other by the single « Mettre à jour » button.
+  const pairs = RENAMES.map(([kind, label]) => ({ kind, label: label.toLowerCase(), ancien: values[kind][0].trim(), nouveau: values[kind][1].trim() }))
+    .filter((pair) => pair.ancien || pair.nouveau);
+  const incomplete = pairs.find((pair) => !pair.ancien || !pair.nouveau);
+
+  async function apply() {
+    if (incomplete) { setMessage({ error: `Saisissez l’ancien et le nouveau N° ${incomplete.label}.`, notice: '' }); return; }
+    const list = pairs.map((pair) => `N° ${pair.label} ${pair.ancien} → ${pair.nouveau}`).join('\n');
+    if (!window.confirm(`Remplacer partout où ils sont utilisés :\n${list}`)) return;
+    setSaving(true); setMessage({ error: '', notice: '' });
+    const done = [];
     try {
-      const result = await renameNumber(accessToken, kind, ancien, nouveau);
-      setMessage({ error: '', notice: `N° ${label.toLowerCase()} ${ancien} remplacé par ${nouveau} (${TABLE_COUNT(result.tables)}).` });
-      setValues((current) => ({ ...current, [kind]: ['', ''] }));
-      onDone(kind, ancien, nouveau);
+      for (const pair of pairs) {
+        const result = await renameNumber(accessToken, pair.kind, pair.ancien, pair.nouveau);
+        done.push(`N° ${pair.label} ${pair.ancien} remplacé par ${pair.nouveau} (${TABLE_COUNT(result.tables)}).`);
+        setValues((current) => ({ ...current, [pair.kind]: ['', ''] }));
+        onDone(pair.kind, pair.ancien, pair.nouveau);
+      }
+      setMessage({ error: '', notice: done.join(' ') });
     } catch (requestError) {
-      setMessage({ error: requestError.message, notice: '' });
+      setMessage({ error: requestError.message, notice: done.join(' ') });
     } finally {
-      setSaving('');
+      setSaving(false);
     }
   }
 
@@ -58,8 +68,7 @@ function RenameDialog({ initialPolice, onDone, onClose }) {
           </div>)}
         </div>
         <div className="rcn-rename-actions">
-          {RENAMES.map(([kind, label, number]) => <button key={kind} type="button" className="expert-submit" onClick={() => apply(kind, label)}
-            disabled={Boolean(saving) || !values[kind][0].trim() || !values[kind][1].trim()}>{saving === kind ? 'Mise à jour…' : `Mise à jour ${number}`}</button>)}
+          <button type="button" className="expert-submit" onClick={apply} disabled={saving || !pairs.length}>{saving ? 'Mise à jour…' : 'Mettre à jour'}</button>
           <button type="button" className="expert-cancel" onClick={onClose}>Quitter</button>
         </div>
         <p className="jrn-hint">Le nouveau numéro remplace l’ancien dans la police ou la quittance et dans tout ce qui s’y rattache (règlements, pièces, dépenses, attestations, sinistres, bordereaux). Un numéro déjà utilisé est refusé.</p>
