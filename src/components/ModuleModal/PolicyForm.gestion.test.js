@@ -253,9 +253,7 @@ test('a police flotte of the list opens its polices fictives (« Véhicules de l
   };
   render(<div className="policy-modal-expanded"><PolicyForm initialClient="2973" /></div>);
   const table = await policesTable();
-  expect(await within(table).findByRole('button', { name: 'Polices fictives de la police 053202535665' })).toBeInTheDocument();
-  expect(within(table).queryByRole('button', { name: 'Polices fictives de la police 011202324153' })).toBeNull();
-  fireEvent.click(within(table).getByText('053202535665'));
+  fireEvent.click(await within(table).findByText('053202535665'));
   expect(await screen.findByRole('dialog', { name: 'Véhicules de la flotte' })).toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole('textbox', { name: 'N° Police' })).toHaveValue('053202535665'));
 });

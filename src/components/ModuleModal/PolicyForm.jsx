@@ -1728,9 +1728,7 @@ export default function PolicyForm({ clientCode = "", prefill = null, onStepChan
                                             <td key={key} className={kind === "money" ? "is-number" : undefined}>{formatCell(typeof item[key] === "string" ? item[key].trim() : item[key], kind)}</td>
                                         ))}
                                         {/* its quittances in a window (the police is shown in the form too) */}
-                                        <td className="pf-row-action">{item.est_flotte && <><button type="button" className="pf-link-button"
-                                            aria-label={`Polices fictives de la police ${String(item.num_police || "").trim()}`}
-                                            onClick={e => { e.stopPropagation(); openFleet(); }} onKeyDown={e => e.stopPropagation()}>Polices fictives</button>{" · "}</>}<button type="button" className="pf-link-button"
+                                        <td className="pf-row-action"><button type="button" className="pf-row-button"
                                             aria-label={`Quittances de la police ${String(item.num_police || "").trim()}`}
                                             onClick={e => { e.stopPropagation(); if (showPolice(item)) setReceiptsFor(item); }} onKeyDown={e => e.stopPropagation()}>Quittances</button></td>
                                     </tr>

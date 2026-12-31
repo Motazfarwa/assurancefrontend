@@ -51,3 +51,28 @@ test('each name gets its client (exact name, one client); an unknown one must be
   expect(payload[0]).not.toHaveProperty('nom_client');
   expect(payload[0]).not.toHaveProperty('taxe');
 });
+
+test('refused because already insured: « Rattacher quand même » sends them again forced, here without avenant', async () => {
+  searchClients.mockResolvedValue([]);
+  const vehicles = [{ num_imat: '3895 TU 194', code_client: '4371', prime_net: 942.95, prime_total: 1058.484 }, { num_imat: 'RS211174', code_client: '3636', prime_net: 912.645, prime_total: 1026.354 }];
+  const onImport = jest.fn()
+    .mockResolvedValueOnce([
+      { num_imat: '3895 TU 194', ok: false, confirmer: true, message: 'Le véhicule 3895 TU 194 est assuré par la police 999202300018 en vigueur. L’ajouter quand même ?' },
+      { num_imat: 'RS211174', ok: false, confirmer: true, message: 'Le véhicule RS211174 est assuré par la police 999202000025 en vigueur. L’ajouter quand même ?' },
+    ])
+    .mockResolvedValueOnce([{ num_imat: '3895 TU 194', ok: true, message: 'Véhicule 3895 TU 194 ajouté.' }, { num_imat: 'RS211174', ok: true, message: 'Véhicule RS211174 ajouté.' }]);
+  render(<ImportPreview contract={{ num_int: '012201135220', effet: '2011-01-10', expiration: null }} file={{ name: 'pnt.xlsx' }} vehicles={vehicles} onImport={onImport} onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Importer 2 véhicule(s)' }));
+  const attach = await screen.findByRole('button', { name: 'Rattacher quand même 2 véhicule(s)' });
+  expect(onImport.mock.calls[0][0][0]).toEqual(expect.objectContaining({ forcer: false }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /Facturer l’entrée/ }));
+  expect(screen.getByText('Aucune quittance n’est créée.')).toBeInTheDocument();
+  fireEvent.click(attach);
+  await waitFor(() => expect(onImport).toHaveBeenCalledTimes(2));
+  expect(onImport.mock.calls[1][0]).toEqual([
+    expect.objectContaining({ num_imat: '3895 TU 194', code_client: '4371', forcer: true, avenant: false }),
+    expect.objectContaining({ num_imat: 'RS211174', code_client: '3636', forcer: true, avenant: false }),
+  ]);
+  expect(await screen.findByText('2 ajouté(s), 0 refusé(s)')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Rattacher quand même/ })).toBeNull();
+});

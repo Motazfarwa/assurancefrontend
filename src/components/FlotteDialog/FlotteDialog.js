@@ -268,14 +268,36 @@ export function ImportPreview({ contract, file, vehicles, onImport, onClose }) {
     return () => { active = false; };
   }, [accessToken, vehicles]);
 
+  // The lines of the vehicles chosen, as the API takes them (forced: vehicles already insured by another police too).
+  const payloadOf = (lines, force) => lines.map(({ key, chosen: _chosen, lookup: _lookup, nom_client: _nom, taxe: _taxe, ...vehicle }) => ({
+    ...vehicle, code_client: String(vehicle.code_client || '').trim() || null, effet: vehicle.effet || entry, forcer: force, ...(later && !billEntry ? { avenant: false } : {}),
+  }));
+  const plateKey = (value) => String(value || '').replace(/\s/g, '').toUpperCase();
+  const retryable = (results || []).filter((result) => !result.ok && result.confirmer);
+
+  // « Rattacher quand même »: the vehicles refused only because another police en vigueur insures them, sent again forced.
+  async function attachRefused() {
+    const plates = new Set(retryable.map((result) => plateKey(result.num_imat)));
+    const lines = chosen.filter((row) => plates.has(plateKey(row.num_imat)));
+    setSaving(true);
+    setError('');
+    try {
+      const again = await onImport(payloadOf(lines, true));
+      const byPlate = new Map(again.map((result) => [plateKey(result.num_imat), result]));
+      setResults((current) => current.map((result) => byPlate.get(plateKey(result.num_imat)) || result));
+    } catch (importError) {
+      setError(importError.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function submit() {
     if (missingClient.length) { setError(`Client à choisir pour : ${missingClient.map((row) => row.nom_client).join(', ')} (saisissez son code ou décochez la ligne).`); return; }
     setSaving(true);
     setError('');
     try {
-      const payload = chosen.map(({ key, chosen: _chosen, lookup: _lookup, nom_client: _nom, taxe: _taxe, ...vehicle }) => ({
-        ...vehicle, code_client: String(vehicle.code_client || '').trim() || null, effet: vehicle.effet || entry, forcer, ...(later && !billEntry ? { avenant: false } : {}),
-      }));
+      const payload = payloadOf(chosen, forcer);
       setResults(await onImport(payload));
     } catch (importError) {
       setError(importError.message);
@@ -287,6 +309,12 @@ export function ImportPreview({ contract, file, vehicles, onImport, onClose }) {
   return <div className="client-records-backdrop is-nested flt-nested" role="presentation">
     <section className="client-records-dialog flt-import" role="dialog" aria-modal="true" aria-label="Importer des véhicules">
       <header><div><span>IMPORT · {file.name}</span><h2>{results ? 'Résultat de l’import' : `${vehicles.length} véhicule(s) lu(s)`}</h2></div><button type="button" onClick={onClose} aria-label="Fermer">×</button></header>
+      {results && retryable.length > 0 && <div className="flt-toolbar flt-retry">
+        <p className="flt-hint is-wide">{retryable.length} véhicule(s) refusé(s) car déjà assuré(s) par une autre police en vigueur (leur police fictive). Les rattacher quand même à cette police flotte ?</p>
+        {later && <label className="flt-check"><input type="checkbox" checked={billEntry} onChange={(event) => setBillEntry(event.target.checked)} /> Facturer l’entrée (avenant d’incorporation au prorata)</label>}
+        <p className="flt-hint">{later && billEntry ? 'Une quittance d’avenant au prorata sera créée pour chaque véhicule.' : 'Aucune quittance n’est créée.'}</p>
+        <button className="client-primary-button" type="button" disabled={saving} onClick={attachRefused}>{saving ? 'Rattachement…' : `Rattacher quand même ${retryable.length} véhicule(s)`}</button>
+      </div>}
       {results ? <div className="client-records-table-wrap"><table>
         <thead><tr><th>Immatriculation</th><th>Résultat</th></tr></thead>
         <tbody>{results.map((result, index) => <tr key={index} className={result.ok ? undefined : 'is-exited'}><td><b>{result.num_imat}</b></td><td><span className={`flt-status ${result.ok ? 'is-active' : 'is-out'}`}>{result.ok ? 'Ajouté' : 'Refusé'}</span> {result.message}</td></tr>)}</tbody>
