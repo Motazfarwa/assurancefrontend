@@ -25,10 +25,13 @@ export default function FleetPicker({ codeClient = '', onPick, onClose, onClient
     return () => { active = false; clearTimeout(timer); };
   }, [accessToken, client]);
 
-  const text = search.trim().toLocaleLowerCase();
-  const shown = text ? state.items.filter((item) => `${item.num_police} ${item.code_client} ${item.nom_client} ${item.nom_compagnie}`.toLocaleLowerCase().includes(text)) : state.items;
-
   const inForce = (etat) => ['AN', 'RV'].includes(String(etat || '').trim().toUpperCase());
+  // only the polices flotte en vigueur: état AN / RV and not expired (as in Gestion des polices)
+  const todayText = new Date().toLocaleDateString('sv-SE');
+  const enVigueur = (item) => inForce(item.etat) && (!item.expiration || String(item.expiration).slice(0, 10) >= todayText);
+  const text = search.trim().toLocaleLowerCase();
+  const inForceItems = state.items.filter(enVigueur);
+  const shown = text ? inForceItems.filter((item) => `${item.num_police} ${item.code_client} ${item.nom_client} ${item.nom_compagnie}`.toLocaleLowerCase().includes(text)) : inForceItems;
 
   return createPortal(<div className="client-records-backdrop is-nested flt-nested" role="presentation">
     <section className="client-records-dialog flt-form fp-dialog" role="dialog" aria-modal="true" aria-label="Polices flotte">
@@ -39,8 +42,8 @@ export default function FleetPicker({ codeClient = '', onPick, onClose, onClient
       </div>
       <div className="fp-body">
         {state.error && <p className="client-records-message is-error" role="alert">{state.error}</p>}
-        {!state.loading && !state.error && <p className="fp-count">{shown.length} police{shown.length > 1 ? 's' : ''} flotte{client ? ` · client ${client}` : ''}</p>}
-        {state.loading ? <p className="fp-empty">Chargement…</p> : shown.length === 0 ? <p className="fp-empty">Aucune police flotte{client ? ` pour le client ${client}` : ''}.</p>
+        {!state.loading && !state.error && <p className="fp-count">{shown.length} police{shown.length > 1 ? 's' : ''} flotte en vigueur{client ? ` · client ${client}` : ''}</p>}
+        {state.loading ? <p className="fp-empty">Chargement…</p> : shown.length === 0 ? <p className="fp-empty">Aucune police flotte en vigueur{client ? ` pour le client ${client}` : ''}.</p>
           : <div className="fp-table-wrap"><table className="fp-table">
             <thead><tr><th>N° Police</th><th>Souscripteur</th><th>Compagnie</th><th>Etat</th><th>Effet</th><th>Expiration</th><th className="is-number">Véhicules</th><th aria-label="Action" /></tr></thead>
             <tbody>{shown.map((item) => <tr key={item.num_int}>

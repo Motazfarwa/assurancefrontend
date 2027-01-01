@@ -45,6 +45,14 @@ export const VEHICLE_FIELDS = [
 const NUMBER_KEYS = new Set(VEHICLE_FIELDS.filter(([, , type]) => type === 'number').map(([key]) => key));
 const EXIT_MOTIFS = [['vendu', 'Vendu'], ['epave', 'Épave'], ['transfert', 'Transféré vers une autre police'], ['autre', 'Autre motif']];
 const FILTERS = [['actifs', 'Dans la flotte'], ['sortis', 'Sortis'], ['tous', 'Tous']];
+const VEHICLES_PAGE = 50;
+// « Garanties » filter: from the vehicle, or its police fictive (tous_risque / dommages_cumules given by the server)
+const GARANTIE_FILTERS = {
+  tr_ou_dc: { label: 'Tous risques ou dommages cumulés', test: (vehicle) => vehicle.tous_risque || vehicle.dommages_cumules },
+  tr: { label: 'Tous risques', test: (vehicle) => vehicle.tous_risque },
+  dc: { label: 'Dommages cumulés', test: (vehicle) => vehicle.dommages_cumules },
+  sans: { label: 'Ni l’un ni l’autre', test: (vehicle) => !vehicle.tous_risque && !vehicle.dommages_cumules },
+};
 const AVENANT_LABELS = { incorporation: 'Incorporation', retrait: 'Retrait', modification: 'Modification', remplacement: 'Remplacement' };
 
 const formValues = (vehicle = {}) => Object.fromEntries([...VEHICLE_FIELDS.map(([key, , type]) => {
@@ -218,12 +226,17 @@ function ExitForm({ contract, vehicle, onSubmit, onClose }) {
         <label><span>Date de sortie</span><input type="date" required value={values.date_sortie} min={day(vehicle.effet) || undefined} onChange={(event) => setValues({ ...values, date_sortie: event.target.value })} /></label>
         <label><span>Motif</span><select value={values.motif} onChange={(event) => setValues({ ...values, motif: event.target.value })}>{EXIT_MOTIFS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         <label className="is-wide"><span>Observation</span><input maxLength={30} value={values.observation} onChange={(event) => setValues({ ...values, observation: event.target.value })} /></label>
-        <label className="flt-check is-wide"><input type="checkbox" checked={values.ristourne} onChange={(event) => setValues({ ...values, ristourne: event.target.checked })} /> Ristourner la prime des jours restants</label>
+        <fieldset className="flt-choice is-wide"><legend>Retrait</legend>
+          <label className={values.ristourne ? 'is-active' : undefined}><input type="radio" name="flt-ristourne" checked={values.ristourne} onChange={() => setValues({ ...values, ristourne: true })} />
+            <span><b>Avec ristourne</b><small>La prime des jours restants est rendue au client du véhicule.</small></span></label>
+          <label className={!values.ristourne ? 'is-active' : undefined}><input type="radio" name="flt-ristourne" checked={!values.ristourne} onChange={() => setValues({ ...values, ristourne: false })} />
+            <span><b>Sans ristourne</b><small>Le véhicule sort de la flotte, aucune prime n’est rendue.</small></span></label>
+        </fieldset>
         {values.ristourne && <div className="is-wide"><Estimate amount={-Number(vehicle.prime_total || 0) * estimate.share} days={estimate.days} period={estimate.period} /></div>}
-        <p className="flt-hint is-wide">Le véhicule reste dans l’historique de la police avec ses sinistres ; la ristourne apparaît dans « Gestion des ristournes ».</p>
+        <p className="flt-hint is-wide">Le véhicule reste dans l’historique de la police avec ses sinistres{values.ristourne ? ' ; la ristourne apparaît dans « Gestion des ristournes »' : ''}.</p>
         {error && <p className="client-records-message is-error flt-error is-wide" role="alert">{error}</p>}
       </div>
-      <footer><span /><div className="client-footer-actions"><button className="client-secondary-button" type="button" onClick={onClose}>Annuler</button><button className="client-primary-button" type="submit" disabled={saving}>{saving ? 'Enregistrement…' : 'Retirer de la flotte'}</button></div></footer>
+      <footer><span /><div className="client-footer-actions"><button className="client-secondary-button" type="button" onClick={onClose}>Annuler</button><button className="client-primary-button" type="submit" disabled={saving}>{saving ? 'Enregistrement…' : values.ristourne ? 'Retirer avec ristourne' : 'Retirer sans ristourne'}</button></div></footer>
     </form>
   </div>;
 }
@@ -495,7 +508,28 @@ export default function FlotteDialog({ numInt, onClose, onChanged }) {
   }
 
   const contract = data?.contrat;
-  const vehicles = useMemo(() => (data?.vehicules || []).filter((vehicle) => (filter === 'tous' ? true : filter === 'actifs' ? vehicle.actif : !vehicle.actif)), [data, filter]);
+  // the filters of the vehicles: immatriculation (spaces ignored), marque (one of the fleet's), client (code or name)
+  const [filters, setFilters] = useState({ imat: '', marque: '', client: '', garantie: '' });
+  const [page, setPage] = useState(1);
+  const plain = (value) => String(value ?? '').trim().toUpperCase();
+  const marques = useMemo(() => [...new Set((data?.vehicules || []).map((vehicle) => plain(vehicle.marque)).filter(Boolean))].sort(), [data]);
+  const filtering = Boolean(filters.imat.trim() || filters.marque || filters.client.trim() || filters.garantie);
+  const vehicles = useMemo(() => {
+    const plate = plain(filters.imat).replace(/\s/g, '');
+    const words = plain(filters.client).split(/\s+/).filter(Boolean);
+    return (data?.vehicules || [])
+      .filter((vehicle) => (filter === 'tous' ? true : filter === 'actifs' ? vehicle.actif : !vehicle.actif))
+      .filter((vehicle) => !plate || plain(vehicle.num_imat).replace(/\s/g, '').includes(plate))
+      .filter((vehicle) => !filters.marque || plain(vehicle.marque) === filters.marque)
+      .filter((vehicle) => words.every((word) => `${plain(vehicle.code_client)} ${plain(vehicle.nom_client)}`.includes(word)))
+      .filter((vehicle) => !filters.garantie || GARANTIE_FILTERS[filters.garantie].test(vehicle));
+  }, [data, filter, filters]);
+  const setFilterValue = (key, value) => setFilters((current) => ({ ...current, [key]: value }));
+  // the vehicles by pages of VEHICLES_PAGE (a fleet can have hundreds)
+  const pageCount = Math.max(1, Math.ceil(vehicles.length / VEHICLES_PAGE));
+  const shownPage = Math.min(page, pageCount);
+  const pageVehicles = vehicles.slice((shownPage - 1) * VEHICLES_PAGE, shownPage * VEHICLES_PAGE);
+  useEffect(() => { setPage(1); }, [filter, filters]);
   const exitedCount = (data?.vehicules || []).filter((vehicle) => !vehicle.actif).length;
   const avenants = data?.avenants || [];
   const plateOf = (ordre) => (data?.vehicules || []).find((vehicle) => vehicle.ordre === ordre)?.num_imat || ordre;
@@ -527,12 +561,24 @@ export default function FlotteDialog({ numInt, onClose, onChanged }) {
         {tab === 'vehicules' && <div className="client-records-status" role="group" aria-label="Véhicules affichés">
           {FILTERS.map(([value, label]) => <button type="button" key={value} className={filter === value ? 'is-active' : ''} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}{value === 'sortis' && exitedCount ? ` (${exitedCount})` : ''}</button>)}
         </div>}
+
         <div className="flt-actions">
           <input ref={fileInput} type="file" hidden accept=".xlsx,.xls,.csv,.pdf,image/*" onChange={chooseFile} />
           <button type="button" className="client-secondary-button" onClick={() => fileInput.current?.click()} disabled={!data || Boolean(importing)}>{importing && !importing.vehicles ? `Lecture… ${Math.round((importing.reading || 0) * 100)}%` : 'Importer une liste'}</button>
           <button type="button" className="client-primary-button" onClick={() => setEditing({ vehicle: null, mode: 'add' })} disabled={!data}>+ Ajouter un véhicule</button>
         </div>
       </div>
+      {data && tab === 'vehicules' && (data.vehicules || []).length > 0 && <div className="flt-filters" role="search" aria-label="Filtres des véhicules">
+        <label><span>Immatriculation</span><input type="search" value={filters.imat} onChange={(event) => setFilterValue('imat', event.target.value)} placeholder="Ex. 5288 TU 228" /></label>
+        <label><span>Marque</span><select value={filters.marque} onChange={(event) => setFilterValue('marque', event.target.value)}>
+          <option value="">Toutes</option>{marques.map((marque) => <option key={marque} value={marque}>{marque}</option>)}
+        </select></label>
+        <label><span>Client</span><input type="search" value={filters.client} onChange={(event) => setFilterValue('client', event.target.value)} placeholder="Code ou nom" /></label>
+        <label><span>Garanties</span><select value={filters.garantie} onChange={(event) => setFilterValue('garantie', event.target.value)}>
+          <option value="">Toutes</option>{Object.entries(GARANTIE_FILTERS).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
+        </select></label>
+        {filtering && <button type="button" className="client-secondary-button" onClick={() => setFilters({ imat: '', marque: '', client: '', garantie: '' })}>Effacer les filtres</button>}
+      </div>}
       {notice && !error && <p className="flt-notice" role="status">{notice}</p>}
       {error && <p className="client-records-message is-error flt-error" role="alert">{error}</p>}
 
@@ -549,31 +595,41 @@ export default function FlotteDialog({ numInt, onClose, onChanged }) {
               <td><span className={`flt-status ${avenant.annule === 'O' ? 'is-out' : 'is-active'}`}>{avenant.annule === 'O' ? 'Annulé' : 'Valide'}</span></td>
             </tr>)}</tbody>
           </table></div>)
-        : vehicles.length === 0 ? <p className="client-records-message">{filter === 'sortis' ? 'Aucun véhicule sorti.' : 'Aucun véhicule dans la flotte : cliquez sur « Ajouter un véhicule » ou « Importer une liste ».'}</p>
+        : vehicles.length === 0 ? <p className="client-records-message">{filtering ? 'Aucun véhicule ne correspond aux filtres.' : filter === 'sortis' ? 'Aucun véhicule sorti.' : 'Aucun véhicule dans la flotte : cliquez sur « Ajouter un véhicule » ou « Importer une liste ».'}</p>
         : <div className="client-records-table-wrap flt-table">
           <table>
             <thead><tr><th>N°</th><th>Immatriculation</th><th>Marque</th><th>Client</th><th>Entrée</th><th>Sortie</th><th>Garanties</th><th className="is-number">Prime totale</th><th>Sinistres</th><th>Statut</th><th /></tr></thead>
-            <tbody>{vehicles.map((vehicle) => <tr key={vehicle.ordre} className={vehicle.actif ? undefined : 'is-exited'}>
+            <tbody>{pageVehicles.map((vehicle) => <tr key={vehicle.ordre} className={vehicle.actif ? undefined : 'is-exited'}>
               <td>{vehicle.ordre}</td>
               <td><b>{vehicle.num_imat}</b></td>
               <td>{vehicle.marque || '—'}</td>
               <td title={vehicle.nom_client || ''}>{vehicle.code_client} {vehicle.nom_client}{vehicle.code_client === contract.code_client && <small className="flt-tag">souscripteur</small>}</td>
               <td>{formatDate(vehicle.effet)}</td>
               <td>{vehicle.date_re ? formatDate(vehicle.date_re) : '—'}</td>
-              <td className="flt-garantie" title={vehicle.garantie || vehicle.risque || ''}>{vehicle.garantie || vehicle.risque || '—'}</td>
+              <td className="flt-garantie" title={vehicle.garantie || vehicle.risque || vehicle.risque_police || ''}>
+                {vehicle.tous_risque && <small className="flt-tag is-tr">Tous risques</small>}
+                {vehicle.dommages_cumules && <small className="flt-tag is-dc">Dommages cumulés</small>}
+                {!vehicle.tous_risque && !vehicle.dommages_cumules && (vehicle.garantie || vehicle.risque || '—')}
+              </td>
               <td className="is-number">{fmt(vehicle.prime_total)}</td>
               <td>{Number(vehicle.nb_sinistres) ? <button type="button" className="flt-link" onClick={() => setClaimsOf(vehicle)}>{vehicle.nb_sinistres} sinistre{vehicle.nb_sinistres > 1 ? 's' : ''}</button> : '—'}</td>
               <td><span className={`flt-status ${vehicle.actif ? 'is-active' : 'is-out'}`}>{vehicle.actif ? 'Dans la flotte' : vehicle.obser || 'Sorti'}</span></td>
               <td><div className="client-row-actions">
                 <button type="button" onClick={() => setEditing({ vehicle, mode: 'edit' })}>Modifier</button>
-                {vehicle.actif && <button type="button" onClick={() => setEditing({ vehicle, mode: 'replace' })}>Remplacer</button>}
                 {vehicle.actif ? <button type="button" onClick={() => setExiting(vehicle)}>Retirer</button> : <button type="button" onClick={() => reinstate(vehicle)}>Réintégrer</button>}
               </div></td>
             </tr>)}</tbody>
           </table>
         </div>}
 
-      <footer><span>{data ? (tab === 'avenants' ? 'Quittances d’avenant et ristournes : au nom du client du véhicule (du souscripteur pour la police entière), au prorata des jours restants' : `${vehicles.length} véhicule(s) affiché(s) · un véhicule retiré reste dans l’historique`) : ''}</span><button className="client-secondary-button" type="button" onClick={onClose}>Fermer</button></footer>
+      <footer><span>{data ? (tab === 'avenants' ? 'Quittances d’avenant et ristournes : au nom du client du véhicule (du souscripteur pour la police entière), au prorata des jours restants' : `${vehicles.length} véhicule(s)${pageCount > 1 ? ` · ${(shownPage - 1) * VEHICLES_PAGE + 1}–${Math.min(shownPage * VEHICLES_PAGE, vehicles.length)} affichés` : ' affiché(s)'} · un véhicule retiré reste dans l’historique`) : ''}</span>
+        {data && tab === 'vehicules' && pageCount > 1 && <div className="flt-pager" role="group" aria-label="Pages des véhicules">
+          <button type="button" onClick={() => setPage(1)} disabled={shownPage <= 1} aria-label="Première page">«</button>
+          <button type="button" onClick={() => setPage(shownPage - 1)} disabled={shownPage <= 1} aria-label="Page précédente">‹</button>
+          <strong>Page {shownPage} / {pageCount}</strong>
+          <button type="button" onClick={() => setPage(shownPage + 1)} disabled={shownPage >= pageCount} aria-label="Page suivante">›</button>
+          <button type="button" onClick={() => setPage(pageCount)} disabled={shownPage >= pageCount} aria-label="Dernière page">»</button>
+        </div>}<button className="client-secondary-button" type="button" onClick={onClose}>Fermer</button></footer>
     </section>
 
     {editing && contract && <VehicleForm contract={contract} vehicle={editing.vehicle} mode={editing.mode} onClose={() => setEditing(null)}

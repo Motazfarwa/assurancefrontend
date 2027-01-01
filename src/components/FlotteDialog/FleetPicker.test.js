@@ -21,3 +21,15 @@ test('« Consulter police flotte »: the polices flotte of the client typed (els
   await waitFor(() => expect(listFleets).toHaveBeenLastCalledWith('t', ''));
   expect(onClientChange).toHaveBeenLastCalledWith(''); // kept for the return to the list
 });
+
+test('only the polices flotte en vigueur are listed (AN / RV, not expired)', async () => {
+  const row = (num, etat, expiration = null) => ({ num_int: num, num_police: num, code_client: '1', nom_client: 'X', nom_compagnie: 'GAT', etat, effet: '2011-01-10', expiration, vehicules_actifs: 0, vehicules: 0 });
+  listFleets.mockResolvedValue({ items: [row('012201135220', 'AN'), row('666202300007', 'RE'), row('012200835007', 'SS'), row('012201138311', 'RV'), row('580108349', 'AN', '2020-01-01')] });
+  render(<FleetPicker codeClient="" onPick={() => {}} onClose={() => {}} />);
+  expect(await screen.findByText('012201135220')).toBeInTheDocument();
+  expect(screen.getByText('012201138311')).toBeInTheDocument();
+  expect(screen.queryByText('666202300007')).toBeNull(); // résiliée
+  expect(screen.queryByText('012200835007')).toBeNull(); // suspendue
+  expect(screen.queryByText('580108349')).toBeNull(); // expirée
+  expect(screen.getByText('2 polices flotte en vigueur')).toBeInTheDocument();
+});
