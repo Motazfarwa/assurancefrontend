@@ -2,9 +2,11 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { fromTable } from '../../services/flotteImport';
 import { ImportPreview } from './FlotteDialog';
 import { searchClients } from '../../services/clientApi';
+import { clientsOfPlates } from '../../services/flotteApi';
 
 jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 't' }) }));
 jest.mock('../../services/clientApi', () => ({ getClientByCode: jest.fn(), searchClients: jest.fn() }));
+jest.mock('../../services/flotteApi', () => ({ ...jest.requireActual('../../services/flotteApi'), clientsOfPlates: jest.fn() }));
 
 // The old software's list (NomPrnAssure, Marque, NumImm, PrmNetAnn, TaxAnn), as the AMICALE PNT one.
 const sheet = [
@@ -23,6 +25,7 @@ test('the old software’s columns are read: plate, make, client name, prime net
 });
 
 test('each name gets its client (exact name, one client); an unknown one must be typed; no avenant, forced when asked', async () => {
+  clientsOfPlates.mockResolvedValue({ clients: {} });
   searchClients.mockImplementation((token, name) => Promise.resolve({
     'TISSAOUI MALEK': [{ clientCode: '4371', nom_client: 'TISSAOUI MALEK', lastName: '', firstName: 'MALEK' }],
     'BEN YOUNES SOFIENE': [{ clientCode: '3628', nom_client: 'BEN YOUNES SOFIENE', lastName: '', firstName: 'SOFIENE' }, { clientCode: '9', nom_client: 'BEN YOUNES SOFIENE ALI', lastName: '', firstName: '' }],
@@ -34,7 +37,7 @@ test('each name gets its client (exact name, one client); an unknown one must be
   expect(await screen.findByDisplayValue('4371')).toBeInTheDocument();
   expect(await screen.findByDisplayValue('3628')).toBeInTheDocument(); // the other one only contains the name
   expect(await screen.findByDisplayValue('3636')).toBeInTheDocument();
-  expect(await screen.findByText('aucun client à ce nom')).toBeInTheDocument();
+  expect(await screen.findByText('aucune police pour ce véhicule, aucun client à ce nom')).toBeInTheDocument();
   // an unknown client blocks the import (it would go to the souscripteur)
   fireEvent.click(screen.getByRole('button', { name: 'Importer 4 véhicule(s)' }));
   expect(await screen.findByText(/Client à choisir pour : INCONNU TEST/)).toBeInTheDocument();
@@ -53,6 +56,7 @@ test('each name gets its client (exact name, one client); an unknown one must be
 });
 
 test('refused because already insured: « Rattacher quand même » sends them again forced, here without avenant', async () => {
+  clientsOfPlates.mockResolvedValue({ clients: {} });
   searchClients.mockResolvedValue([]);
   const vehicles = [{ num_imat: '3895 TU 194', code_client: '4371', prime_net: 942.95, prime_total: 1058.484 }, { num_imat: 'RS211174', code_client: '3636', prime_net: 912.645, prime_total: 1026.354 }];
   const onImport = jest.fn()
@@ -75,4 +79,37 @@ test('refused because already insured: « Rattacher quand même » sends them ag
   ]);
   expect(await screen.findByText('2 ajouté(s), 0 refusé(s)')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Rattacher quand même/ })).toBeNull();
+});
+
+test('the client is found by the registration first (police en vigueur); several: the file’s name chooses, else a list', async () => {
+  searchClients.mockResolvedValue([]);
+  clientsOfPlates.mockResolvedValue({ clients: {
+    '3895TU194': [{ code_client: '4371', nom_client: 'TISSAOUI MALEK', num_police: '999202300018', etat: 'AN', en_vigueur: true }],
+    '4052TU158': [{ code_client: '3735', nom_client: 'AFIF LASSAAD', num_police: '999202600015', en_vigueur: true }, { code_client: '3730', nom_client: 'SAADA MOHAMED', num_police: '999201200047', en_vigueur: true }],
+    '1111TU111': [{ code_client: '10', nom_client: 'A', num_police: 'P1', en_vigueur: true }, { code_client: '11', nom_client: 'B', num_police: 'P2', en_vigueur: true }],
+  } });
+  const vehicles = [
+    { num_imat: '3895 TU 194', nom_client: 'AUTRE NOM' },
+    { num_imat: '4052 TU 158', nom_client: 'AFIF LASSAAD' },
+    { num_imat: '1111 TU 111' },
+  ];
+  const onImport = jest.fn(() => Promise.resolve([]));
+  render(<ImportPreview contract={{ num_int: '012201135220', effet: '2011-01-10', expiration: null }} file={{ name: 'pnt.xlsx' }} vehicles={vehicles} onImport={onImport} onClose={() => {}} />);
+  await waitFor(() => expect(clientsOfPlates).toHaveBeenCalledWith('t', ['3895 TU 194', '4052 TU 158', '1111 TU 111'], '012201135220'));
+  expect(await screen.findByDisplayValue('4371')).toBeInTheDocument(); // by the registration, whatever the name
+  expect(screen.getByText('TISSAOUI MALEK · police 999202300018')).toBeInTheDocument();
+  expect(screen.getByDisplayValue('3735')).toBeInTheDocument(); // two clients: the file's name
+  const choice = screen.getByRole('combobox', { name: 'Client de 1111 TU 111' });
+  expect(screen.getByText('plusieurs clients assurent ce véhicule')).toBeInTheDocument();
+  // the vehicles grouped by how their client was found
+  expect(screen.getByText('client trouvé par l’immatriculation (police en vigueur)', { exact: false }).textContent).toBe('2 client trouvé par l’immatriculation (police en vigueur)');
+  expect(screen.getByText('client à choisir', { exact: false }).textContent).toBe('1 client à choisir');
+  expect(searchClients).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Importer 3 véhicule(s)' }));
+  expect(await screen.findByText(/Client à choisir pour : 1111 TU 111/)).toBeInTheDocument();
+  fireEvent.change(choice, { target: { value: '11' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Importer 3 véhicule(s)' }));
+  await waitFor(() => expect(onImport).toHaveBeenCalled());
+  expect(onImport.mock.calls[0][0].map((line) => line.code_client)).toEqual(['4371', '3735', '11']);
+  expect(onImport.mock.calls[0][0][0]).not.toHaveProperty('candidates');
 });

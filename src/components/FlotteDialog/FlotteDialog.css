@@ -124,3 +124,12 @@
 .flt-import-client input { width: 96px; height: 28px; padding: 0 8px; border: 1px solid #d9e2e5; border-radius: 6px; font: inherit; font-size: 12px; }
 .flt-import-client input.is-missing { border-color: #d39a8f; background: #fff7f5; }
 .flt-import-client small.is-missing { color: #a04439; }
+.flt-import-client select { max-width: 260px; height: 28px; padding: 0 6px; border: 1px solid #d9e2e5; border-radius: 6px; font: inherit; font-size: 11px; }
+.flt-import-client select.is-missing { border-color: #d39a8f; background: #fff7f5; }
+.flt-import-client small.is-found { color: #1d7a5f; }
+/* How each vehicle's client was found, counted */
+.flt-import-groups { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 20px 10px; }
+.flt-import-group { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border: 1px solid #d9e2e5; border-radius: 999px; background: #f6f9fa; color: #456170; font-size: 11px; }
+.flt-import-group b { color: #1f3f4c; }
+.flt-import-group.is-immat, .flt-import-group.is-trouve { border-color: #bfe3d3; background: #effaf5; color: #1d7a5f; }
+.flt-import-group.is-a-choisir { border-color: #eec7bf; background: #fff5f2; color: #a04439; }

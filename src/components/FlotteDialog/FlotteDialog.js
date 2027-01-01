@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { getClientByCode, searchClients } from '../../services/clientApi';
 import {
-  addVehicle, cancelExit, ConfirmationNeeded, getFleet, getVehicleClaims, importVehicles, removeVehicle, replaceVehicle, updateVehicle,
+  addVehicle, cancelExit, clientsOfPlates, ConfirmationNeeded, getFleet, getVehicleClaims, importVehicles, removeVehicle, replaceVehicle, updateVehicle,
 } from '../../services/flotteApi';
 import { readFleetFile } from '../../services/flotteImport';
 import '../../pages/ClientManagement/ClientManagementPage.css';
@@ -243,9 +243,31 @@ export async function clientOfName(accessToken, name) {
   return codes.length === 1 ? { status: 'trouve', code: codes[0] } : { status: codes.length ? 'plusieurs' : 'inconnu' };
 }
 
+// The client of a vehicle from the polices insuring its registration ([{ code_client, nom_client, num_police, en_vigueur }],
+// en vigueur first): one client -> that one; several -> the one with the file's name, else the user chooses.
+export function clientOfPlate(candidates, name) {
+  const inForce = candidates.filter((item) => item.en_vigueur);
+  const pool = inForce.length ? inForce : candidates;
+  const distinct = (items) => [...new Map(items.map((item) => [String(item.code_client).trim(), item])).values()];
+  const clients = distinct(pool);
+  if (!clients.length) return null;
+  const named = clients.filter((item) => name && nameKey(item.nom_client) === nameKey(name));
+  const one = clients.length === 1 ? clients[0] : named.length === 1 ? named[0] : null;
+  if (one) return { lookup: inForce.length ? 'immat' : 'immat-ancienne', code_client: String(one.code_client).trim(), client_trouve: one.nom_client, police: one.num_police, candidates: clients };
+  return { lookup: 'immat-plusieurs', code_client: '', candidates: clients };
+}
+
+// The groups shown above the list: how each vehicle's client was found.
+const IMPORT_GROUPS = [
+  ['immat', 'client trouvé par l’immatriculation (police en vigueur)'], ['immat-ancienne', 'trouvé par l’immatriculation (ancienne police)'],
+  ['trouve', 'trouvé par le nom'], ['saisi', 'code saisi'], ['a-choisir', 'client à choisir'], ['souscripteur', 'au nom du souscripteur'],
+];
+const groupOf = (row) => (['immat', 'immat-ancienne', 'trouve', 'saisi'].includes(row.lookup) ? row.lookup
+  : String(row.code_client || '').trim() ? 'saisi' : row.nom_client || row.candidates?.length ? 'a-choisir' : 'souscripteur');
+
 export function ImportPreview({ contract, file, vehicles, onImport, onClose }) {
   const { accessToken } = useAuth();
-  const [rows, setRows] = useState(() => vehicles.map((vehicle, index) => ({ ...vehicle, key: index, chosen: true, lookup: vehicle.nom_client && !vehicle.code_client ? 'recherche' : '' })));
+  const [rows, setRows] = useState(() => vehicles.map((vehicle, index) => ({ ...vehicle, key: index, chosen: true, lookup: vehicle.code_client ? 'saisi' : 'recherche' })));
   const [entry, setEntry] = useState(() => entryDate(contract));
   const [results, setResults] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -254,22 +276,31 @@ export function ImportPreview({ contract, file, vehicles, onImport, onClose }) {
   const [billEntry, setBillEntry] = useState(true); // entering after the contract's start: incorporation avenant
   const chosen = rows.filter((row) => row.chosen);
   const later = Boolean(day(contract.effet) && entry > day(contract.effet));
-  const missingClient = chosen.filter((row) => row.nom_client && !String(row.code_client || '').trim());
+  const missingClient = chosen.filter((row) => groupOf(row) === 'a-choisir');
+  const groups = IMPORT_GROUPS.map(([key, label]) => [key, label, chosen.filter((row) => row.lookup !== 'recherche' && groupOf(row) === key).length]).filter(([, , count]) => count);
 
-  // Each name of the file -> its client code (exact name, one client only).
+  // Each vehicle's client: first by its registration (the police that insures it), else by the name read in the file
+  // (exact name, one client only); nothing found: typed by the user (or the souscripteur when the file has no name).
   useEffect(() => {
     let active = true;
-    vehicles.forEach((vehicle, index) => {
-      if (!vehicle.nom_client || vehicle.code_client) return;
-      clientOfName(accessToken, vehicle.nom_client)
-        .catch(() => ({ status: 'inconnu' }))
-        .then((result) => { if (active) setRows((current) => current.map((row) => (row.key === index ? { ...row, code_client: result.code || '', lookup: result.status } : row))); });
+    const set = (index, changes) => { if (active) setRows((current) => current.map((row) => (row.key === index ? { ...row, ...changes } : row))); };
+    const plates = vehicles.filter((vehicle) => !vehicle.code_client).map((vehicle) => vehicle.num_imat);
+    (plates.length ? clientsOfPlates(accessToken, plates, contract.num_int).catch(() => ({ clients: {} })) : Promise.resolve({ clients: {} })).then(({ clients = {} }) => {
+      vehicles.forEach((vehicle, index) => {
+        if (vehicle.code_client) return;
+        const byPlate = clientOfPlate(clients[String(vehicle.num_imat || '').replace(/\s/g, '').toUpperCase()] || [], vehicle.nom_client);
+        if (byPlate) { set(index, byPlate); return; }
+        if (!vehicle.nom_client) { set(index, { lookup: '' }); return; }
+        clientOfName(accessToken, vehicle.nom_client)
+          .catch(() => ({ status: 'inconnu' }))
+          .then((result) => set(index, { code_client: result.code || '', lookup: result.status }));
+      });
     });
     return () => { active = false; };
-  }, [accessToken, vehicles]);
+  }, [accessToken, vehicles, contract.num_int]);
 
   // The lines of the vehicles chosen, as the API takes them (forced: vehicles already insured by another police too).
-  const payloadOf = (lines, force) => lines.map(({ key, chosen: _chosen, lookup: _lookup, nom_client: _nom, taxe: _taxe, ...vehicle }) => ({
+  const payloadOf = (lines, force) => lines.map(({ key, chosen: _chosen, lookup: _lookup, nom_client: _nom, taxe: _taxe, candidates: _candidates, client_trouve: _found, police: _police, ...vehicle }) => ({
     ...vehicle, code_client: String(vehicle.code_client || '').trim() || null, effet: vehicle.effet || entry, forcer: force, ...(later && !billEntry ? { avenant: false } : {}),
   }));
   const plateKey = (value) => String(value || '').replace(/\s/g, '').toUpperCase();
@@ -293,7 +324,7 @@ export function ImportPreview({ contract, file, vehicles, onImport, onClose }) {
   }
 
   async function submit() {
-    if (missingClient.length) { setError(`Client à choisir pour : ${missingClient.map((row) => row.nom_client).join(', ')} (saisissez son code ou décochez la ligne).`); return; }
+    if (missingClient.length) { setError(`Client à choisir pour : ${missingClient.map((row) => row.nom_client || row.num_imat).join(', ')} (saisissez son code ou décochez la ligne).`); return; }
     setSaving(true);
     setError('');
     try {
@@ -325,20 +356,28 @@ export function ImportPreview({ contract, file, vehicles, onImport, onClose }) {
           {later && <label className="flt-check"><input type="checkbox" checked={billEntry} onChange={(event) => setBillEntry(event.target.checked)} /> Facturer l’entrée (avenant d’incorporation au prorata)</label>}
           <label className="flt-check"><input type="checkbox" checked={forcer} onChange={(event) => setForcer(event.target.checked)} /> Rattacher aussi les véhicules déjà assurés par une autre police en vigueur (leur police fictive)</label>
         </div>
+        {groups.length > 0 && <div className="flt-import-groups" aria-label="Clients des véhicules">{groups.map(([key, label, count]) => <span key={key} className={`flt-import-group is-${key}`}><b>{count}</b> {label}</span>)}</div>}
         <div className="client-records-table-wrap flt-table">
           <table>
             <thead><tr><th><input type="checkbox" aria-label="Tout choisir" checked={chosen.length === rows.length} onChange={(event) => setRows((current) => current.map((row) => ({ ...row, chosen: event.target.checked })))} /></th><th>Immatriculation</th><th>Marque</th><th>Puissance</th><th>Client</th><th>Entrée</th><th className="is-number">Prime totale</th></tr></thead>
             <tbody>{rows.map((row) => <tr key={row.key} className={row.chosen ? undefined : 'is-exited'}>
               <td><input type="checkbox" checked={row.chosen} aria-label={`Importer ${row.num_imat}`} onChange={(event) => setRows((current) => current.map((item) => (item.key === row.key ? { ...item, chosen: event.target.checked } : item)))} /></td>
-              <td><b>{row.num_imat}</b></td><td>{row.marque || '—'}</td><td>{row.puissance ?? '—'}</td><td>{row.nom_client ? <div className="flt-import-client">
-                <span>{row.nom_client}</span>
+              <td><b>{row.num_imat}</b></td><td>{row.marque || '—'}</td><td>{row.puissance ?? '—'}</td><td><div className="flt-import-client">
+                {row.nom_client && <span>{row.nom_client}</span>}
                 {row.lookup === 'recherche' ? <small>recherche…</small>
-                  : <input value={row.code_client || ''} placeholder="Code client" aria-label={`Code client de ${row.nom_client}`} maxLength={8}
-                    className={row.code_client ? undefined : 'is-missing'}
+                  : row.lookup === 'immat-plusieurs' ? <select value={row.code_client || ''} className={row.code_client ? undefined : 'is-missing'} aria-label={`Client de ${row.num_imat}`}
+                    onChange={(event) => setRows((current) => current.map((item) => (item.key === row.key ? { ...item, code_client: event.target.value } : item)))}>
+                    <option value="">Choisir le client…</option>
+                    {row.candidates.map((item) => <option key={item.code_client} value={String(item.code_client).trim()}>{String(item.code_client).trim()} {item.nom_client} · police {item.num_police}</option>)}
+                  </select>
+                  : <input value={row.code_client || ''} placeholder={row.nom_client ? 'Code client' : 'souscripteur'} aria-label={`Code client de ${row.nom_client || row.num_imat}`} maxLength={8}
+                    className={row.code_client || !row.nom_client ? undefined : 'is-missing'}
                     onChange={(event) => setRows((current) => current.map((item) => (item.key === row.key ? { ...item, code_client: event.target.value, lookup: 'saisi' } : item)))} />}
-                {row.lookup === 'inconnu' && <small className="is-missing">aucun client à ce nom</small>}
-                {row.lookup === 'plusieurs' && <small className="is-missing">plusieurs clients à ce nom</small>}
-              </div> : row.code_client || <small>souscripteur</small>}</td>
+                {(row.lookup === 'immat' || row.lookup === 'immat-ancienne') && <small className="is-found">{row.client_trouve} · police {row.police}{row.lookup === 'immat-ancienne' ? ' (ancienne)' : ''}</small>}
+                {row.lookup === 'immat-plusieurs' && <small className="is-missing">plusieurs clients assurent ce véhicule</small>}
+                {row.lookup === 'inconnu' && <small className="is-missing">aucune police pour ce véhicule, aucun client à ce nom</small>}
+                {row.lookup === 'plusieurs' && <small className="is-missing">aucune police pour ce véhicule, plusieurs clients à ce nom</small>}
+              </div></td>
               <td>{formatDate(row.effet || entry)}</td><td className="is-number">{fmt(row.prime_total)}</td>
             </tr>)}</tbody>
           </table>
