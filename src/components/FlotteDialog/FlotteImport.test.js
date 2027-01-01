@@ -132,3 +132,20 @@ test('names match on their words: order, EP / EPSE / NEE and MOHAMMED / MED do n
   // the same person (NEE / EP, words in another order): no warning; another first name: to check
   expect(screen.getAllByText('nom différent dans le fichier : vérifiez le client')).toHaveLength(1);
 });
+
+test('no client of his own: the client of the police flotte’s quittance bearing his name; else « Au nom du souscripteur »', async () => {
+  searchClients.mockResolvedValue([]);
+  clientsOfPlates.mockResolvedValue({ clients: {}, par_nom: {}, par_quittance: {
+    'MAALAOUI HAYDER': [{ code_client: '1251', nom_client: 'AMICALE PNT .', num_quittance: '20261101056163' }],
+  } });
+  const vehicles = [{ num_imat: '5288 TU 228', nom_client: 'MAALAOUI HAYDER' }, { num_imat: '9999 TU 999', nom_client: 'PERSONNE INCONNUE' }];
+  const onImport = jest.fn(() => Promise.resolve([]));
+  render(<ImportPreview contract={{ num_int: '012201038280', code_client: '1251', effet: '2010-12-15', expiration: null }} file={{ name: 'pnt.xlsx' }} vehicles={vehicles} onImport={onImport} onClose={() => {}} />);
+  expect(await screen.findByDisplayValue('1251')).toBeInTheDocument();
+  expect(screen.getByText('AMICALE PNT . · quittance 20261101056163 à son nom')).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('button', { name: 'Au nom du souscripteur (1251)' }));
+  expect(screen.getAllByDisplayValue('1251')).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: 'Importer 2 véhicule(s)' }));
+  await waitFor(() => expect(onImport).toHaveBeenCalled());
+  expect(onImport.mock.calls[0][0].map((line) => line.code_client)).toEqual(['1251', '1251']);
+});

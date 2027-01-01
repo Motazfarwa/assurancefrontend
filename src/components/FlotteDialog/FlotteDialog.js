@@ -265,9 +265,9 @@ export function clientOfPlate(candidates, name) {
 // The groups shown above the list: how each vehicle's client was found.
 const IMPORT_GROUPS = [
   ['immat', 'client trouvé par l’immatriculation (police en vigueur)'], ['immat-ancienne', 'trouvé par l’immatriculation (ancienne police)'],
-  ['trouve', 'trouvé par le nom'], ['saisi', 'code saisi'], ['a-choisir', 'client à choisir'], ['souscripteur', 'au nom du souscripteur'],
+  ['trouve', 'trouvé par le nom'], ['quittance', 'trouvé par une quittance de la police flotte'], ['saisi', 'code saisi'], ['a-choisir', 'client à choisir'], ['souscripteur', 'au nom du souscripteur'],
 ];
-const groupOf = (row) => (['immat', 'immat-ancienne', 'trouve', 'saisi'].includes(row.lookup) ? row.lookup
+const groupOf = (row) => (['immat', 'immat-ancienne', 'trouve', 'quittance', 'saisi'].includes(row.lookup) ? row.lookup
   : String(row.code_client || '').trim() ? 'saisi' : row.nom_client || row.candidates?.length ? 'a-choisir' : 'souscripteur');
 
 export function ImportPreview({ contract, file, vehicles, onImport, onClose }) {
@@ -298,8 +298,11 @@ export function ImportPreview({ contract, file, vehicles, onImport, onClose }) {
         if (!vehicle.nom_client) { set(index, { lookup: '' }); return; }
         if (found) {
           const named = found.par_nom?.[vehicle.nom_client] || [];
+          // no client of his own: the client of the police flotte's quittances bearing his name (the old software's way)
+          const billed = found.par_quittance?.[vehicle.nom_client] || [];
           set(index, named.length === 1 ? { code_client: String(named[0].code_client).trim(), client_trouve: named[0].nom_client, lookup: 'trouve' }
-            : { code_client: '', lookup: named.length ? 'plusieurs' : 'inconnu' });
+            : !named.length && billed.length === 1 ? { code_client: String(billed[0].code_client).trim(), client_trouve: billed[0].nom_client, police: billed[0].num_quittance, lookup: 'quittance' }
+              : { code_client: '', lookup: named.length || billed.length ? 'plusieurs' : 'inconnu' });
           return;
         }
         // the server could not be asked: the name searched among the clients
@@ -386,6 +389,10 @@ export function ImportPreview({ contract, file, vehicles, onImport, onClose }) {
                     className={row.code_client || !row.nom_client ? undefined : 'is-missing'}
                     onChange={(event) => setRows((current) => current.map((item) => (item.key === row.key ? { ...item, code_client: event.target.value, lookup: 'saisi' } : item)))} />}
                 {row.lookup === 'trouve' && row.client_trouve && <small className="is-found">{row.client_trouve} · trouvé par le nom</small>}
+                {row.lookup === 'quittance' && <small className="is-found">{row.client_trouve} · quittance {row.police} à son nom</small>}
+                {groupOf(row) === 'a-choisir' && contract.code_client && <button type="button" className="flt-link-button"
+                  onClick={() => setRows((current) => current.map((item) => (item.key === row.key ? { ...item, code_client: String(contract.code_client).trim(), lookup: 'saisi' } : item)))}>
+                  Au nom du souscripteur ({String(contract.code_client).trim()})</button>}
                 {(row.lookup === 'immat' || row.lookup === 'immat-ancienne') && <small className="is-found">{row.client_trouve} · police {row.police}{row.lookup === 'immat-ancienne' ? ' (ancienne)' : ''}</small>}
                 {row.ecart && <small className="is-warning">nom différent dans le fichier : vérifiez le client</small>}
                 {row.lookup === 'immat-plusieurs' && <small className="is-missing">plusieurs clients assurent ce véhicule</small>}
