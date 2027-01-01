@@ -230,7 +230,7 @@ export default function ModulesWorkspace() {
       setMessageModule(module);
       return;
     }
-    if (module.form === 'frais-generaux-liste') {
+    if (module.form === 'frais-generaux-liste' || module.form === 'recettes-sorties-liste') {
       setActiveModuleId(module.id);
       setFraisListModule(module);
       return;
