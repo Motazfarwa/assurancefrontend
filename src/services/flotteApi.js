@@ -29,8 +29,9 @@ async function request(path, accessToken, options = {}) {
 // A registration before its police exists: { flotte, police } where it is already in force.
 export const checkPlate = (token, plate, exclude = '') => request(`/api/flotte/immatriculation/verifier?${new URLSearchParams({ plate, exclude })}`, token);
 
-// The clients of the polices that insure each registration of an imported list: { clients: { PLATE: [...] } }.
-export const clientsOfPlates = (token, plaques, exclude = '') => request('/api/flotte/immatriculations/clients', token, { method: 'POST', body: JSON.stringify({ plaques, exclude }) });
+// For the lines of an imported list ([{ plaque, nom }]): { clients: { plate: [...] } } the clients of the polices insuring
+// each registration, { par_nom: { name: [...] } } the clients with exactly that name (words in any order, EP / EPSE ignored).
+export const clientsOfPlates = (token, lignes, exclude = '') => request('/api/flotte/immatriculations/clients', token, { method: 'POST', body: JSON.stringify({ lignes, exclude }) });
 
 const base = (numInt) => `/api/flotte/${encodeURIComponent(String(numInt).trim())}`;
 

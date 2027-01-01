@@ -25,7 +25,11 @@ test('the old software’s columns are read: plate, make, client name, prime net
 });
 
 test('each name gets its client (exact name, one client); an unknown one must be typed; no avenant, forced when asked', async () => {
-  clientsOfPlates.mockResolvedValue({ clients: {} });
+  clientsOfPlates.mockResolvedValue({ clients: {}, par_nom: {
+    'TISSAOUI MALEK': [{ code_client: '4371', nom_client: 'TISSAOUI MALEK' }],
+    'BEN YOUNES SOFIENE': [{ code_client: '3628', nom_client: 'BEN YOUNES SOFIENE' }],
+    'KHMILI SLAH': [{ code_client: '3636', nom_client: 'KHMILI SLAH' }],
+  } });
   searchClients.mockImplementation((token, name) => Promise.resolve({
     'TISSAOUI MALEK': [{ clientCode: '4371', nom_client: 'TISSAOUI MALEK', lastName: '', firstName: 'MALEK' }],
     'BEN YOUNES SOFIENE': [{ clientCode: '3628', nom_client: 'BEN YOUNES SOFIENE', lastName: '', firstName: 'SOFIENE' }, { clientCode: '9', nom_client: 'BEN YOUNES SOFIENE ALI', lastName: '', firstName: '' }],
@@ -84,9 +88,9 @@ test('refused because already insured: « Rattacher quand même » sends them ag
 test('the client is found by the registration first (police en vigueur); several: the file’s name chooses, else a list', async () => {
   searchClients.mockResolvedValue([]);
   clientsOfPlates.mockResolvedValue({ clients: {
-    '3895TU194': [{ code_client: '4371', nom_client: 'TISSAOUI MALEK', num_police: '999202300018', etat: 'AN', en_vigueur: true }],
-    '4052TU158': [{ code_client: '3735', nom_client: 'AFIF LASSAAD', num_police: '999202600015', en_vigueur: true }, { code_client: '3730', nom_client: 'SAADA MOHAMED', num_police: '999201200047', en_vigueur: true }],
-    '1111TU111': [{ code_client: '10', nom_client: 'A', num_police: 'P1', en_vigueur: true }, { code_client: '11', nom_client: 'B', num_police: 'P2', en_vigueur: true }],
+    '3895 TU 194': [{ code_client: '4371', nom_client: 'TISSAOUI MALEK', num_police: '999202300018', etat: 'AN', en_vigueur: true }],
+    '4052 TU 158': [{ code_client: '3735', nom_client: 'AFIF LASSAAD', num_police: '999202600015', en_vigueur: true }, { code_client: '3730', nom_client: 'SAADA MOHAMED', num_police: '999201200047', en_vigueur: true }],
+    '1111 TU 111': [{ code_client: '10', nom_client: 'A', num_police: 'P1', en_vigueur: true }, { code_client: '11', nom_client: 'B', num_police: 'P2', en_vigueur: true }],
   } });
   const vehicles = [
     { num_imat: '3895 TU 194', nom_client: 'AUTRE NOM' },
@@ -95,9 +99,10 @@ test('the client is found by the registration first (police en vigueur); several
   ];
   const onImport = jest.fn(() => Promise.resolve([]));
   render(<ImportPreview contract={{ num_int: '012201135220', effet: '2011-01-10', expiration: null }} file={{ name: 'pnt.xlsx' }} vehicles={vehicles} onImport={onImport} onClose={() => {}} />);
-  await waitFor(() => expect(clientsOfPlates).toHaveBeenCalledWith('t', ['3895 TU 194', '4052 TU 158', '1111 TU 111'], '012201135220'));
+  await waitFor(() => expect(clientsOfPlates).toHaveBeenCalledWith('t', [{ plaque: '3895 TU 194', nom: 'AUTRE NOM' }, { plaque: '4052 TU 158', nom: 'AFIF LASSAAD' }, { plaque: '1111 TU 111', nom: '' }], '012201135220'));
   expect(await screen.findByDisplayValue('4371')).toBeInTheDocument(); // by the registration, whatever the name
   expect(screen.getByText('TISSAOUI MALEK · police 999202300018')).toBeInTheDocument();
+  expect(screen.getAllByText('nom différent dans le fichier : vérifiez le client')).toHaveLength(1); // « AUTRE NOM » only
   expect(screen.getByDisplayValue('3735')).toBeInTheDocument(); // two clients: the file's name
   const choice = screen.getByRole('combobox', { name: 'Client de 1111 TU 111' });
   expect(screen.getByText('plusieurs clients assurent ce véhicule')).toBeInTheDocument();
@@ -112,4 +117,18 @@ test('the client is found by the registration first (police en vigueur); several
   await waitFor(() => expect(onImport).toHaveBeenCalled());
   expect(onImport.mock.calls[0][0].map((line) => line.code_client)).toEqual(['4371', '3735', '11']);
   expect(onImport.mock.calls[0][0][0]).not.toHaveProperty('candidates');
+});
+
+test('names match on their words: order, EP / EPSE / NEE and MOHAMMED / MED do not matter', async () => {
+  searchClients.mockResolvedValue([]);
+  clientsOfPlates.mockResolvedValue({ clients: {
+    'RS116233': [{ code_client: '3732', nom_client: 'DRAOUI ABDELLATIF', num_police: '999201200055', en_vigueur: true }],
+    '195964 RS': [{ code_client: '4165', nom_client: 'BEN JEMAA NEE BOUZID SABHA', num_police: '999201900027', en_vigueur: true }],
+  } });
+  const vehicles = [{ num_imat: 'RS116233', nom_client: 'DRAOUI AMINE' }, { num_imat: '195964 RS', nom_client: 'BOUZID EP BEN JEMAA SABHA' }];
+  render(<ImportPreview contract={{ num_int: '012201135220', effet: '2011-01-10', expiration: null }} file={{ name: 'pnt.xlsx' }} vehicles={vehicles} onImport={jest.fn()} onClose={() => {}} />);
+  expect(await screen.findByDisplayValue('3732')).toBeInTheDocument();
+  expect(screen.getByDisplayValue('4165')).toBeInTheDocument();
+  // the same person (NEE / EP, words in another order): no warning; another first name: to check
+  expect(screen.getAllByText('nom différent dans le fichier : vérifiez le client')).toHaveLength(1);
 });

@@ -133,3 +133,4 @@
 .flt-import-group b { color: #1f3f4c; }
 .flt-import-group.is-immat, .flt-import-group.is-trouve { border-color: #bfe3d3; background: #effaf5; color: #1d7a5f; }
 .flt-import-group.is-a-choisir { border-color: #eec7bf; background: #fff5f2; color: #a04439; }
+.flt-import-client small.is-warning { color: #a86a12; font-weight: 600; }

@@ -230,7 +230,11 @@ function ExitForm({ contract, vehicle, onSubmit, onClose }) {
 
 // The vehicles read in a list (Excel / PDF / photo): checked, then added at once; the refused ones keep their reason.
 // A name compared letters only (spaces, dots and case ignored): « BEN YOUNES  SOFIENE » = « BEN YOUNES SOFIENE ».
-const nameKey = (value) => String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z]/g, '');
+// Same rules as the server: words in any order, EP / EPSE / NEE ignored, MED / MOHAMMED… read MOHAMED.
+const NAME_PARTICLES = new Set(['EP', 'EPSE', 'EPOUSE', 'EPX', 'VVE', 'VEUVE', 'NEE']);
+const NAME_ALIASES = { MED: 'MOHAMED', MHD: 'MOHAMED', MOHAMMED: 'MOHAMED', MOHAMAD: 'MOHAMED', MOHAMMAD: 'MOHAMED', MUHAMMAD: 'MOHAMED' };
+const nameKey = (value) => (String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().match(/[A-Z]+/g) || [])
+  .filter((word) => !NAME_PARTICLES.has(word)).map((word) => NAME_ALIASES[word] || word).sort().join(' ');
 
 // The client of a name read in the file: the only client whose name is exactly that one (nom_client, or Nom + Prénom);
 // none or several: left to the user (nothing is guessed).
@@ -253,7 +257,8 @@ export function clientOfPlate(candidates, name) {
   if (!clients.length) return null;
   const named = clients.filter((item) => name && nameKey(item.nom_client) === nameKey(name));
   const one = clients.length === 1 ? clients[0] : named.length === 1 ? named[0] : null;
-  if (one) return { lookup: inForce.length ? 'immat' : 'immat-ancienne', code_client: String(one.code_client).trim(), client_trouve: one.nom_client, police: one.num_police, candidates: clients };
+  // ecart: the client of the police does not bear the name read in the file (to check)
+  if (one) return { lookup: inForce.length ? 'immat' : 'immat-ancienne', code_client: String(one.code_client).trim(), client_trouve: one.nom_client, police: one.num_police, candidates: clients, ecart: Boolean(name) && nameKey(one.nom_client) !== nameKey(name) };
   return { lookup: 'immat-plusieurs', code_client: '', candidates: clients };
 }
 
@@ -284,13 +289,20 @@ export function ImportPreview({ contract, file, vehicles, onImport, onClose }) {
   useEffect(() => {
     let active = true;
     const set = (index, changes) => { if (active) setRows((current) => current.map((row) => (row.key === index ? { ...row, ...changes } : row))); };
-    const plates = vehicles.filter((vehicle) => !vehicle.code_client).map((vehicle) => vehicle.num_imat);
-    (plates.length ? clientsOfPlates(accessToken, plates, contract.num_int).catch(() => ({ clients: {} })) : Promise.resolve({ clients: {} })).then(({ clients = {} }) => {
+    const lines = vehicles.filter((vehicle) => !vehicle.code_client).map((vehicle) => ({ plaque: vehicle.num_imat || '', nom: vehicle.nom_client || '' }));
+    (lines.length ? clientsOfPlates(accessToken, lines, contract.num_int).catch(() => null) : Promise.resolve({})).then((found) => {
       vehicles.forEach((vehicle, index) => {
         if (vehicle.code_client) return;
-        const byPlate = clientOfPlate(clients[String(vehicle.num_imat || '').replace(/\s/g, '').toUpperCase()] || [], vehicle.nom_client);
+        const byPlate = clientOfPlate(found?.clients?.[vehicle.num_imat] || [], vehicle.nom_client);
         if (byPlate) { set(index, byPlate); return; }
         if (!vehicle.nom_client) { set(index, { lookup: '' }); return; }
+        if (found) {
+          const named = found.par_nom?.[vehicle.nom_client] || [];
+          set(index, named.length === 1 ? { code_client: String(named[0].code_client).trim(), client_trouve: named[0].nom_client, lookup: 'trouve' }
+            : { code_client: '', lookup: named.length ? 'plusieurs' : 'inconnu' });
+          return;
+        }
+        // the server could not be asked: the name searched among the clients
         clientOfName(accessToken, vehicle.nom_client)
           .catch(() => ({ status: 'inconnu' }))
           .then((result) => set(index, { code_client: result.code || '', lookup: result.status }));
@@ -373,7 +385,9 @@ export function ImportPreview({ contract, file, vehicles, onImport, onClose }) {
                   : <input value={row.code_client || ''} placeholder={row.nom_client ? 'Code client' : 'souscripteur'} aria-label={`Code client de ${row.nom_client || row.num_imat}`} maxLength={8}
                     className={row.code_client || !row.nom_client ? undefined : 'is-missing'}
                     onChange={(event) => setRows((current) => current.map((item) => (item.key === row.key ? { ...item, code_client: event.target.value, lookup: 'saisi' } : item)))} />}
+                {row.lookup === 'trouve' && row.client_trouve && <small className="is-found">{row.client_trouve} · trouvé par le nom</small>}
                 {(row.lookup === 'immat' || row.lookup === 'immat-ancienne') && <small className="is-found">{row.client_trouve} · police {row.police}{row.lookup === 'immat-ancienne' ? ' (ancienne)' : ''}</small>}
+                {row.ecart && <small className="is-warning">nom différent dans le fichier : vérifiez le client</small>}
                 {row.lookup === 'immat-plusieurs' && <small className="is-missing">plusieurs clients assurent ce véhicule</small>}
                 {row.lookup === 'inconnu' && <small className="is-missing">aucune police pour ce véhicule, aucun client à ce nom</small>}
                 {row.lookup === 'plusieurs' && <small className="is-missing">aucune police pour ce véhicule, plusieurs clients à ce nom</small>}
