@@ -5,12 +5,12 @@ import { clientFleets, flotteVars } from './FlottePrint';
 import { drawClientFleets, garantiesOf, vehiclesInFleet } from './flottePdf';
 import { getFleet, listFleets } from '../../services/flotteApi';
 import { MESSAGE_KINDS, fillTemplate, messageKind } from '../../data/messageTemplates';
-import { getMemoireContacts } from '../../services/unpaidApi';
+import { getLastSending, getMemoireContacts, sendQuittance } from '../../services/unpaidApi';
 import { getMessageType } from '../../services/fraisApi';
 
 jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 't' }) }));
 jest.mock('../../services/flotteApi', () => ({ ...jest.requireActual('../../services/flotteApi'), getFleet: jest.fn(), listFleets: jest.fn() }));
-jest.mock('../../services/unpaidApi', () => ({ ...jest.requireActual('../../services/unpaidApi'), getMemoireContacts: jest.fn(), sendQuittance: jest.fn() }));
+jest.mock('../../services/unpaidApi', () => ({ ...jest.requireActual('../../services/unpaidApi'), getMemoireContacts: jest.fn(), sendQuittance: jest.fn(), getLastSending: jest.fn() }));
 jest.mock('../../services/fraisApi', () => ({ ...jest.requireActual('../../services/fraisApi'), getMessageType: jest.fn() }));
 
 const vehicle = (index, more = {}) => ({ ordre: String(index).padStart(4, '0'), num_imat: `${1000 + index} TU 2${index}`, marque: 'KIA', code_client: String(4000 + index),
@@ -95,4 +95,42 @@ test('Polices flotte: « Envoyer » on a police sends it with its vehicles; « E
   expect(await screen.findByText('Envoyer les polices flotte · AMICALE PNT .')).toBeInTheDocument();
   expect(getFleet.mock.calls.map((call) => call[1])).toEqual(['012201038280', '012201135220']);
   expect(await screen.findByDisplayValue(/\(012201038280, 012201135220\) au .* : 2 police\(s\), 237 véhicule\(s\)/)).toBeInTheDocument();
+});
+
+test('Envoyer aux assurés: one line per client of the fleet with its vehicles; tout décocher, one ticked, sent with its vehicles only', async () => {
+  const { fleetMembers } = jest.requireActual('./FlotteBulkSend');
+  const data = fleet('012201135220', 0, [
+    vehicle(1, { code_client: '3735', nom_client: 'AFIF LASSAAD', num_imat: '4052 TU 158' }),
+    vehicle(2, { code_client: '3735', nom_client: 'AFIF LASSAAD', num_imat: '5517 TU 197' }),
+    vehicle(3, { code_client: '4371', nom_client: 'TISSAOUI MALEK', num_imat: '3895 TU 194' }),
+    vehicle(4, { code_client: '9999', nom_client: 'SANS CONTACT', num_imat: '1 TU 1' }),
+    vehicle(5, { code_client: '', nom_client: '', num_imat: '2 TU 2' }),
+    vehicle(6, { code_client: '4371', actif: false }),
+  ]);
+  expect(fleetMembers(data).map((member) => [member.code_client, member.vehicules.length])).toEqual([['3735', 2], ['9999', 1], ['4371', 1]]);
+  getFleet.mockResolvedValue(data);
+  getMessageType.mockResolvedValue({});
+  getLastSending.mockResolvedValue({ dernier: null });
+  getMemoireContacts.mockImplementation((token, code) => Promise.resolve(code === '9999' ? { emails: [], telephones: [] }
+    : code === '3735' ? { emails: ['afif@example.tn'], telephones: [], canal: 'email' } : { emails: [], telephones: ['21620000000'], canal: 'whatsapp' }));
+  sendQuittance.mockResolvedValue({ envoye: true, destinataire: 'afif@example.tn', date_envoi: '2027-01-02T10:00:00' });
+  render(<FlotteDialog numInt="012201135220" onClose={() => {}} />);
+  const dialog = await screen.findByRole('dialog', { name: 'Véhicules de la flotte' });
+  await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Envoyer aux assurés' })).toBeEnabled());
+  userEvent.click(within(dialog).getByRole('button', { name: 'Envoyer aux assurés' }));
+  const bulk = await screen.findByRole('dialog', { name: /Envoyer aux assurés · Police flotte 012201135220 · 3 clients/ });
+  await waitFor(() => expect(within(bulk).getByRole('status')).toHaveTextContent('2 clients à qui envoyer · 1 sans contact'));
+  expect(within(bulk).getByText('4052 TU 158, 5517 TU 197')).toBeInTheDocument();
+  userEvent.click(within(bulk).getByLabelText('Tout décocher'));
+  expect(within(bulk).getByRole('button', { name: 'Envoyer à 0 client' })).toBeDisabled();
+  userEvent.click(within(bulk).getByRole('checkbox', { name: 'Envoyer à 3735' }));
+  userEvent.click(within(bulk).getByRole('button', { name: 'Envoyer à 1 client' }));
+  userEvent.click(within(bulk).getByRole('button', { name: 'Confirmer l’envoi' }));
+  await waitFor(() => expect(sendQuittance).toHaveBeenCalledTimes(1));
+  const [, code, payload] = sendQuittance.mock.calls[0];
+  expect(code).toBe('3735');
+  expect(payload).toMatchObject({ canal: 'email', destinataire: 'afif@example.tn', objet: 'flotte', reference: '012201135220', fichier: 'Police flotte 012201135220 3735.pdf' });
+  expect(payload.message).toContain('(012201135220)');
+  expect(payload.message).toContain('2 véhicule(s)');
+  expect(await within(bulk).findByRole('button', { name: 'Fermer' })).toBeInTheDocument();
 });

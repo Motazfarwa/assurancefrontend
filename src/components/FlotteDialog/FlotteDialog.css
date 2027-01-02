@@ -164,3 +164,5 @@
 .fp-count-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .fp-count-row .fp-count { margin: 0; }
 .fp-open:disabled { opacity: .55; cursor: default; }
+/* « Envoyer aux assurés »: over the fleet window */
+.eti-send-backdrop.flt-bulk-backdrop { z-index: 1400; }
