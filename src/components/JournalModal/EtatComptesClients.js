@@ -55,14 +55,14 @@ function SheetHead({ params, subtitle }) {
 }
 
 // Synthèse (administrator): one line per client.
-function SummaryTable({ data }) {
+export function SummaryTable({ data }) {
   return <table className="jrn-sheet-table jrn-accounts-table">
-    <thead><tr><th>Code</th><th>Nom client</th>{COLUMNS.map(([key, label]) => <th key={key}>{label}</th>)}</tr></thead>
+    <thead><tr><th>N°</th><th>Code</th><th>Nom client</th>{COLUMNS.map(([key, label]) => <th key={key}>{label}</th>)}</tr></thead>
     <tbody>
-      {data.items.map((row) => <tr key={row.code_client}><td>{row.code_client}</td><td>{row.nom_client}</td>{COLUMNS.map(([key]) => <td key={key} className="num">{fmt(row[key])}</td>)}</tr>)}
-      {!data.items.length && <tr><td colSpan={COLUMNS.length + 2} className="jrn-sheet-state">Aucun mouvement pour ces critères.</td></tr>}
+      {data.items.map((row, index) => <tr key={row.code_client}><td className="jrn-center">{index + 1}</td><td>{row.code_client}</td><td>{row.nom_client}</td>{COLUMNS.map(([key]) => <td key={key} className="num">{fmt(row[key])}</td>)}</tr>)}
+      {!data.items.length && <tr><td colSpan={COLUMNS.length + 3} className="jrn-sheet-state">Aucun mouvement pour ces critères.</td></tr>}
     </tbody>
-    <tfoot><tr><td colSpan={2}>Total ({data.items.length} client{data.items.length > 1 ? 's' : ''})</td>{COLUMNS.map(([key]) => <td key={key} className="num">{fmt(data.totals[key])}</td>)}</tr></tfoot>
+    <tfoot><tr><td colSpan={3}>Total ({data.items.length} client{data.items.length > 1 ? 's' : ''})</td>{COLUMNS.map(([key]) => <td key={key} className="num">{fmt(data.totals[key])}</td>)}</tr></tfoot>
   </table>;
 }
 

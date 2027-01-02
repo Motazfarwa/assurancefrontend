@@ -424,3 +424,4 @@
   .jrn-journal-sheet .jrn-sheet-table tr { break-inside: avoid; }
   .jrn-journal-sheet .jrn-grand-total { margin-top: 6px; }
 }
+.jrn-accounts-table th:first-child, .jrn-accounts-table td:first-child { width: 34px; }
