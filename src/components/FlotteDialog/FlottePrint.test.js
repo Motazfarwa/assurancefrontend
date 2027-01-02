@@ -70,3 +70,29 @@ test('Véhicules de la flotte: « Envoyer au client » shows the PDF of this pol
   expect(getMessageType).toHaveBeenCalledWith('t', 'flotte');
   await screen.findByDisplayValue('Vos polices flotte – AMICALE PNT .');
 });
+
+test('Polices flotte: « Envoyer » on a police sends it with its vehicles; « Envoyer les 2 polices » sends both, oldest first', async () => {
+  // eslint-disable-next-line global-require
+  const FleetPicker = require('./FleetPicker').default;
+  global.URL.createObjectURL = jest.fn(() => 'blob:flotte');
+  global.URL.revokeObjectURL = jest.fn();
+  getMemoireContacts.mockResolvedValue({ emails: ['client@example.tn'], telephones: [], canal: 'email' });
+  getMessageType.mockResolvedValue({});
+  listFleets.mockResolvedValue({ items: [
+    { num_int: '012201135220', num_police: '012201135220', code_client: '1251', nom_client: 'AMICALE PNT .', nom_compagnie: 'GAT', etat: 'AN', effet: '2011-01-10', expiration: null, vehicules_actifs: 6, vehicules: 6 },
+    { num_int: '012201038280', num_police: '012201038280', code_client: '1251', nom_client: 'AMICALE PNT .', nom_compagnie: 'GAT', etat: 'AN', effet: '2010-12-15', expiration: null, vehicules_actifs: 231, vehicules: 231 },
+  ] });
+  getFleet.mockImplementation((token, numInt) => Promise.resolve(fleet(numInt, numInt === '012201038280' ? 231 : 6)));
+  render(<FleetPicker codeClient="1251" onPick={() => {}} onClose={() => {}} />);
+  userEvent.click(await screen.findByRole('button', { name: 'Envoyer la police flotte 012201135220' }));
+  expect(await screen.findByText('Envoyer la police flotte · AMICALE PNT .')).toBeInTheDocument();
+  expect(getFleet.mock.calls.map((call) => call[1])).toEqual(['012201135220']);
+  expect(await screen.findByDisplayValue(/vos polices flotte \(012201135220\) au .* : 1 police\(s\), 6 véhicule\(s\)/)).toBeInTheDocument();
+  userEvent.click(screen.getByRole('button', { name: '← Retour' }));
+
+  getFleet.mockClear();
+  userEvent.click(screen.getByRole('button', { name: 'Envoyer les 2 polices' }));
+  expect(await screen.findByText('Envoyer les polices flotte · AMICALE PNT .')).toBeInTheDocument();
+  expect(getFleet.mock.calls.map((call) => call[1])).toEqual(['012201038280', '012201135220']);
+  expect(await screen.findByDisplayValue(/\(012201038280, 012201135220\) au .* : 2 police\(s\), 237 véhicule\(s\)/)).toBeInTheDocument();
+});

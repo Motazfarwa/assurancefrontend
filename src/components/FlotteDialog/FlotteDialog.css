@@ -158,3 +158,9 @@
 .flt-choice span { display: grid; gap: 2px; }
 .flt-choice b { color: #294553; font-size: 12px; }
 .flt-choice small { color: #566d78; font-size: 11px; line-height: 1.35; }
+/* « Envoyer » of the polices flotte: next to « Consulter », and for all the polices of one client */
+.fp-action { white-space: nowrap; }
+.fp-action .fp-send { margin-right: 6px; }
+.fp-count-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.fp-count-row .fp-count { margin: 0; }
+.fp-open:disabled { opacity: .55; cursor: default; }
