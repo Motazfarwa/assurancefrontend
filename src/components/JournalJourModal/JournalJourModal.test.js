@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import JournalJourModal, { localDay } from './JournalJourModal';
-import { createRequest, getMyJournal, getMyRequests, getRequestTargets, getTeamDay, handleRequest, listRequests, validateMyJournal } from '../../services/journalJourApi';
+import { createRequest, getMyJournal, getMyRequests, getRequestTargets, getTeamDay, handleRequest, listRequests, updateRequest, validateMyJournal } from '../../services/journalJourApi';
 import { INSURANCE_MODULES } from '../../data/insuranceModules';
 import { searchClients } from '../../services/clientApi';
 
@@ -9,7 +9,7 @@ jest.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ accessToken: 't',
 jest.mock('../../services/journalJourApi', () => ({
   getMyJournal: jest.fn(), saveMyJournal: jest.fn(), validateMyJournal: jest.fn(), getTeamDay: jest.fn(),
   getEmployeeHistory: jest.fn(), markJournalSeen: jest.fn(), reopenJournal: jest.fn(), saveJournalParams: jest.fn(),
-  getMyRequests: jest.fn(), handleRequest: jest.fn(), getRequestTargets: jest.fn(), listRequests: jest.fn(), createRequest: jest.fn(), deleteRequest: jest.fn(),
+  getMyRequests: jest.fn(), handleRequest: jest.fn(), getRequestTargets: jest.fn(), listRequests: jest.fn(), createRequest: jest.fn(), deleteRequest: jest.fn(), updateRequest: jest.fn(),
 }));
 
 jest.mock('../../services/clientApi', () => ({ searchClients: jest.fn() }));
@@ -93,6 +93,14 @@ test('an employee sees the requests assigned to them and marks one as handled', 
   expect(within(box).getByText('1 à traiter')).toBeInTheDocument();
   fireEvent.change(within(box).getByLabelText('Réponse à la demande 7'), { target: { value: 'Devis envoyé' } });
   fireEvent.click(within(box).getByRole('button', { name: 'Marquer traitée' }));
+  // a popup asks to confirm first: nothing is saved before « Confirmer »
+  const confirm = await screen.findByRole('alertdialog', { name: 'Confirmer le traitement' });
+  expect(within(confirm).getByText('Réponse : Devis envoyé')).toBeInTheDocument();
+  expect(handleRequest).not.toHaveBeenCalled();
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Annuler' }));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  fireEvent.click(within(box).getByRole('button', { name: 'Marquer traitée' }));
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Confirmer' }));
   await waitFor(() => expect(handleRequest).toHaveBeenCalledWith('t', 7, 'Devis envoyé'));
   expect(await within(box).findByText('Traitée le 11/11 à 10:30 : Devis envoyé')).toBeInTheDocument();
 });
@@ -173,4 +181,45 @@ test('the administrator picks the client from a search by code or name, and filt
   fireEvent.click(within(form).getByLabelText(/^Mami G./));
   fireEvent.click(within(form).getByRole('button', { name: 'Affecter la demande' }));
   await waitFor(() => expect(createRequest).toHaveBeenCalledWith('t', expect.objectContaining({ client: '2973', demande: 'Devis' })));
+});
+
+test('a request handled by another employee shows as traitée for me too, with who handled it', async () => {
+  mockUser = { name: 'May M.', username: 'May M.', isAdmin: false };
+  getMyRequests.mockResolvedValue({ items: [{ id: 9, client: '355', client_nom: 'SACMI .', canaux: ['sur_place'], demande: 'VEHICULE DE REMPLACEMENT', observation: '',
+    statut: 'traitee', traitee_par: 'Maaoui E.', reponse: 'Réservé', date_traitement: '2027-01-02T12:50', cree_par: 'admin', date_creation: '2027-01-02T12:45' }] });
+  render(<JournalJourModal moduleId="150" onClose={() => {}} />);
+  const box = await screen.findByRole('region', { name: 'Demandes qui me sont affectées' });
+  expect(within(box).getByText('Traitée par Maaoui E. le 02/01 à 12:50 : Réservé')).toBeInTheDocument();
+  expect(within(box).getByText('Sur place')).toBeInTheDocument();
+  expect(within(box).queryByRole('button', { name: 'Marquer traitée' })).toBeNull();
+});
+
+test('the administrator: « Sur place » in Reçue par, and « Modifier » a request (its text, canaux and users)', async () => {
+  mockUser = { name: 'Admin', isAdmin: true };
+  getTeamDay.mockResolvedValue({ date_jour: localDay(), compteurs: {}, whatsapp: { numero: '', api: false }, email: { adresse: '', configure: true }, items: [] });
+  getRequestTargets.mockResolvedValue({ utilisateurs: [{ nom: 'Bouazzi M.', agence: 'Tunis' }, { nom: 'Maaoui E.', agence: 'Tunis' }, { nom: 'May M.', agence: 'Tunis' }],
+    agences: [{ agence: 'Tunis', utilisateurs: ['Bouazzi M.', 'Maaoui E.', 'May M.'] }] });
+  const item = { id: 4, client: '355', client_nom: 'SACMI .', canaux: ['telephone'], demande: 'VEHICULE DE REMPLACEMENT', observation: '', cible_type: 'utilisateur', cible: 'Bouazzi M., Maaoui E.',
+    date_creation: '2027-01-02T12:45', statut: 'traitee', traitee_par: 'Maaoui E.', date_traitement: '2027-01-02T12:50', reponse: '',
+    affectations: [{ utilisateur: 'Bouazzi M.', statut: 'traitee' }, { utilisateur: 'Maaoui E.', statut: 'traitee' }] };
+  listRequests.mockResolvedValue({ items: [item] });
+  updateRequest.mockImplementation((token, id, body) => Promise.resolve({ ...item, ...body, id,
+    affectations: body.utilisateurs.map((utilisateur) => ({ utilisateur, statut: utilisateur === 'May M.' ? 'a_traiter' : 'traitee' })) }));
+  render(<JournalJourModal moduleId="150" onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('tab', { name: 'Demandes clients' }));
+  expect(await screen.findByText('Traitée par Maaoui E. le 02/01 à 12:50')).toBeInTheDocument();
+  expect(screen.getByText('Bouazzi M. · traitée')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Modifier la demande 4' }));
+  const form = await screen.findByRole('form', { name: 'Modifier la demande client' });
+  expect(within(form).getByLabelText('Demande du client')).toHaveValue('VEHICULE DE REMPLACEMENT');
+  expect(within(form).getByLabelText(/^Bouazzi M./)).toBeChecked();
+  fireEvent.click(within(form).getByLabelText('Sur place'));
+  fireEvent.click(within(form).getByLabelText(/^Bouazzi M./));
+  fireEvent.click(within(form).getByLabelText(/^May M./));
+  fireEvent.change(within(form).getByLabelText('Demande du client'), { target: { value: 'VEHICULE DE REMPLACEMENT 3 JOURS' } });
+  fireEvent.click(within(form).getByRole('button', { name: 'Enregistrer la modification' }));
+  await waitFor(() => expect(updateRequest).toHaveBeenCalledWith('t', 4, expect.objectContaining({
+    client: '355', canaux: ['telephone', 'sur_place'], demande: 'VEHICULE DE REMPLACEMENT 3 JOURS', cible_type: 'utilisateur', utilisateurs: ['Maaoui E.', 'May M.'] })));
+  expect(await screen.findByText('Demande modifiée · affectée à : Maaoui E., May M.')).toBeInTheDocument();
+  expect(screen.getByRole('form', { name: 'Nouvelle demande client' })).toBeInTheDocument();
 });

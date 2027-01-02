@@ -43,3 +43,5 @@ export const getRequestTargets = (accessToken) => request(accessToken, '/demande
 export const listRequests = (accessToken) => request(accessToken, '/demandes');
 export const createRequest = (accessToken, demande) => request(accessToken, '/demandes', 'POST', demande);
 export const deleteRequest = (accessToken, id) => request(accessToken, `/demandes/${id}`, 'DELETE');
+// « Modifier » a request (same fields as a new one): a user kept keeps his state, a user added gets it « à traiter ».
+export const updateRequest = (accessToken, id, demande) => request(accessToken, `/demandes/${id}`, 'PUT', demande);

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import {
-  createRequest, deleteRequest, getEmployeeHistory, getMyJournal, getMyRequests, getRequestTargets, getTeamDay, handleRequest, listRequests,
+  createRequest, deleteRequest, getEmployeeHistory, getMyJournal, getMyRequests, getRequestTargets, getTeamDay, handleRequest, listRequests, updateRequest,
   markJournalSeen, reopenJournal, saveJournalParams, saveMyJournal, validateMyJournal,
 } from '../../services/journalJourApi';
 import { searchClients } from '../../services/clientApi';
@@ -20,7 +20,7 @@ const nowTime = () => new Date().toTimeString().slice(0, 5); // HH:MM, agency ti
 const blankTask = (day = localDay(), heure = nowTime()) => ({ texte: '', statut: 'fait', date: day, heure });
 const taskWhen = (task) => [task.date ? `${task.date.slice(8, 10)}/${task.date.slice(5, 7)}` : '', task.heure || ''].filter(Boolean).join(' à ');
 // How a client request came in.
-export const CHANNELS = [['telephone', 'Téléphone'], ['email', 'Email'], ['whatsapp', 'WhatsApp']];
+export const CHANNELS = [['telephone', 'Téléphone'], ['email', 'Email'], ['whatsapp', 'WhatsApp'], ['sur_place', 'Sur place']];
 const channelsText = (canaux) => CHANNELS.filter(([value]) => (canaux || []).includes(value)).map(([, label]) => label).join(', ');
 const toggleIn = (list, value) => (list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
 
@@ -69,7 +69,7 @@ function ClientPicker({ value, name, onChange }) {
   </div>;
 }
 
-// "Reçue par": téléphone, email, WhatsApp (checkboxes).
+// "Reçue par": téléphone, email, WhatsApp, sur place (checkboxes).
 function ChannelBoxes({ value, onChange, label = 'Reçue par' }) {
   return <fieldset className="jdj-channels"><legend>{label}</legend>
     {CHANNELS.map(([key, text]) => <label key={key}><input type="checkbox" checked={value.includes(key)} onChange={() => onChange(toggleIn(value, key))} /> {text}</label>)}
@@ -85,11 +85,38 @@ function RequestList({ demandes }) {
   </li>)}</ul>;
 }
 
-// The requests the administrator assigned to me: marked "traitée" with a reply.
+// « Traitée par Maaoui E. le 02/01 à 13:02 : réponse » (a request assigned to several users is handled once for all).
+const handledText = (item, me = '') => `Traitée${item.traitee_par && item.traitee_par.toLowerCase() !== me.toLowerCase() ? ` par ${item.traitee_par}` : ''} le ${frTime(item.date_traitement)}${item.reponse ? ` : ${item.reponse}` : ''}`;
+
+// « Marquer traitée »: confirmed in a popup first.
+function ConfirmHandled({ item, reply, busy, onConfirm, onCancel }) {
+  useEffect(() => {
+    const onKey = (event) => { if (event.key === 'Escape' && !busy) { event.stopPropagation(); onCancel(); } };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [busy, onCancel]);
+  return <div className="jdj-confirm-backdrop" role="presentation">
+    <section className="jdj-confirm" role="alertdialog" aria-modal="true" aria-labelledby="jdj-confirm-title">
+      <h3 id="jdj-confirm-title">Confirmer le traitement</h3>
+      <p>La demande <b>« {item.demande} »</b>{item.client ? <> du client <b>{clientLabel(item)}</b></> : null} sera marquée <b>traitée</b>, aussi pour les autres employés à qui elle est affectée.</p>
+      {reply.trim() ? <p className="jdj-muted">Réponse : {reply.trim()}</p> : <p className="jdj-muted">Sans réponse.</p>}
+      <footer>
+        <button type="button" className="jdj-btn" onClick={onCancel} disabled={busy}>Annuler</button>
+        <button type="button" className="jdj-validate" onClick={onConfirm} disabled={busy} autoFocus>{busy ? 'Enregistrement…' : 'Confirmer'}</button>
+      </footer>
+    </section>
+  </div>;
+}
+
+// The requests the administrator assigned to me: marked "traitée" with a reply, after a confirmation. Handled by one of
+// its users, a request is traitée for all of them.
 function AssignedRequests() {
-  const { accessToken } = useAuth();
+  const { accessToken, user } = useAuth();
+  const me = String(user?.username || '');
   const [items, setItems] = useState(null);
   const [replies, setReplies] = useState({});
+  const [confirming, setConfirming] = useState(null); // the request « Marquer traitée » was clicked for
+  const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   useEffect(() => {
@@ -99,11 +126,16 @@ function AssignedRequests() {
   }, [accessToken]);
   async function done(item) {
     setError('');
+    setSaving(true);
     try {
       const body = await handleRequest(accessToken, item.id, replies[item.id] || '');
       setItems(body.items || []);
     } catch (requestError) {
       setError(requestError.message);
+      getMyRequests(accessToken).then((body) => setItems(body.items || [])).catch(() => {}); // handled by another user meanwhile
+    } finally {
+      setSaving(false);
+      setConfirming(null);
     }
   }
   if (!items?.length && !error) return null;
@@ -123,13 +155,14 @@ function AssignedRequests() {
       </div>
       {item.observation && <p className="jdj-text">{item.observation}</p>}
       {item.statut === 'traitee'
-        ? <p className="jdj-sent">Traitée le {frTime(item.date_traitement)}{item.reponse ? ` : ${item.reponse}` : ''}</p>
+        ? <p className="jdj-sent">{handledText(item, me)}</p>
         : <div className="jdj-assigned-reply">
           <input value={replies[item.id] || ''} maxLength={1500} placeholder="Réponse, suite donnée (facultatif)" aria-label={`Réponse à la demande ${item.id}`}
             onChange={(event) => setReplies({ ...replies, [item.id]: event.target.value })} />
-          <button type="button" className="jdj-btn" onClick={() => done(item)}>Marquer traitée</button>
+          <button type="button" className="jdj-btn" onClick={() => setConfirming(item)}>Marquer traitée</button>
         </div>}
     </li>)}</ul>
+    {confirming && <ConfirmHandled item={confirming} reply={replies[confirming.id] || ''} busy={saving} onConfirm={() => done(confirming)} onCancel={() => setConfirming(null)} />}
   </section>;
 }
 
@@ -388,6 +421,7 @@ function ClientRequests() {
   const [targets, setTargets] = useState(null);
   const [items, setItems] = useState(null);
   const [form, setForm] = useState(blankAssignment);
+  const [editing, setEditing] = useState(null); // the request being modified (« Modifier »), else a new one
   const [clientName, setClientName] = useState('');
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
@@ -419,17 +453,37 @@ function ClientRequests() {
     if (!recipients.length) { setError(form.cible_type === 'agence' ? 'Aucun utilisateur dans cette agence.' : 'Choisissez au moins un utilisateur.'); return; }
     setBusy(true);
     try {
-      const created = await createRequest(accessToken, { ...form, client: form.client.trim(), demande: form.demande.trim(), observation: form.observation.trim() });
-      setItems((current) => [created, ...(current || [])]);
+      const payload = { ...form, client: form.client.trim(), demande: form.demande.trim(), observation: form.observation.trim() };
+      if (editing) {
+        const saved = await updateRequest(accessToken, editing.id, payload);
+        setItems((current) => (current || []).map((other) => (other.id === saved.id ? saved : other)));
+        setNotice(`Demande modifiée · affectée à : ${saved.affectations.map((item) => item.utilisateur).join(', ')}`);
+      } else {
+        const created = await createRequest(accessToken, payload);
+        setItems((current) => [created, ...(current || [])]);
+        setNotice(`Demande affectée à : ${created.affectations.map((item) => item.utilisateur).join(', ')}`);
+      }
       setForm(blankAssignment());
+      setEditing(null);
       setClientName('');
-      setNotice(`Demande affectée à : ${created.affectations.map((item) => item.utilisateur).join(', ')}`);
     } catch (requestError) {
       setError(requestError.message);
     } finally {
       setBusy(false);
     }
   }
+
+  // « Modifier »: the request in the form (its users, or its agency), saved by « Enregistrer la modification »
+  function edit(item) {
+    setError(''); setNotice('');
+    setEditing(item);
+    setClientName(item.client_nom || '');
+    setForm({ client: item.client || '', canaux: item.canaux || [], demande: item.demande || '', observation: item.observation || '',
+      cible_type: item.cible_type === 'agence' ? 'agence' : 'utilisateur',
+      utilisateurs: item.cible_type === 'agence' ? [] : item.affectations.map((who) => who.utilisateur),
+      agence: item.cible_type === 'agence' ? item.cible : '' });
+  }
+  function cancelEdit() { setEditing(null); setForm(blankAssignment()); setClientName(''); setError(''); }
 
   async function remove(item) {
     if (!window.confirm(`Supprimer la demande « ${item.demande} » ? Elle disparaît aussi des journaux des employés.`)) return;
@@ -442,8 +496,8 @@ function ClientRequests() {
   }
 
   return <div className="jdj-requests-admin">
-    <form className="jdj-card jdj-assign" onSubmit={submit} aria-label="Nouvelle demande client">
-      <h3>Nouvelle demande client</h3>
+    <form className={`jdj-card jdj-assign${editing ? ' is-editing' : ''}`} onSubmit={submit} aria-label={editing ? 'Modifier la demande client' : 'Nouvelle demande client'}>
+      <h3>{editing ? `Modifier la demande « ${editing.demande} »` : 'Nouvelle demande client'}</h3>
       <div className="jdj-assign-grid">
         <ClientPicker value={form.client} name={clientName} onChange={(client, nom) => { set({ client }); setClientName(nom); }} />
         <ChannelBoxes value={form.canaux} onChange={(canaux) => set({ canaux })} />
@@ -467,7 +521,10 @@ function ClientRequests() {
       {recipients.length > 0 && <p className="jdj-muted">Sera affectée à : <b>{recipients.join(', ')}</b></p>}
       {error && <p className="jdj-warn" role="alert">{error}</p>}
       {notice && <p className="jdj-notice" role="status">{notice}</p>}
-      <div className="jdj-actions"><button type="submit" className="jdj-validate" disabled={busy}>{busy ? 'Affectation…' : 'Affecter la demande'}</button></div>
+      <div className="jdj-actions">
+        {editing && <button type="button" className="jdj-btn" onClick={cancelEdit} disabled={busy}>Annuler</button>}
+        <button type="submit" className="jdj-validate" disabled={busy}>{busy ? 'Enregistrement…' : editing ? 'Enregistrer la modification' : 'Affecter la demande'}</button>
+      </div>
     </form>
     <section className="jdj-card">
       <h3>Demandes affectées (30 derniers jours)</h3>
@@ -478,13 +535,16 @@ function ClientRequests() {
           {item.client && <span className="jdj-via">Client : {clientLabel(item)}</span>}
           {item.canaux.length > 0 && <span className="jdj-via">{channelsText(item.canaux)}</span>}
           <small>{item.cible_type === 'agence' ? `Agence ${item.cible}` : 'Par utilisateur'} · {frTime(item.date_creation)}</small>
-          <button type="button" className="jdj-remove" onClick={() => remove(item)} aria-label={`Supprimer la demande ${item.id}`}>×</button>
+          <span className="jdj-log-tools">
+            <button type="button" className="jdj-btn jdj-edit" onClick={() => edit(item)} aria-label={`Modifier la demande ${item.id}`}>Modifier</button>
+            <button type="button" className="jdj-remove" onClick={() => remove(item)} aria-label={`Supprimer la demande ${item.id}`}>×</button>
+          </span>
         </div>
         {item.observation && <p className="jdj-text">{item.observation}</p>}
         <div className="jdj-assignees">{item.affectations.map((who) => <span key={who.utilisateur} className={`jdj-state is-${who.statut === 'traitee' ? 'fait' : 'a_faire'}`}
-          title={who.statut === 'traitee' ? `Traitée le ${frTime(who.date_traitement)}${who.reponse ? ` : ${who.reponse}` : ''}` : 'À traiter'}>
+          title={who.statut === 'traitee' ? handledText(item) : 'À traiter'}>
           {who.utilisateur} · {who.statut === 'traitee' ? 'traitée' : 'à traiter'}</span>)}</div>
-        {item.affectations.filter((who) => who.reponse).map((who) => <p key={who.utilisateur} className="jdj-text"><b>{who.utilisateur} :</b> {who.reponse}</p>)}
+        {item.statut === 'traitee' && <p className="jdj-sent">{handledText(item)}</p>}
       </li>)}</ul>}
     </section>
   </div>;
