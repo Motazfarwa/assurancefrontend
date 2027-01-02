@@ -605,9 +605,10 @@ export default function FlotteDialog({ numInt, onClose, onChanged }) {
         : vehicles.length === 0 ? <p className="client-records-message">{filtering ? 'Aucun véhicule ne correspond aux filtres.' : filter === 'sortis' ? 'Aucun véhicule sorti.' : 'Aucun véhicule dans la flotte : cliquez sur « Ajouter un véhicule » ou « Importer une liste ».'}</p>
         : <div className="client-records-table-wrap flt-table">
           <table>
-            <thead><tr><th>N°</th><th>Immatriculation</th><th>Marque</th><th>Client</th><th>Date d’effet</th><th>Garanties</th><th className="is-number">Prime totale</th><th>Sinistres</th><th /></tr></thead>
+            <thead><tr><th>N°</th><th>N° police</th><th>Immatriculation</th><th>Marque</th><th>Client</th><th>Date d’effet</th><th>Garanties</th><th className="is-number">Prime totale</th><th>Sinistres</th><th /></tr></thead>
             <tbody>{pageVehicles.map((vehicle) => <tr key={vehicle.ordre} className={vehicle.actif ? undefined : 'is-exited'} title={vehicle.actif ? undefined : `Sorti de la flotte${vehicle.date_re ? ` le ${formatDate(vehicle.date_re)}` : ''}${vehicle.obser ? ` · ${vehicle.obser}` : ''}`}>
               <td>{vehicle.ordre}</td>
+              <td className="flt-num-police" title="N° police fictive : la police du client pour ce véhicule, sinon le préfixe flotte + le N° de la police mère">{vehicle.num_police_fictive || '—'}</td>
               <td><b>{vehicle.num_imat}</b></td>
               <td>{vehicle.marque || '—'}</td>
               <td title={vehicle.nom_client || ''}>{vehicle.code_client} {vehicle.nom_client}{vehicle.code_client === contract.code_client && <small className="flt-tag">souscripteur</small>}</td>

@@ -166,3 +166,4 @@
 .fp-open:disabled { opacity: .55; cursor: default; }
 /* « Envoyer aux assurés »: over the fleet window */
 .eti-send-backdrop.flt-bulk-backdrop { z-index: 1400; }
+.flt-table td.flt-num-police { white-space: nowrap; font-variant-numeric: tabular-nums; }

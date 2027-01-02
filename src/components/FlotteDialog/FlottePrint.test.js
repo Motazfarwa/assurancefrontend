@@ -111,3 +111,14 @@ test('Envoyer aux assurés: one line per client of the fleet with its vehicles; 
   expect(payload.message).toContain('2 véhicule(s)');
   expect(await within(bulk).findByRole('button', { name: 'Fermer' })).toBeInTheDocument();
 });
+
+test('Véhicules de la flotte: a column « N° police » with the police fictive of each vehicle', async () => {
+  getFleet.mockResolvedValue(fleet('012201038280', 0, [vehicle(1, { num_police_fictive: '999202600030' }), vehicle(2, { num_police_fictive: '999012201038280' }), vehicle(3, { num_police_fictive: null })]));
+  render(<FlotteDialog numInt="012201038280" onClose={() => {}} />);
+  const dialog = await screen.findByRole('dialog', { name: 'Véhicules de la flotte' });
+  expect(await within(dialog).findByRole('columnheader', { name: 'N° police' })).toBeInTheDocument();
+  const rows = within(dialog).getAllByRole('row');
+  expect(within(rows[1]).getAllByRole('cell')[1]).toHaveTextContent('999202600030');
+  expect(within(rows[2]).getAllByRole('cell')[1]).toHaveTextContent('999012201038280');
+  expect(within(rows[3]).getAllByRole('cell')[1]).toHaveTextContent('—');
+});
