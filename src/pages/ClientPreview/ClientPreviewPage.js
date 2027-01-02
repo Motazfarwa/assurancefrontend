@@ -86,17 +86,22 @@ function policyStatus(policy) {
   return '';
 }
 // Fleet contracts and vehicles of a fleet are told apart in the Risque column (the policy's own risque is kept apart).
+const flotteOf = (policy) => `Flotte ${policy.flotte_police} · ${[policy.souscripteur_code, policy.souscripteur_nom].filter(Boolean).join(' ')}`;
 const isFleet = (policy) => String(policy.flotte || '').trim().toUpperCase() === 'O' || Number(policy.nb_vehicules || 0) > 0;
 function withFleet(policy) {
   const risque = policy.risque_police ?? policy.risque;
   const own = String(risque || '').trim();
-  if (policy.vehicules_client) return { ...policy, risque_police: risque, risque: `Véhicule de flotte · ${policy.vehicules_client}` };
+  // a vehicle of the client in another souscripteur's police flotte: its police fictive (999…), the flotte and its souscripteur
+  if (policy.vehicules_client) return { ...policy, risque_police: risque, num_police_flotte: policy.num_police, num_police: policy.police_fictive || 'Sans police fictive', risque: `Véhicule de flotte · ${policy.vehicules_client}${policy.flotte_police ? ` · ${flotteOf(policy)}` : ''}` };
+  // the client's police fictive of a vehicle in a police flotte
+  if (policy.flotte_police) return { ...policy, risque_police: risque, risque: `${own ? `${own} · ` : ''}${flotteOf(policy)}` };
   if (!isFleet(policy)) return policy;
   const count = Number(policy.nb_vehicules || 0);
   return { ...policy, risque_police: risque, risque: `Flotte · ${count} véhicule${count > 1 ? 's' : ''}${own ? ` — ${own}` : ''}` };
 }
 const POLICY_DETAILS = [
   ['num_police', 'N° police'], ['num_int', 'N° dossier'], ['code_client', 'Code client'], ['nom_client', 'Nom client'],
+  ['flotte_police', 'Police flotte'], ['souscripteur', 'Souscripteur'],
   ['nom_compagnie', 'Compagnie'], ['code_branche', 'Branche'], ['risque', 'Risque'], ['etat', 'État'],
   ['effet', 'Date effet'], ['echeance', 'Échéance'], ['expiration', 'Expiration'], ['duree', 'Durée'],
   ['num_imat', 'Immatriculation'], ['marque', 'Marque'], ['Garantie', 'Garantie'], ['Franchise', 'Franchise'],
@@ -175,6 +180,7 @@ export function PolicyDetailDialog({ policy, onClose, actions = null, loading = 
   const value = (key) => {
     if (key === 'etat') return [String(policy.etat || '').trim(), policyStatus(policy)].filter(Boolean).join(' · ') || '—';
     if (key === 'duree') return durationText(policy);
+    if (key === 'souscripteur') return [policy.souscripteur_code, policy.souscripteur_nom].filter(Boolean).join(' ') || '—';
     if (['prime_net', 'commission', 'prime_total'].includes(key)) return formatValue(shownPrime(policy, key));
     if (key === 'quittance_aff') return policy.quittance_aff ? `${policy.quittance_aff} · ${policy.tc_aff === 'T' ? 'dernière prime terme' : 'première prime au comptant'}` : '—';
     return formatValue(policy[key]);
@@ -184,7 +190,7 @@ export function PolicyDetailDialog({ policy, onClose, actions = null, loading = 
       <header><div><span>MODULE 110 · DÉTAIL DE LA POLICE</span><h2>Police {policy.num_police || policy.num_int}</h2>{policyStatus(policy) && <p className="client-records-subtitle">{policyStatus(policy)}</p>}</div><button type="button" onClick={onClose} aria-label="Fermer">×</button></header>
       {loading && <p className="client-records-message">Chargement du détail…</p>}
       <dl className="policy-detail-grid">
-        {POLICY_DETAILS.map(([key, label]) => <div key={key} className={key === 'risque' || key === 'obser' ? 'is-wide' : undefined}><dt>{label}</dt><dd>{value(key)}</dd></div>)}
+        {POLICY_DETAILS.filter(([key]) => policy.flotte_police || !['flotte_police', 'souscripteur'].includes(key)).map(([key, label]) => <div key={key} className={key === 'risque' || key === 'obser' ? 'is-wide' : undefined}><dt>{label}</dt><dd>{value(key)}</dd></div>)}
       </dl>
       <footer><div className="client-row-actions policy-detail-actions">{actions}</div><button className="client-secondary-button" type="button" onClick={onClose}>Fermer</button></footer>
     </section>
@@ -344,7 +350,9 @@ export default function ClientPreviewPage() {
   }
 
   function showReceipts(policy) {
-    setReceiptFilters({ code_client: String(policy.code_client || client.clientCode || '').trim(), nom_client: String(policy.nom_client || [client.lastName, client.firstName].filter(Boolean).join(' ')).trim(), num_quittance: '', date_saisie: '' });
+    // a vehicle in a police flotte: the quittances of the contract, in its souscripteur's name
+    const owner = policy.vehicules_client && policy.souscripteur_code ? { code: policy.souscripteur_code, nom: policy.souscripteur_nom } : { code: policy.code_client, nom: policy.nom_client };
+    setReceiptFilters({ code_client: String(owner.code || client.clientCode || '').trim(), nom_client: String(owner.nom || [client.lastName, client.firstName].filter(Boolean).join(' ')).trim(), num_quittance: '', date_saisie: '' });
     setReceiptsScoped(true);
     setReceiptsState({ loading: true, error: '', records: [] });
     setReceiptsPolicy(policy);
@@ -501,8 +509,8 @@ export default function ClientPreviewPage() {
         { key: 'obs', label: 'Obs.', value: policyFilters.obs, placeholder: 'Observation' },
       ]} onFilterChange={(key, value) => setPolicyFilters((current) => ({ ...current, [key]: value }))} statusTabs={{ options: POLICY_STATUSES, value: policyFilters.statut, onChange: (statut) => setPolicyFilters((current) => ({ ...current, statut })) }} onRowClick={setDetailPolicy} onClose={() => { setPoliciesOpen(false); setDetailPolicy(null); }} actions={(policy) => <><button type="button" onClick={() => showReceipts(policy)}>Quittances</button><button type="button" onClick={() => showClaims(policy)}>Sinistres</button></>} />}
       {detailPolicy && <PolicyDetailDialog policy={detailPolicy} onClose={() => setDetailPolicy(null)} />}
-      {claimsPolicy && <RecordsDialog nested kicker={`POLICE ${claimsPolicy.num_police || claimsPolicy.num_int} · SINISTRES`} title="Sinistres de la police" columns={CLAIM_COLUMNS} {...claimsState} onClose={() => setClaimsPolicy(null)} />}
-      {receiptsPolicy && <RecordsDialog nested wide kicker="MODULE 130" title="Quittances de la police" subtitle={<>N° police : <b>{receiptsPolicy.num_police || receiptsPolicy.num_int}</b></>} columns={RECEIPT_COLUMNS} {...receiptsState} records={receiptsState.records.filter((receipt) => !receiptTcFilter || receiptTc(receipt) === receiptTcFilter)}
+      {claimsPolicy && <RecordsDialog nested kicker={`POLICE ${claimsPolicy.num_police_flotte || claimsPolicy.num_police || claimsPolicy.num_int} · SINISTRES`} title="Sinistres de la police" columns={CLAIM_COLUMNS} {...claimsState} onClose={() => setClaimsPolicy(null)} />}
+      {receiptsPolicy && <RecordsDialog nested wide kicker="MODULE 130" title="Quittances de la police" subtitle={<>N° police : <b>{receiptsPolicy.num_police_flotte || receiptsPolicy.num_police || receiptsPolicy.num_int}</b></>} columns={RECEIPT_COLUMNS} {...receiptsState} records={receiptsState.records.filter((receipt) => !receiptTcFilter || receiptTc(receipt) === receiptTcFilter)}
         filters={[{ key: 'code_client', label: 'Code client', value: receiptFilters.code_client, placeholder: 'Tous', maxLength: 8 }, { key: 'nom_client', label: 'Nom client', value: receiptFilters.nom_client, placeholder: 'Nom ou prénom' }, { key: 'num_quittance', label: 'N° quittance', value: receiptFilters.num_quittance, placeholder: 'Ex : 2026…' }, { key: 'date_saisie', label: 'Date saisie', value: receiptFilters.date_saisie, type: 'date' }, { key: 'tc', label: 'Terme / Comptant', value: receiptTcFilter, type: 'select', options: RECEIPT_TC }]}
         onFilterChange={(key, value) => { if (key === 'tc') { setReceiptTcFilter(value); return; } setReceiptsScoped(false); setReceiptFilters((current) => ({ ...current, [key]: value })); }} onClose={() => { setReceiptsPolicy(null); setReceiptTcFilter(''); }}
         actions={(receipt) => <><button type="button" onClick={() => setDetailReceipt(receipt)}>Détails</button>{canEdit(receipt) && <button type="button" onClick={() => setEditing({ kind: 'receipts', record: receipt })}>{user?.isAdmin ? 'Modifier' : 'Modifier la commission'}</button>}</>} />}
