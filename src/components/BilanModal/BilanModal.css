@@ -3,8 +3,8 @@
 .bil-tabs button { padding: 7px 12px; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; background: none; color: #566d78; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .bil-tabs button.is-active { border-color: #d9e2e5; background: #fff; color: #1b7369; margin-bottom: -1px; }
 .bil-lines td:first-child small { display: block; color: #7b8f97; font-size: 10px; }
-.bil-lines td:nth-child(2) { width: 130px; text-align: right; font-variant-numeric: tabular-nums; }
-.bil-lines td:nth-child(3) { width: 160px; }
+.bil-lines td:nth-child(2), .bil-lines td:nth-child(3) { width: 130px; text-align: right; font-variant-numeric: tabular-nums; }
+.bil-lines td:nth-child(4) { width: 160px; }
 .bil-immos td:nth-child(2) { width: auto; }
 .bil-immos td:nth-child(1) { width: 90px; }
 .bil-immos td:nth-child(4) { width: 70px; }

@@ -257,12 +257,19 @@ export function BilanSheets({ annee, header, bilan, previous, previousSaved = tr
   </div>;
 }
 
+// The exercice proposed: it runs from 26 May to 25 May of the next year and is named after its first year (from 26/05/2026
+// to 25/05/2027: 2026; from 26/05/2027: 2027).
+export const currentExercice = (now = new Date()) => {
+  const year = now.getFullYear();
+  return now >= new Date(year, 4, 26) ? year : year - 1;
+};
+
 // Module « Bilan annuel » (module 410, for the users given it in Access users): the compte d'exploitation, the impôt sur le revenu, the certificats RS and the
 // tableau d'amortissements of a year, from the frais généraux and the commissions received in the app, with what the app
 // does not hold typed and saved per year.
 export default function BilanModal({ moduleId, onClose }) {
   const { accessToken } = useAuth();
-  const [annee, setAnnee] = useState(() => new Date().getFullYear()); // the current exercice
+  const [annee, setAnnee] = useState(() => currentExercice()); // the current exercice (it changes on 26 May)
   const [body, setBody] = useState(null);
   const [form, setForm] = useState(null);
   const [tab, setTab] = useState('exploitation');
@@ -356,14 +363,14 @@ export default function BilanModal({ moduleId, onClose }) {
               {amountInput('foprolos', 'FOPROLOS', declarations ? formatAmount(declarations.foprolos) : '0,000')}
             </fieldset>
             <table className="dmi-edit bil-lines">
-              <thead><tr><th>Désignation</th><th>Calculé {annee}</th><th>Montant retenu {annee} (N)</th><th>{annee - 1} (N-1)</th></tr></thead>
+              <thead><tr><th>Désignation</th><th>{annee - 1} (N-1)</th><th>Calculé {annee}</th><th>Montant retenu {annee} (N)</th></tr></thead>
               <tbody>
-                <tr><td><b>Revenus</b><small>Chiffre d&apos;affaires des certificats RS (commissions reçues ÷ 0,9)</small></td><td className="num">{bilan ? formatAmount(bilan.computed.revenus) : '—'}</td><td><input className="num" value={form.revenus} inputMode="decimal" aria-label="Revenus retenus" placeholder="calculé" onChange={set('revenus')} onBlur={tidy('revenus')} /></td><td className="num">{previousBilan ? formatAmount(previousBilan.lines.revenus) : '—'}</td></tr>
-                <tr><td><b>Revenus de placement</b><small>Produits des placements : intérêts des dépôts et placements (montant brut)</small></td><td /><td><input className="num" value={form.revenus_placement} inputMode="decimal" aria-label="Revenus de placement" placeholder="0,000" onChange={set('revenus_placement')} onBlur={tidy('revenus_placement')} /></td><td className="num">{previousBilan ? formatAmount(previousBilan.placements) : '—'}</td></tr>
-                {EXPLOITATION.map(([key, label, source]) => <tr key={key}><td><b>{label}</b><small>{source}</small></td><td className="num">{bilan ? formatAmount(bilan.computed[key]) : '—'}</td><td><input className="num" value={form[key]} inputMode="decimal" aria-label={`${label} retenu`} placeholder="calculé" onChange={set(key)} onBlur={tidy(key)} /></td><td className="num">{previousBilan ? formatAmount(previousBilan.lines[key]) : '—'}</td></tr>)}
-                <tr><td><b>Autres gains ordinaires</b></td><td /><td><input className="num" value={form.autres_gains} inputMode="decimal" aria-label="Autres gains ordinaires" placeholder="0,000" onChange={set('autres_gains')} onBlur={tidy('autres_gains')} /></td><td className="num">{previousBilan ? formatAmount(previousBilan.bilanInputs?.autres_gains || 0) : '—'}</td></tr>
-                <tr><td><b>Autres pertes ordinaires</b></td><td /><td><input className="num" value={form.autres_pertes} inputMode="decimal" aria-label="Autres pertes ordinaires" placeholder="0,000" onChange={set('autres_pertes')} onBlur={tidy('autres_pertes')} /></td><td className="num">{previousBilan ? formatAmount(previousBilan.bilanInputs?.autres_pertes || 0) : '—'}</td></tr>
-                <tr><td><b>Éléments extraordinaires (gains / pertes)</b></td><td /><td><input className="num" value={form.elements_extraordinaires} inputMode="decimal" aria-label="Éléments extraordinaires" placeholder="0,000" onChange={set('elements_extraordinaires')} onBlur={tidy('elements_extraordinaires')} /></td><td className="num">{previousBilan ? formatAmount(previousBilan.bilanInputs?.elements_extraordinaires || 0) : '—'}</td></tr>
+                <tr><td><b>Revenus</b><small>Chiffre d&apos;affaires des certificats RS (commissions reçues ÷ 0,9)</small></td><td className="num">{previousBilan ? formatAmount(previousBilan.lines.revenus) : '—'}</td><td className="num">{bilan ? formatAmount(bilan.computed.revenus) : '—'}</td><td><input className="num" value={form.revenus} inputMode="decimal" aria-label="Revenus retenus" placeholder="calculé" onChange={set('revenus')} onBlur={tidy('revenus')} /></td></tr>
+                <tr><td><b>Revenus de placement</b><small>Produits des placements : intérêts des dépôts et placements (montant brut)</small></td><td className="num">{previousBilan ? formatAmount(previousBilan.placements) : '—'}</td><td /><td><input className="num" value={form.revenus_placement} inputMode="decimal" aria-label="Revenus de placement" placeholder="0,000" onChange={set('revenus_placement')} onBlur={tidy('revenus_placement')} /></td></tr>
+                {EXPLOITATION.map(([key, label, source]) => <tr key={key}><td><b>{label}</b><small>{source}</small></td><td className="num">{previousBilan ? formatAmount(previousBilan.lines[key]) : '—'}</td><td className="num">{bilan ? formatAmount(bilan.computed[key]) : '—'}</td><td><input className="num" value={form[key]} inputMode="decimal" aria-label={`${label} retenu`} placeholder="calculé" onChange={set(key)} onBlur={tidy(key)} /></td></tr>)}
+                <tr><td><b>Autres gains ordinaires</b></td><td className="num">{previousBilan ? formatAmount(previousBilan.bilanInputs?.autres_gains || 0) : '—'}</td><td /><td><input className="num" value={form.autres_gains} inputMode="decimal" aria-label="Autres gains ordinaires" placeholder="0,000" onChange={set('autres_gains')} onBlur={tidy('autres_gains')} /></td></tr>
+                <tr><td><b>Autres pertes ordinaires</b></td><td className="num">{previousBilan ? formatAmount(previousBilan.bilanInputs?.autres_pertes || 0) : '—'}</td><td /><td><input className="num" value={form.autres_pertes} inputMode="decimal" aria-label="Autres pertes ordinaires" placeholder="0,000" onChange={set('autres_pertes')} onBlur={tidy('autres_pertes')} /></td></tr>
+                <tr><td><b>Éléments extraordinaires (gains / pertes)</b></td><td className="num">{previousBilan ? formatAmount(previousBilan.bilanInputs?.elements_extraordinaires || 0) : '—'}</td><td /><td><input className="num" value={form.elements_extraordinaires} inputMode="decimal" aria-label="Éléments extraordinaires" placeholder="0,000" onChange={set('elements_extraordinaires')} onBlur={tidy('elements_extraordinaires')} /></td></tr>
               </tbody>
             </table>
             <p className="jrn-hint">Un montant retenu laissé vide garde le calculé.{previousSaved ? '' : ` Colonne ${annee - 1} (N-1) : calculée à partir de l'application, sans amortissements ni montants saisis ; enregistrez le bilan ${annee - 1} pour la compléter.`}</p>

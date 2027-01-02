@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import BilanModal, { amortissement, byCompany, computeBilan, impotBareme, rollImmobilisations } from './BilanModal';
+import BilanModal, { amortissement, byCompany, computeBilan, currentExercice, impotBareme, rollImmobilisations } from './BilanModal';
 import { getBilan, saveBilan } from '../../services/journalApi';
 import { INSURANCE_MODULES } from '../../data/insuranceModules';
 
@@ -130,7 +130,7 @@ test('a saved year opens with « Enregistrer » disabled until a change', async 
 });
 
 test('N and N-1: the year before is shown even when its bilan is not saved, calculated from the app and marked', async () => {
-  const n = new Date().getFullYear();
+  const n = currentExercice();
   getBilan.mockResolvedValue({
     annee: n, donnees: { annee: n, frais: FRAIS_2024, certificats: CERTIFICATS, declarations: null },
     donnees_precedent: { annee: n - 1, frais: { D04: 1000 }, certificats: [{ ...CERTIFICATS[0], brut: 200000, rs: 20000, net: 180000 }], declarations: null },
@@ -143,14 +143,16 @@ test('N and N-1: the year before is shown even when its bilan is not saved, calc
   // the états financiers: N-1 first, then N
   const heads = screen.getAllByRole('columnheader').map((cell) => cell.textContent).filter((text) => text.startsWith('Exercice '));
   expect(heads).toEqual([`Exercice ${n - 1} (N-1) *`, `Exercice ${n} (N)`]);
-  expect(screen.getByRole('columnheader', { name: `${n - 1} (N-1)` })).toBeInTheDocument();
+  // the compte d'exploitation: N-1 first too, then the calculé and the montant retenu of N
+  const lines = screen.getAllByRole('columnheader').map((cell) => cell.textContent);
+  expect(lines.slice(lines.indexOf('Désignation'), lines.indexOf('Désignation') + 4)).toEqual(['Désignation', `${n - 1} (N-1)`, `Calculé ${n}`, `Montant retenu ${n} (N)`]);
   const previous = screen.getByLabelText(`Résumé ${n - 1} (N-1)`);
   expect(within(previous).getByText('200.000,000')).toBeInTheDocument(); // revenus N-1
   expect(within(previous).getByText('199.000,000')).toBeInTheDocument(); // résultat avant impôt: 200 000 − achats 1 000
 });
 
 test('N-1 saved: its column is the saved bilan, without the mark', async () => {
-  const n = new Date().getFullYear();
+  const n = currentExercice();
   getBilan.mockResolvedValue({
     annee: n, donnees: { annee: n, frais: {}, certificats: [], declarations: null },
     donnees_precedent: { annee: n - 1, frais: FRAIS_2024, certificats: CERTIFICATS, declarations: null },
@@ -160,4 +162,12 @@ test('N-1 saved: its column is the saved bilan, without the mark', async () => {
   expect(await screen.findByText(`Exercice ${n - 1} (N-1)`)).toBeInTheDocument();
   expect(screen.queryByText(`Exercice ${n - 1} (N-1) *`)).not.toBeInTheDocument();
   expect(screen.getByText(/bilan \d{4} enregistré\)/)).toBeInTheDocument();
+});
+
+test('the exercice proposed runs from 26 May to 25 May and is named after its first year', () => {
+  expect(currentExercice(new Date(2026, 4, 25))).toBe(2025);
+  expect(currentExercice(new Date(2026, 4, 26))).toBe(2026);
+  expect(currentExercice(new Date(2027, 0, 2))).toBe(2026);
+  expect(currentExercice(new Date(2027, 4, 25, 23, 59))).toBe(2026);
+  expect(currentExercice(new Date(2027, 4, 26))).toBe(2027);
 });
