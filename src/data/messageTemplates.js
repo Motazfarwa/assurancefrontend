@@ -137,7 +137,7 @@ export const MESSAGE_KINDS = [
     sujet: DEFAULT_POLICES_SUBJECT, message: DEFAULT_POLICES_MESSAGE, it: { sujet: IT_POLICES_SUBJECT, message: IT_POLICES_MESSAGE },
     codes: [['{client}', 'Nom du client'], ['{liste}', 'Polices listées (« polices en vigueur », « toutes vos polices »…)'], ['{nombre}', 'Nombre de polices'], ['{date}', 'Date du jour']],
     exemple: { client: 'JEMMALI WALID', liste: 'polices en vigueur', nombre: 9, date: new Date().toLocaleDateString('fr-FR') }, fill: fillTemplate },
-  { cle: 'flotte', onglet: 'Police flotte', usage: 'Envoi des polices flotte en vigueur d’un client (Polices flotte → Envoyer, ou Véhicules de la flotte → Envoyer au client), avec en PDF chaque police et les véhicules de sa flotte.',
+  { cle: 'flotte', onglet: 'Police flotte', usage: 'Envoi de la police flotte à chaque assuré (Véhicules de la flotte → Envoyer aux assurés), avec en PDF la police et ses véhicules.',
     sujet: DEFAULT_FLOTTE_SUBJECT, message: DEFAULT_FLOTTE_MESSAGE, it: { sujet: IT_FLOTTE_SUBJECT, message: IT_FLOTTE_MESSAGE },
     codes: [['{client}', 'Nom du client'], ['{polices}', 'N° des polices flotte envoyées (« 012201038280, 012201135220 »)'], ['{nombre}', 'Nombre de polices flotte'],
       ['{vehicules}', 'Nombre de véhicules dans les flottes'], ['{date}', 'Date du jour']],

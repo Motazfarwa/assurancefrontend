@@ -8,7 +8,6 @@ import {
 import { readFleetFile } from '../../services/flotteImport';
 import '../../pages/ClientManagement/ClientManagementPage.css';
 import './FlotteDialog.css';
-import FlottePrint from './FlottePrint';
 import FlotteBulkSend from './FlotteBulkSend';
 
 const money = new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
@@ -468,22 +467,19 @@ export default function FlotteDialog({ numInt, onClose, onChanged }) {
   const [exiting, setExiting] = useState(null);
   const [claimsOf, setClaimsOf] = useState(null);
   const [importing, setImporting] = useState(null); // { file, vehicles } read, or { file, reading: progress }
-  const [printing, setPrinting] = useState(false); // this police flotte and its vehicles, as sent to the client
   const [bulk, setBulk] = useState(false); // « Envoyer aux assurés »: each client of a vehicle, with its vehicles
 
   const load = useCallback(() => getFleet(accessToken, numInt).then(setData).catch((loadError) => setError(loadError.message)), [accessToken, numInt]);
   useEffect(() => { load(); }, [load]);
-  const busy = Boolean(editing || exiting || claimsOf || importing || printing || bulk);
+  const busy = Boolean(editing || exiting || claimsOf || importing || bulk);
   useEffect(() => {
     const onKey = (event) => {
       if (event.key !== 'Escape') return;
-      // the PDF « Envoyer au client » closes first (not while its sending window is open)
-      if (printing) { if (!document.querySelector('.qprint-send-backdrop')) setPrinting(false); return; }
       if (!busy) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [busy, printing, onClose]);
+  }, [busy, onClose]);
 
   function changed(result, message) {
     setData(result);
@@ -573,8 +569,6 @@ export default function FlotteDialog({ numInt, onClose, onChanged }) {
 
         <div className="flt-actions">
           <input ref={fileInput} type="file" hidden accept=".xlsx,.xls,.csv,.pdf,image/*" onChange={chooseFile} />
-          <button type="button" className="client-secondary-button" onClick={() => setPrinting(true)} disabled={!data}
-            title="Imprimer ou envoyer au souscripteur cette police flotte avec les véhicules de la flotte (WhatsApp / mail)">Envoyer au client</button>
           <button type="button" className="client-secondary-button" onClick={() => setBulk(true)} disabled={!data}
             title="Envoyer à chaque assuré (client d’un véhicule) la police flotte avec ses véhicules : tout cocher, tout décocher ou au choix">Envoyer aux assurés</button>
           <button type="button" className="client-secondary-button" onClick={() => fileInput.current?.click()} disabled={!data || Boolean(importing)}>{importing && !importing.vehicles ? `Lecture… ${Math.round((importing.reading || 0) * 100)}%` : 'Importer une liste'}</button>
@@ -658,7 +652,6 @@ export default function FlotteDialog({ numInt, onClose, onChanged }) {
         setExiting(null);
       }} />}
     {bulk && data && <FlotteBulkSend fleet={data} onClose={() => setBulk(false)} />}
-    {printing && contract && <FlottePrint client={{ code: contract.code_client, nom: contract.nom_client || '' }} fleets={[data]} onClose={() => setPrinting(false)} />}
     {claimsOf && <VehicleClaims numInt={numInt} vehicle={claimsOf} onClose={() => setClaimsOf(null)} />}
     {importing?.vehicles && contract && <ImportPreview contract={contract} file={importing.file} vehicles={importing.vehicles} onClose={() => setImporting(null)}
       onImport={async (vehicules) => {

@@ -53,44 +53,25 @@ test('Messages types: a tab « Police flotte »', () => {
   expect(messageKind('flotte').it.message).toContain('{polices}');
 });
 
-test('Véhicules de la flotte: « Envoyer au client » shows the PDF of this police, and its sending window', async () => {
-  global.URL.createObjectURL = jest.fn(() => 'blob:flotte');
-  global.URL.revokeObjectURL = jest.fn();
-  getMemoireContacts.mockResolvedValue({ emails: ['client@example.tn'], telephones: [], canal: 'email' });
-  getMessageType.mockResolvedValue({});
+test('Véhicules de la flotte: no « Envoyer au client »; « Envoyer aux assurés » is there', async () => {
   getFleet.mockResolvedValue(fleet('012201135220', 6));
   render(<FlotteDialog numInt="012201135220" onClose={() => {}} />);
   const dialog = await screen.findByRole('dialog', { name: 'Véhicules de la flotte' });
-  await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Envoyer au client' })).toBeEnabled());
-  userEvent.click(within(dialog).getByRole('button', { name: 'Envoyer au client' }));
-  const preview = await screen.findByRole('dialog', { name: 'Polices flotte du client 1251' });
-  expect(within(preview).getByText('Police flotte · 1251 AMICALE PNT .')).toBeInTheDocument();
-  userEvent.click(within(preview).getByRole('button', { name: 'Envoyer (WhatsApp / mail)' }));
-  expect(await screen.findByText('Envoyer la police flotte · AMICALE PNT .')).toBeInTheDocument();
-  expect(getMessageType).toHaveBeenCalledWith('t', 'flotte');
-  await screen.findByDisplayValue('Vos polices flotte – AMICALE PNT .');
+  await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Envoyer aux assurés' })).toBeEnabled());
+  expect(within(dialog).queryByRole('button', { name: 'Envoyer au client' })).toBeNull();
 });
 
-test('Polices flotte: « Consulter / Envoyer » on each police; « Envoyer les 2 polices » sends both, oldest first', async () => {
+test('Polices flotte: « Consulter / Envoyer » on each police, no « Envoyer les N polices »', async () => {
   // eslint-disable-next-line global-require
   const FleetPicker = require('./FleetPicker').default;
-  global.URL.createObjectURL = jest.fn(() => 'blob:flotte');
-  global.URL.revokeObjectURL = jest.fn();
-  getMemoireContacts.mockResolvedValue({ emails: ['client@example.tn'], telephones: [], canal: 'email' });
-  getMessageType.mockResolvedValue({});
   listFleets.mockResolvedValue({ items: [
     { num_int: '012201135220', num_police: '012201135220', code_client: '1251', nom_client: 'AMICALE PNT .', nom_compagnie: 'GAT', etat: 'AN', effet: '2011-01-10', expiration: null, vehicules_actifs: 6, vehicules: 6 },
     { num_int: '012201038280', num_police: '012201038280', code_client: '1251', nom_client: 'AMICALE PNT .', nom_compagnie: 'GAT', etat: 'AN', effet: '2010-12-15', expiration: null, vehicules_actifs: 231, vehicules: 231 },
   ] });
-  getFleet.mockImplementation((token, numInt) => Promise.resolve(fleet(numInt, numInt === '012201038280' ? 231 : 6)));
   render(<FleetPicker codeClient="1251" onPick={() => {}} onClose={() => {}} />);
   expect(await screen.findByRole('button', { name: 'Consulter la police flotte 012201135220' })).toHaveTextContent('Consulter / Envoyer');
-  expect(screen.queryByRole('button', { name: /^Envoyer la police flotte/ })).toBeNull();
-  getFleet.mockClear();
-  userEvent.click(screen.getByRole('button', { name: 'Envoyer les 2 polices' }));
-  expect(await screen.findByText('Envoyer les polices flotte · AMICALE PNT .')).toBeInTheDocument();
-  expect(getFleet.mock.calls.map((call) => call[1])).toEqual(['012201038280', '012201135220']);
-  expect(await screen.findByDisplayValue(/\(012201038280, 012201135220\) au .* : 2 police\(s\), 237 véhicule\(s\)/)).toBeInTheDocument();
+  expect(screen.getByText('2 polices flotte en vigueur · client 1251')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^Envoyer les/ })).toBeNull();
 });
 
 test('Envoyer aux assurés: one line per client of the fleet with its vehicles; tout décocher, one ticked, sent with its vehicles only', async () => {
