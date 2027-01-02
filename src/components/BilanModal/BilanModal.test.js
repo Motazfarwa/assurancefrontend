@@ -145,7 +145,7 @@ test('N and N-1: the year before is shown even when its bilan is not saved, calc
   expect(heads).toEqual([`Exercice ${n - 1} (N-1) *`, `Exercice ${n} (N)`]);
   // the compte d'exploitation: N-1 first too, then the calculé and the montant retenu of N
   const lines = screen.getAllByRole('columnheader').map((cell) => cell.textContent);
-  expect(lines.slice(lines.indexOf('Désignation'), lines.indexOf('Désignation') + 4)).toEqual(['Désignation', `${n - 1} (N-1)`, `Calculé ${n}`, `Montant retenu ${n} (N)`]);
+  expect(lines.slice(lines.indexOf('Désignation'), lines.indexOf('Désignation') + 4)).toEqual(['Désignation', `${n - 1}`, `Calculé ${n}`, `Montant retenu ${n}`]);
   const previous = screen.getByLabelText(`Résumé ${n - 1} (N-1)`);
   expect(within(previous).getByText('200.000,000')).toBeInTheDocument(); // revenus N-1
   expect(within(previous).getByText('199.000,000')).toBeInTheDocument(); // résultat avant impôt: 200 000 − achats 1 000

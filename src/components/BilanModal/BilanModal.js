@@ -363,7 +363,7 @@ export default function BilanModal({ moduleId, onClose }) {
               {amountInput('foprolos', 'FOPROLOS', declarations ? formatAmount(declarations.foprolos) : '0,000')}
             </fieldset>
             <table className="dmi-edit bil-lines">
-              <thead><tr><th>Désignation</th><th>{annee - 1} (N-1)</th><th>Calculé {annee}</th><th>Montant retenu {annee} (N)</th></tr></thead>
+              <thead><tr><th>Désignation</th><th>{annee - 1}</th><th>Calculé {annee}</th><th>Montant retenu {annee}</th></tr></thead>
               <tbody>
                 <tr><td><b>Revenus</b><small>Chiffre d&apos;affaires des certificats RS (commissions reçues ÷ 0,9)</small></td><td className="num">{previousBilan ? formatAmount(previousBilan.lines.revenus) : '—'}</td><td className="num">{bilan ? formatAmount(bilan.computed.revenus) : '—'}</td><td><input className="num" value={form.revenus} inputMode="decimal" aria-label="Revenus retenus" placeholder="calculé" onChange={set('revenus')} onBlur={tidy('revenus')} /></td></tr>
                 <tr><td><b>Revenus de placement</b><small>Produits des placements : intérêts des dépôts et placements (montant brut)</small></td><td className="num">{previousBilan ? formatAmount(previousBilan.placements) : '—'}</td><td /><td><input className="num" value={form.revenus_placement} inputMode="decimal" aria-label="Revenus de placement" placeholder="0,000" onChange={set('revenus_placement')} onBlur={tidy('revenus_placement')} /></td></tr>
@@ -373,7 +373,7 @@ export default function BilanModal({ moduleId, onClose }) {
                 <tr><td><b>Éléments extraordinaires (gains / pertes)</b></td><td className="num">{previousBilan ? formatAmount(previousBilan.bilanInputs?.elements_extraordinaires || 0) : '—'}</td><td /><td><input className="num" value={form.elements_extraordinaires} inputMode="decimal" aria-label="Éléments extraordinaires" placeholder="0,000" onChange={set('elements_extraordinaires')} onBlur={tidy('elements_extraordinaires')} /></td></tr>
               </tbody>
             </table>
-            <p className="jrn-hint">Un montant retenu laissé vide garde le calculé.{previousSaved ? '' : ` Colonne ${annee - 1} (N-1) : calculée à partir de l'application, sans amortissements ni montants saisis ; enregistrez le bilan ${annee - 1} pour la compléter.`}</p>
+            <p className="jrn-hint">Un montant retenu laissé vide garde le calculé.{previousSaved ? '' : ` Colonne ${annee - 1} : calculée à partir de l'application, sans amortissements ni montants saisis ; enregistrez le bilan ${annee - 1} pour la compléter.`}</p>
             {bilan && <ExploitationTable bilan={bilan} previous={previousBilan} previousSaved={previousSaved} annee={annee} />}
           </>}
 
