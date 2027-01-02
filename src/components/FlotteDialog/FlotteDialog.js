@@ -611,14 +611,13 @@ export default function FlotteDialog({ numInt, onClose, onChanged }) {
         : vehicles.length === 0 ? <p className="client-records-message">{filtering ? 'Aucun véhicule ne correspond aux filtres.' : filter === 'sortis' ? 'Aucun véhicule sorti.' : 'Aucun véhicule dans la flotte : cliquez sur « Ajouter un véhicule » ou « Importer une liste ».'}</p>
         : <div className="client-records-table-wrap flt-table">
           <table>
-            <thead><tr><th>N°</th><th>Immatriculation</th><th>Marque</th><th>Client</th><th>Entrée</th><th>Sortie</th><th>Garanties</th><th className="is-number">Prime totale</th><th>Sinistres</th><th>Statut</th><th /></tr></thead>
-            <tbody>{pageVehicles.map((vehicle) => <tr key={vehicle.ordre} className={vehicle.actif ? undefined : 'is-exited'}>
+            <thead><tr><th>N°</th><th>Immatriculation</th><th>Marque</th><th>Client</th><th>Date d’effet</th><th>Garanties</th><th className="is-number">Prime totale</th><th>Sinistres</th><th /></tr></thead>
+            <tbody>{pageVehicles.map((vehicle) => <tr key={vehicle.ordre} className={vehicle.actif ? undefined : 'is-exited'} title={vehicle.actif ? undefined : `Sorti de la flotte${vehicle.date_re ? ` le ${formatDate(vehicle.date_re)}` : ''}${vehicle.obser ? ` · ${vehicle.obser}` : ''}`}>
               <td>{vehicle.ordre}</td>
               <td><b>{vehicle.num_imat}</b></td>
               <td>{vehicle.marque || '—'}</td>
               <td title={vehicle.nom_client || ''}>{vehicle.code_client} {vehicle.nom_client}{vehicle.code_client === contract.code_client && <small className="flt-tag">souscripteur</small>}</td>
               <td>{formatDate(vehicle.effet)}</td>
-              <td>{vehicle.date_re ? formatDate(vehicle.date_re) : '—'}</td>
               <td className="flt-garantie" title={vehicle.garantie || vehicle.risque || vehicle.risque_police || ''}>
                 {vehicle.tous_risque && <small className="flt-tag is-tr">Tous risques</small>}
                 {vehicle.dommages_cumules && <small className="flt-tag is-dc">Dommages cumulés</small>}
@@ -626,7 +625,6 @@ export default function FlotteDialog({ numInt, onClose, onChanged }) {
               </td>
               <td className="is-number">{fmt(vehicle.prime_total)}</td>
               <td>{Number(vehicle.nb_sinistres) ? <button type="button" className="flt-link" onClick={() => setClaimsOf(vehicle)}>{vehicle.nb_sinistres} sinistre{vehicle.nb_sinistres > 1 ? 's' : ''}</button> : '—'}</td>
-              <td><span className={`flt-status ${vehicle.actif ? 'is-active' : 'is-out'}`}>{vehicle.actif ? 'Dans la flotte' : vehicle.obser || 'Sorti'}</span></td>
               <td><div className="client-row-actions">
                 <button type="button" onClick={() => setEditing({ vehicle, mode: 'edit' })}>Modifier</button>
                 {vehicle.actif ? <button type="button" onClick={() => setExiting(vehicle)}>Retirer</button> : <button type="button" onClick={() => reinstate(vehicle)}>Réintégrer</button>}

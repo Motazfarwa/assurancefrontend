@@ -71,7 +71,7 @@ test('Véhicules de la flotte: « Envoyer au client » shows the PDF of this pol
   await screen.findByDisplayValue('Vos polices flotte – AMICALE PNT .');
 });
 
-test('Polices flotte: « Envoyer » on a police sends it with its vehicles; « Envoyer les 2 polices » sends both, oldest first', async () => {
+test('Polices flotte: « Consulter / Envoyer » on each police; « Envoyer les 2 polices » sends both, oldest first', async () => {
   // eslint-disable-next-line global-require
   const FleetPicker = require('./FleetPicker').default;
   global.URL.createObjectURL = jest.fn(() => 'blob:flotte');
@@ -84,12 +84,8 @@ test('Polices flotte: « Envoyer » on a police sends it with its vehicles; « E
   ] });
   getFleet.mockImplementation((token, numInt) => Promise.resolve(fleet(numInt, numInt === '012201038280' ? 231 : 6)));
   render(<FleetPicker codeClient="1251" onPick={() => {}} onClose={() => {}} />);
-  userEvent.click(await screen.findByRole('button', { name: 'Envoyer la police flotte 012201135220' }));
-  expect(await screen.findByText('Envoyer la police flotte · AMICALE PNT .')).toBeInTheDocument();
-  expect(getFleet.mock.calls.map((call) => call[1])).toEqual(['012201135220']);
-  expect(await screen.findByDisplayValue(/vos polices flotte \(012201135220\) au .* : 1 police\(s\), 6 véhicule\(s\)/)).toBeInTheDocument();
-  userEvent.click(screen.getByRole('button', { name: '← Retour' }));
-
+  expect(await screen.findByRole('button', { name: 'Consulter la police flotte 012201135220' })).toHaveTextContent('Consulter / Envoyer');
+  expect(screen.queryByRole('button', { name: /^Envoyer la police flotte/ })).toBeNull();
   getFleet.mockClear();
   userEvent.click(screen.getByRole('button', { name: 'Envoyer les 2 polices' }));
   expect(await screen.findByText('Envoyer les polices flotte · AMICALE PNT .')).toBeInTheDocument();

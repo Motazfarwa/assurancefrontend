@@ -87,9 +87,8 @@ export default function FleetPicker({ codeClient = '', onPick, onClose, onClient
               <td className="fp-date">{formatDate(item.effet)}</td><td className="fp-date">{formatDate(item.expiration)}</td>
               <td className="is-number"><span className="fp-vehicles" title="Véhicules dans la flotte / en tout">{item.vehicules_actifs} / {item.vehicules}</span></td>
               <td className="fp-action">
-                <button type="button" className="fp-open fp-send" onClick={() => send([item], item.num_int)} disabled={Boolean(preparing)} aria-label={`Envoyer la police flotte ${item.num_police}`}
-                  title="Envoyer au client la police flotte avec les véhicules de la flotte (WhatsApp / mail)">{preparing === item.num_int ? 'Préparation…' : 'Envoyer'}</button>
-                <button type="button" className="fp-open" onClick={() => onPick(item)} aria-label={`Consulter la police flotte ${item.num_police}`}>Consulter</button>
+                <button type="button" className="fp-open" onClick={() => onPick(item)} aria-label={`Consulter la police flotte ${item.num_police}`}
+                  title="Ouvrir les véhicules de la flotte : consulter, « Envoyer au client » ou « Envoyer aux assurés »">Consulter / Envoyer</button>
               </td>
             </tr>)}</tbody>
           </table></div>}
