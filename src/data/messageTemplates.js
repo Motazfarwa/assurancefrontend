@@ -71,6 +71,11 @@ export const DEFAULT_POLICES_MESSAGE = ['Cher client,', '',
   'Nous avons le plaisir de vous communiquer ci-joint la liste de vos polices d’assurance ({liste} : {nombre} police(s)) au {date}.',
   '', 'Nous restons à votre disposition pour tout renseignement complémentaire.', '', ...SIGNATURE].join('\n');
 
+export const DEFAULT_FLOTTE_SUBJECT = 'Vos polices flotte – {client}';
+export const DEFAULT_FLOTTE_MESSAGE = ['Cher client,', '',
+  'Nous avons le plaisir de vous communiquer ci-joint vos polices flotte ({polices}) au {date} : {nombre} police(s), {vehicules} véhicule(s), avec pour chaque police les véhicules de la flotte et leur police.',
+  '', 'Nous restons à votre disposition pour tout renseignement complémentaire.', '', ...SIGNATURE].join('\n');
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The same messages in Italian, sent to the clients of Italian nationality (Nationalité ITALIENNE on the client file: the
 // server gives langue 'it' with the contacts). Saved under the key of the message followed by « _it » (memoire_it…).
@@ -98,6 +103,10 @@ export const IT_QUITTANCE_MESSAGE = ['Gentile cliente,', '',
 export const IT_POLICES_SUBJECT = 'Le sue polizze assicurative – {client}';
 export const IT_POLICES_MESSAGE = ['Gentile cliente,', '',
   'Abbiamo il piacere di inviarle in allegato l’elenco delle sue polizze assicurative ({liste}: {nombre} polizza/e) al {date}.',
+  '', 'Restiamo a sua disposizione per qualsiasi ulteriore informazione.', '', ...FIRMA].join('\n');
+export const IT_FLOTTE_SUBJECT = 'Le sue polizze flotta – {client}';
+export const IT_FLOTTE_MESSAGE = ['Gentile cliente,', '',
+  'Abbiamo il piacere di inviarle in allegato le sue polizze flotta ({polices}) al {date}: {nombre} polizza/e, {vehicules} veicolo/i, con per ogni polizza i veicoli della flotta e la loro polizza.',
   '', 'Restiamo a sua disposizione per qualsiasi ulteriore informazione.', '', ...FIRMA].join('\n');
 
 export const LANGUES = [['fr', 'Français'], ['it', 'Italiano']];
@@ -128,5 +137,10 @@ export const MESSAGE_KINDS = [
     sujet: DEFAULT_POLICES_SUBJECT, message: DEFAULT_POLICES_MESSAGE, it: { sujet: IT_POLICES_SUBJECT, message: IT_POLICES_MESSAGE },
     codes: [['{client}', 'Nom du client'], ['{liste}', 'Polices listées (« polices en vigueur », « toutes vos polices »…)'], ['{nombre}', 'Nombre de polices'], ['{date}', 'Date du jour']],
     exemple: { client: 'JEMMALI WALID', liste: 'polices en vigueur', nombre: 9, date: new Date().toLocaleDateString('fr-FR') }, fill: fillTemplate },
+  { cle: 'flotte', onglet: 'Police flotte', usage: 'Envoi des polices flotte en vigueur d’un client (Polices du client → Polices flotte, ou Véhicules de la flotte → Envoyer au client), avec en PDF chaque police et les véhicules de sa flotte.',
+    sujet: DEFAULT_FLOTTE_SUBJECT, message: DEFAULT_FLOTTE_MESSAGE, it: { sujet: IT_FLOTTE_SUBJECT, message: IT_FLOTTE_MESSAGE },
+    codes: [['{client}', 'Nom du client'], ['{polices}', 'N° des polices flotte envoyées (« 012201038280, 012201135220 »)'], ['{nombre}', 'Nombre de polices flotte'],
+      ['{vehicules}', 'Nombre de véhicules dans les flottes'], ['{date}', 'Date du jour']],
+    exemple: { client: 'AMICALE PNT', polices: '012201038280, 012201135220', nombre: 2, vehicules: 237, date: new Date().toLocaleDateString('fr-FR') }, fill: fillTemplate },
 ];
 export const messageKind = (cle) => MESSAGE_KINDS.find((kind) => kind.cle === cle);

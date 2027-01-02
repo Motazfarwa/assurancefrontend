@@ -8,6 +8,7 @@ import { SendDialog } from "../QuittancesModal/QuittancePrintPreview";
 import "../QuittancesModal/QuittancePrintPreview.css";
 import { drawClientPolices } from "./clientPolicesPdf";
 import { DEFAULT_POLICES_MESSAGE, fillTemplate } from "../../data/messageTemplates";
+import FlottePrint, { clientFleets } from "../FlotteDialog/FlottePrint";
 import "./ClientPolicesModal.css";
 
 import { API_BASE_URL as API_URL } from "../../services/apiBase";
@@ -108,6 +109,10 @@ export default function ClientPolicesModal({ codeClient, onClose, onSelect }) {
   const [error, setError] = useState("");
   const [searched, setSearched] = useState(false);
   const [printing, setPrinting] = useState(null); // { polices, send } the list printed / sent
+  const [fleets, setFleets] = useState(null); // { client, fleets } the polices flotte en vigueur printed / sent
+  const [gatheringFleets, setGatheringFleets] = useState(false);
+  const overlayOpen = useRef(false); // a PDF shown over this window: Escape closes it first
+  overlayOpen.current = Boolean(printing || fleets);
   const [gathering, setGathering] = useState(false);
   const codeRef = useRef(null);
   // The client found by its name (as by its code): the clients whose name holds the typed text, one picked fills the code.
@@ -160,7 +165,9 @@ export default function ClientPolicesModal({ codeClient, onClose, onSelect }) {
     const handleEscape = (event) => {
       if (event.key === "Escape") {
         event.stopImmediatePropagation();
-        if (detailOpen.current) setDetail(null); // the « Détail de la police » first, then this window
+        if (document.querySelector(".qprint-send-backdrop")) return; // the sending window open: left to it
+        if (overlayOpen.current) { setPrinting(null); setFleets(null); } // the PDF shown first
+        else if (detailOpen.current) setDetail(null); // the « Détail de la police » first, then this window
         else onClose();
       }
     };
@@ -239,6 +246,21 @@ export default function ClientPolicesModal({ codeClient, onClose, onSelect }) {
   }, [code, statut, revalorisation, page]);
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  // the polices flotte en vigueur of the client, each with the vehicles of its fleet, to print or send
+  async function openFleets() {
+    setGatheringFleets(true);
+    setError("");
+    try {
+      const found = await clientFleets(accessToken, code.trim());
+      if (!found.length) setError(`Aucune police flotte en vigueur pour le client ${code.trim()}.`);
+      else setFleets({ client: { code: code.trim(), nom: nomClient.trim() || found[0].contrat?.nom_client || "" }, fleets: found });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setGatheringFleets(false);
+    }
+  }
 
   // every police of the client for the filter chosen (all the pages), to print or send
   async function openPrint(send) {
@@ -435,6 +457,8 @@ export default function ClientPolicesModal({ codeClient, onClose, onSelect }) {
               title={code.trim() ? "Imprimer la liste des polices affichées" : "Choisissez un client"}>{gathering ? "Préparation…" : "Imprimer"}</button>
             <button type="button" onClick={() => openPrint(true)} disabled={!code.trim() || !polices.length || loading || gathering}
               title={code.trim() ? "Envoyer la liste au client (WhatsApp / mail)" : "Choisissez un client"}>Envoyer</button>
+            <button type="button" onClick={openFleets} disabled={!code.trim() || loading || gatheringFleets}
+              title={code.trim() ? "Imprimer ou envoyer les polices flotte en vigueur du client, avec les véhicules de chaque flotte" : "Choisissez un client"}>{gatheringFleets ? "Préparation…" : "Polices flotte"}</button>
             <button
               type="button"
               className="client-polices-primary"
@@ -451,6 +475,7 @@ export default function ClientPolicesModal({ codeClient, onClose, onSelect }) {
         actions={onSelect && <button type="button" className="client-primary-button" onClick={() => { const chosen = selected; setDetail(null); if (chosen) onSelect(chosen); }}>Sélectionner</button>} />}
       {printing && <PolicesPrint client={printing.client} titre={printing.titre} polices={printing.polices}
         sendFirst={printing.send} onClose={() => setPrinting(null)} />}
+      {fleets && <FlottePrint client={fleets.client} fleets={fleets.fleets} onClose={() => setFleets(null)} />}
     </div>,
     document.body
   );

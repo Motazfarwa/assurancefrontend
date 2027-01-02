@@ -16,11 +16,11 @@ beforeEach(() => {
   saveMessageType.mockImplementation((token, cle, values) => Promise.resolve({ cle, ...values, modifie_par: 'admin', modifie_le: '2026-12-25T17:00:00' }));
 });
 
-test('one tab per message: mémoire de règlement, sinistre, quittance, liste des polices; each saved under its key', async () => {
+test('one tab per message: mémoire de règlement, sinistre, quittance, liste des polices, police flotte; each saved under its key', async () => {
   render(<MessageTypeModal moduleId="745" onClose={() => {}} />);
   expect(screen.getByRole('heading', { name: 'Messages types' })).toBeInTheDocument();
   const tabs = screen.getAllByRole('tab').map((tab) => tab.textContent);
-  expect(tabs).toEqual(['Mémoire de règlement', 'Sinistre', 'Quittance', 'Liste des polices']);
+  expect(tabs).toEqual(['Mémoire de règlement', 'Sinistre', 'Quittance', 'Liste des polices', 'Police flotte']);
   expect(await screen.findByDisplayValue('Cher client, mémoire au {date}.')).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('tab', { name: 'Quittance' }));
