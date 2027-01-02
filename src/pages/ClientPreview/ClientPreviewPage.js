@@ -91,7 +91,8 @@ const isFleet = (policy) => String(policy.flotte || '').trim().toUpperCase() ===
 function withFleet(policy) {
   const risque = policy.risque_police ?? policy.risque;
   const own = String(risque || '').trim();
-  // a vehicle of the client in another souscripteur's police flotte: its police fictive (999…), the flotte and its souscripteur
+  // a vehicle of the client in another souscripteur's police flotte: its police fictive (prefix of the client mère + N° police mère,
+  // 999012201038280), the flotte and its souscripteur
   if (policy.vehicules_client) return { ...policy, risque_police: risque, num_police_flotte: policy.num_police, num_police: policy.police_fictive || 'Sans police fictive', risque: `Véhicule de flotte · ${policy.vehicules_client}${policy.flotte_police ? ` · ${flotteOf(policy)}` : ''}` };
   // the client's police fictive of a vehicle in a police flotte
   if (policy.flotte_police) return { ...policy, risque_police: risque, risque: `${own ? `${own} · ` : ''}${flotteOf(policy)}` };
